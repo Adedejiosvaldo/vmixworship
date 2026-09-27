@@ -1,0 +1,68 @@
+import Foundation
+
+public enum BibleTranslation: String, CaseIterable, Identifiable, Codable, Sendable {
+    case kjv = "KJV (King James Version)"
+    case asv = "ASV (American Standard Version)"
+    case web = "WEB (World English Bible)"
+    
+    public var id: String { rawValue }
+    public var code: String {
+        switch self {
+        case .kjv: return "KJV"
+        case .asv: return "ASV"
+        case .web: return "WEB"
+        }
+    }
+}
+
+public struct ScriptureVerse: Identifiable, Hashable, Sendable {
+    public let id: String // e.g. "JHN.3.16.KJV"
+    public var book: String
+    public var chapter: Int
+    public var verse: Int
+    public var text: String
+    public var translation: BibleTranslation
+    
+    public init(
+        book: String,
+        chapter: Int,
+        verse: Int,
+        text: String,
+        translation: BibleTranslation = .kjv
+    ) {
+        self.id = "\(book).\(chapter).\(verse).\(translation.code)"
+        self.book = book
+        self.chapter = chapter
+        self.verse = verse
+        self.text = text
+        self.translation = translation
+    }
+    
+    public var referenceDisplay: String {
+        "\(book) \(chapter):\(verse) (\(translation.code))"
+    }
+}
+
+public struct ScriptureQuery: Hashable, Sendable {
+    public var book: String
+    public var chapter: Int
+    public var startVerse: Int
+    public var endVerse: Int
+    public var translation: BibleTranslation
+    
+    public init(book: String, chapter: Int, startVerse: Int, endVerse: Int = 0, translation: BibleTranslation = .kjv) {
+        self.book = book
+        self.chapter = chapter
+        self.startVerse = startVerse
+        self.endVerse = endVerse == 0 ? startVerse : endVerse
+        self.translation = translation
+    }
+    
+    public var citation: String {
+        if startVerse == endVerse {
+            return "\(book) \(chapter):\(startVerse)"
+        } else {
+            return "\(book) \(chapter):\(startVerse)-\(endVerse)"
+        }
+    }
+}

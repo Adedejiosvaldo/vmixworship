@@ -1,0 +1,155 @@
+import Testing
+import Foundation
+@testable import AetherCast
+
+@Suite("AetherCast Engine Unit Tests")
+struct AetherCastTests {
+    
+    // MARK: - Scripture Engine & Bible Parser Tests
+    
+    @Test("Bible Parser parses standard references accurately")
+    func testScriptureParsing() {
+        let engine = BibleEngine.shared
+        
+        // Test single verse: John 3:16
+        let q1 = engine.parseReference("John 3:16")
+        #expect(q1 != nil)
+        #expect(q1?.book == "John")
+        #expect(q1?.chapter == 3)
+        #expect(q1?.startVerse == 16)
+        #expect(q1?.endVerse == 16)
+        
+        let verses1 = engine.fetchVerses(query: q1!)
+        #expect(!verses1.isEmpty)
+        #expect(verses1.first?.text.contains("For God so loved the world") == true)
+        
+        // Test verse range: Romans 8:28-31
+        let q2 = engine.parseReference("Rom 8:28-31")
+        #expect(q2 != nil)
+        #expect(q2?.book == "Romans")
+        #expect(q2?.chapter == 8)
+        #expect(q2?.startVerse == 28)
+        #expect(q2?.endVerse == 31)
+        
+        // Test chapter-only reference: Psalm 23
+        let q3 = engine.parseReference("Psalm 23")
+        #expect(q3 != nil)
+        #expect(q3?.book == "Psalms")
+        #expect(q3?.chapter == 23)
+        
+        let verses3 = engine.fetchVerses(query: q3!)
+        #expect(verses3.count == 6)
+        #expect(verses3.first?.text == "The LORD is my shepherd; I shall not want.")
+    }
+    
+    @Test("Bible Engine supports multiple translations (KJV, ASV, WEB)")
+    func testBibleTranslations() {
+        let engine = BibleEngine.shared
+        
+        let kjvQuery = ScriptureQuery(book: "John", chapter: 3, startVerse: 16, translation: .kjv)
+        let asvQuery = ScriptureQuery(book: "John", chapter: 3, startVerse: 16, translation: .asv)
+        let webQuery = ScriptureQuery(book: "John", chapter: 3, startVerse: 16, translation: .web)
+        
+        let kjvVerses = engine.fetchVerses(query: kjvQuery)
+        let asvVerses = engine.fetchVerses(query: asvQuery)
+        let webVerses = engine.fetchVerses(query: webQuery)
+        
+        #expect(!kjvVerses.isEmpty)
+        #expect(!asvVerses.isEmpty)
+        #expect(!webVerses.isEmpty)
+        
+        #expect(kjvVerses.first?.translation == .kjv)
+        #expect(asvVerses.first?.translation == .asv)
+        #expect(webVerses.first?.translation == .web)
+    }
+    
+    // MARK: - Song Library Tests
+    
+    @Test("Song Library contains preloaded worship songs with valid sections")
+    func testSongLibrary() {
+        let lib = SongLibrary.shared
+        #expect(lib.defaultSongs.count >= 5)
+        
+        let wayMaker = lib.defaultSongs.first { $0.title == "Way Maker" }
+        #expect(wayMaker != nil)
+        #expect(wayMaker?.sections.count ?? 0 >= 4)
+        
+        let hasChorus = wayMaker?.sections.contains { $0.type == .chorus } ?? false
+        #expect(hasChorus)
+    }
+    
+    // MARK: - Fusion Engine (Intertwined Bridge) Tests
+    
+    @Test("Fusion Engine builds default service schedule and arms lower thirds")
+    @MainActor
+    func testFusionEngine() {
+        let fusion = FusionEngine.shared
+        #expect(!fusion.schedule.isEmpty)
+        
+        // Select first song item
+        let songItem = fusion.schedule[1]
+        fusion.selectSlide(item: songItem, slideIndex: 0)
+        
+        #expect(fusion.activeSlide != nil)
+        #expect(!fusion.lowerThirdTitle.isEmpty)
+        #expect(!fusion.lowerThirdBadge.isEmpty)
+        
+        // Advance slide
+        let initialSlideId = fusion.activeSlide?.id
+        fusion.nextSlide()
+        #expect(fusion.activeSlide?.id != initialSlideId)
+        
+        // Test Clear Text and Blackout
+        fusion.isTextCleared = true
+        #expect(fusion.isTextCleared)
+        fusion.isBlackout = true
+        #expect(fusion.isBlackout)
+    }
+    
+    // MARK: - Switcher Bus & Transitions Tests
+    
+    @Test("Switcher Bus Cut and Tally states execute properly")
+    @MainActor
+    func testSwitcherBus() {
+        let state = AppState.shared
+        
+        let initialPGM = state.programInputIndex
+        let initialPRV = state.previewInputIndex
+        
+        // Execute Cut
+        state.performCut()
+        
+        #expect(state.programInputIndex == initialPRV)
+        #expect(state.previewInputIndex == initialPGM)
+        
+        // Toggle DSK 1
+        let initialDSK1Active = state.overlays[0].isActive
+        state.toggleOverlay(1)
+        #expect(state.overlays[0].isActive == !initialDSK1Active)
+        
+        // Panic Clear
+        state.clearAllOverlays()
+        for o in state.overlays {
+            #expect(!o.isActive)
+        }
+    }
+    
+    // MARK: - Audio Follow Video & Metering Tests
+    
+    @Test("Audio Mixer Audio-Follow-Video mutes unselected camera channels")
+    @MainActor
+    func testAudioFollowVideo() {
+        let audio = AudioMixerEngine.shared
+        
+        // Set Cam 2 to AFV
+        audio.channels[1].audioFollowVideo = true
+        
+        // Switch program to Input 1 (Cam 1)
+        audio.handleAudioFollowVideo(activeProgramInputIndex: 1)
+        #expect(audio.channels[1].isMuted == true)
+        
+        // Switch program to Input 2 (Cam 2)
+        audio.handleAudioFollowVideo(activeProgramInputIndex: 2)
+        #expect(audio.channels[1].isMuted == false)
+    }
+}
