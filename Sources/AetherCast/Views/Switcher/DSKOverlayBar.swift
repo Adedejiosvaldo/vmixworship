@@ -8,45 +8,44 @@ public struct DSKOverlayBar: View {
     }
     
     public var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             // Overlays Label
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 Image(systemName: "square.3.layers.3d.down.right")
-                    .foregroundColor(BroadcastColors.overlayAmber)
+                    .foregroundColor(BroadcastColors.textMuted)
                 Text("OVERLAYS")
-                    .font(.system(size: 11, weight: .black, design: .monospaced))
-                    .foregroundColor(BroadcastColors.textPrimary)
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundColor(BroadcastColors.textSecondary)
             }
             
             // DSK 1 - 4 Buttons
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 ForEach(appState.overlays) { overlay in
                     Button(action: {
                         appState.toggleOverlay(overlay.id)
                     }) {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 5) {
                             Circle()
-                                .fill(overlay.isActive ? BroadcastColors.overlayAmber : Color.white.opacity(0.2))
-                                .frame(width: 8, height: 8)
-                                .shadow(color: overlay.isActive ? BroadcastColors.overlayAmber : .clear, radius: 4)
+                                .fill(overlay.isActive ? BroadcastColors.overlayAmber : Color.white.opacity(0.18))
+                                .frame(width: 6, height: 6)
                             
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 0) {
                                 Text("DSK \(overlay.id)")
-                                    .font(.system(size: 10, weight: .black, design: .monospaced))
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
                                     .foregroundColor(overlay.isActive ? .white : BroadcastColors.textSecondary)
                                 Text(overlay.placement.rawValue)
-                                    .font(.system(size: 8))
-                                    .foregroundColor(overlay.isActive ? BroadcastColors.overlayAmber : BroadcastColors.textMuted)
+                                    .font(.system(size: 7))
+                                    .foregroundColor(overlay.isActive ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
                             }
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
                         .background(
-                            RoundedRectangle(cornerRadius: 5)
-                                .fill(overlay.isActive ? BroadcastColors.overlayAmber.opacity(0.2) : BroadcastColors.cardBg)
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(overlay.isActive ? BroadcastColors.cardHover : BroadcastColors.cardBg)
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 5)
+                            RoundedRectangle(cornerRadius: 3)
                                 .stroke(overlay.isActive ? BroadcastColors.overlayAmber : BroadcastColors.borderSubtle, lineWidth: 1)
                         )
                     }
@@ -54,19 +53,19 @@ public struct DSKOverlayBar: View {
                 }
             }
             
-            // Clear All DSK Panic Button
+            // Clear All DSK Button
             Button(action: {
                 appState.clearAllOverlays()
             }) {
                 Text("CLEAR ALL DSK")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Color.black.opacity(0.6))
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(BroadcastColors.surfaceBg)
                     .foregroundColor(BroadcastColors.textSecondary)
-                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                    .clipShape(RoundedRectangle(cornerRadius: 3))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 5)
+                        RoundedRectangle(cornerRadius: 3)
                             .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                     )
             }
@@ -74,8 +73,8 @@ public struct DSKOverlayBar: View {
             
             Spacer()
             
-            // EasyWorship Stage / Presentation Modifiers
-            HStack(spacing: 8) {
+            // Presentation Modifiers
+            HStack(spacing: 6) {
                 // Projection Mode Picker
                 Menu {
                     ForEach(PresentationProjectionMode.allCases) { mode in
@@ -91,20 +90,17 @@ public struct DSKOverlayBar: View {
                         }
                     }
                 } label: {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(appState.fusion.projectionMode.badgeColor)
-                            .frame(width: 7, height: 7)
+                    HStack(spacing: 4) {
                         Text(appState.fusion.projectionMode.rawValue)
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(.white)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(BroadcastColors.textPrimary)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
                     .background(BroadcastColors.cardBg)
-                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                    .clipShape(RoundedRectangle(cornerRadius: 3))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 5)
+                        RoundedRectangle(cornerRadius: 3)
                             .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                     )
                 }
@@ -115,15 +111,15 @@ public struct DSKOverlayBar: View {
                     appState.fusion.isTextCleared.toggle()
                 }) {
                     Text("CLEAR TEXT")
-                        .font(.system(size: 10, weight: .black, design: .monospaced))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(appState.fusion.isTextCleared ? BroadcastColors.overlayAmber : BroadcastColors.cardBg)
-                        .foregroundColor(appState.fusion.isTextCleared ? .black : BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 5))
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(appState.fusion.isTextCleared ? BroadcastColors.cardHover : BroadcastColors.cardBg)
+                        .foregroundColor(appState.fusion.isTextCleared ? .white : BroadcastColors.textSecondary)
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 5)
-                                .stroke(appState.fusion.isTextCleared ? BroadcastColors.overlayAmber : BroadcastColors.borderSubtle, lineWidth: 1)
+                            RoundedRectangle(cornerRadius: 3)
+                                .stroke(appState.fusion.isTextCleared ? BroadcastColors.borderBright : BroadcastColors.borderSubtle, lineWidth: 1)
                         )
                 }
                 .buttonStyle(.plain)
@@ -133,22 +129,22 @@ public struct DSKOverlayBar: View {
                     appState.fusion.isBlackout.toggle()
                 }) {
                     Text("BLACKOUT")
-                        .font(.system(size: 10, weight: .black, design: .monospaced))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(appState.fusion.isBlackout ? BroadcastColors.programRed : Color.black.opacity(0.8))
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(appState.fusion.isBlackout ? BroadcastColors.programRed : BroadcastColors.cardBg)
                         .foregroundColor(appState.fusion.isBlackout ? .white : BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 5))
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 5)
+                            RoundedRectangle(cornerRadius: 3)
                                 .stroke(appState.fusion.isBlackout ? BroadcastColors.programRed : BroadcastColors.borderSubtle, lineWidth: 1)
                         )
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
         .studioCard()
     }
 }

@@ -12,7 +12,6 @@ public struct SlideRendererView: View {
     public var body: some View {
         GeometryReader { geo in
             ZStack {
-                // If blackout is triggered, show pure black
                 if fusion.isBlackout {
                     Color.black
                 } else {
@@ -21,12 +20,12 @@ public struct SlideRendererView: View {
                         let pattern = SyntheticPatternType(rawValue: slide.backgroundMotionIndex) ?? .celestialNebula
                         MotionBackgroundView(pattern: pattern, animated: true)
                     } else {
-                        Color(red: 0.05, green: 0.06, blue: 0.1)
+                        Color(red: 0.05, green: 0.06, blue: 0.08)
                     }
                     
-                    // Darkening vignette for supreme text legibility
+                    // Darkening vignette for text legibility
                     RadialGradient(
-                        colors: [Color.clear, Color.black.opacity(0.65)],
+                        colors: [Color.clear, Color.black.opacity(0.60)],
                         center: .center,
                         startRadius: 80,
                         endRadius: max(geo.size.width, geo.size.height) * 0.7
@@ -34,25 +33,25 @@ public struct SlideRendererView: View {
                     
                     // Foreground Slide Content
                     if !fusion.isTextCleared, let slide = fusion.activeSlide {
-                        VStack(spacing: 12) {
+                        VStack(spacing: 10) {
                             // Header badge
                             if let header = slide.headerText, !header.isEmpty {
                                 Text(header.uppercased())
-                                    .font(.system(size: min(14, geo.size.height * 0.05), weight: .black, design: .rounded))
-                                    .tracking(2.5)
-                                    .foregroundColor(BroadcastColors.scriptureGold)
-                                    .shadow(color: .black.opacity(0.8), radius: 3)
+                                    .font(.system(size: min(13, geo.size.height * 0.05), weight: .bold))
+                                    .tracking(2.0)
+                                    .foregroundColor(BroadcastColors.textSecondary)
+                                    .shadow(color: .black.opacity(0.8), radius: 2)
                             }
                             
                             Spacer()
                             
                             // Main Body Lyrics / Scripture Text
                             Text(slide.bodyText)
-                                .font(.system(size: min(28, geo.size.height * 0.11), weight: .bold, design: .rounded))
+                                .font(.system(size: min(26, geo.size.height * 0.10), weight: .bold))
                                 .multilineTextAlignment(.center)
                                 .lineSpacing(6)
                                 .foregroundColor(.white)
-                                .shadow(color: .black.opacity(0.9), radius: 6, x: 0, y: 2)
+                                .shadow(color: .black.opacity(0.9), radius: 4, x: 0, y: 1)
                                 .padding(.horizontal, 32)
                             
                             Spacer()
@@ -60,12 +59,12 @@ public struct SlideRendererView: View {
                             // Footer badge (CCLI / Translation / Subtitle)
                             if let footer = slide.footerText, !footer.isEmpty {
                                 Text(footer)
-                                    .font(.system(size: min(10, geo.size.height * 0.04), weight: .medium))
+                                    .font(.system(size: min(10, geo.size.height * 0.04), weight: .regular))
                                     .foregroundColor(Color.white.opacity(0.6))
                                     .shadow(color: .black.opacity(0.8), radius: 2)
                             }
                         }
-                        .padding(.vertical, 24)
+                        .padding(.vertical, 20)
                     }
                 }
             }

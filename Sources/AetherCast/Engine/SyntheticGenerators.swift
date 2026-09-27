@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import AVFoundation
 
 public enum SyntheticPatternType: Int, CaseIterable, Identifiable, Sendable {
     case celestialNebula = 0
@@ -8,6 +9,7 @@ public enum SyntheticPatternType: Int, CaseIterable, Identifiable, Sendable {
     case royalPurpleAura = 3
     case smpteColorBars = 4
     case digitalCountdown = 5
+    case broadcastCameraSweep = 6
     
     public var id: Int { rawValue }
     
@@ -19,6 +21,7 @@ public enum SyntheticPatternType: Int, CaseIterable, Identifiable, Sendable {
         case .royalPurpleAura: return "Royal Purple Aura (Intimate)"
         case .smpteColorBars: return "SMPTE Broadcast Color Bars"
         case .digitalCountdown: return "Dynamic Service Countdown"
+        case .broadcastCameraSweep: return "Live Broadcast Studio Feed"
         }
     }
 }
@@ -27,15 +30,13 @@ public struct MotionBackgroundView: View {
     public var pattern: SyntheticPatternType
     public var animated: Bool = true
     
-    @State private var phase: CGFloat = 0.0
-    
     public init(pattern: SyntheticPatternType, animated: Bool = true) {
         self.pattern = pattern
         self.animated = animated
     }
     
     public var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !animated)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !animated)) { timeline in
             let date = timeline.date.timeIntervalSinceReferenceDate
             
             Group {
@@ -52,24 +53,95 @@ public struct MotionBackgroundView: View {
                     SMPTEColorBarsView()
                 case .digitalCountdown:
                     dynamicCountdownView(t: date)
+                case .broadcastCameraSweep:
+                    cameraSweepView(t: date)
                 }
             }
         }
         .clipped()
     }
     
-    private func celestialView(t: Double) -> some View {
-        let offsetX1 = sin(t * 0.4) * 0.3
-        let offsetY1 = cos(t * 0.3) * 0.3
-        let offsetX2 = cos(t * 0.5) * 0.3
-        let offsetY2 = sin(t * 0.4) * 0.3
+    // Live Moving Camera Feed (When physical webcam is standby/simulated)
+    private func cameraSweepView(t: Double) -> some View {
+        let panX = sin(t * 0.3) * 0.15
+        let panY = cos(t * 0.25) * 0.1
+        let frameNumber = Int(t * 60) % 60
+        let totalSeconds = Int(t)
+        let s = totalSeconds % 60
+        let m = (totalSeconds / 60) % 60
+        let h = (totalSeconds / 3600) % 24
+        let timecode = String(format: "%02d:%02d:%02d:%02d", h, m, s, frameNumber)
         
         return ZStack {
-            Color(red: 0.04, green: 0.05, blue: 0.12)
+            Color(red: 0.07, green: 0.08, blue: 0.10)
+            
+            // Moving cinematic lighting gradient
+            RadialGradient(
+                gradient: Gradient(colors: [
+                    Color(red: 0.18, green: 0.22, blue: 0.28),
+                    Color(red: 0.05, green: 0.06, blue: 0.08)
+                ]),
+                center: UnitPoint(x: 0.5 + panX, y: 0.4 + panY),
+                startRadius: 40,
+                endRadius: 500
+            )
+            
+            // Studio Focus Bracket & Crosshair
+            VStack {
+                HStack {
+                    Text("REC [●] 1080p60")
+                        .font(.system(size: 9, weight: .black, design: .monospaced))
+                        .foregroundColor(BroadcastColors.programRed)
+                    Spacer()
+                    Text("ISO 400 • F/2.8")
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .foregroundColor(Color.white.opacity(0.6))
+                }
+                .padding(10)
+                
+                Spacer()
+                
+                // Center Crosshair
+                ZStack {
+                    Circle()
+                        .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                        .frame(width: 44, height: 44)
+                    Rectangle()
+                        .fill(Color.white.opacity(0.3))
+                        .frame(width: 14, height: 1)
+                    Rectangle()
+                        .fill(Color.white.opacity(0.3))
+                        .frame(width: 1, height: 14)
+                }
+                
+                Spacer()
+                
+                HStack {
+                    Text("TC \(timecode)")
+                        .font(.system(size: 9, weight: .black, design: .monospaced))
+                        .foregroundColor(Color.white.opacity(0.8))
+                    Spacer()
+                    Text("CH 1/2 OK")
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .foregroundColor(BroadcastColors.previewGreen)
+                }
+                .padding(10)
+            }
+        }
+    }
+    
+    private func celestialView(t: Double) -> some View {
+        let offsetX1 = sin(t * 0.3) * 0.25
+        let offsetY1 = cos(t * 0.2) * 0.25
+        let offsetX2 = cos(t * 0.35) * 0.2
+        let offsetY2 = sin(t * 0.3) * 0.2
+        
+        return ZStack {
+            Color(red: 0.05, green: 0.06, blue: 0.10)
             
             RadialGradient(
                 gradient: Gradient(colors: [
-                    Color(red: 0.15, green: 0.35, blue: 0.85).opacity(0.8),
+                    Color(red: 0.12, green: 0.25, blue: 0.60).opacity(0.7),
                     Color.clear
                 ]),
                 center: UnitPoint(x: 0.5 + offsetX1, y: 0.5 + offsetY1),
@@ -79,37 +151,26 @@ public struct MotionBackgroundView: View {
             
             RadialGradient(
                 gradient: Gradient(colors: [
-                    Color(red: 0.65, green: 0.20, blue: 0.80).opacity(0.6),
+                    Color(red: 0.45, green: 0.15, blue: 0.55).opacity(0.5),
                     Color.clear
                 ]),
                 center: UnitPoint(x: 0.5 - offsetX2, y: 0.5 - offsetY2),
                 startRadius: 10,
                 endRadius: 350
             )
-            
-            // Subtle ambient particle star shimmer
-            Circle()
-                .fill(Color.white.opacity(0.3 + 0.2 * sin(t * 1.5)))
-                .frame(width: 4, height: 4)
-                .offset(x: -80, y: -40)
-            
-            Circle()
-                .fill(Color.white.opacity(0.25 + 0.2 * cos(t * 1.8)))
-                .frame(width: 3, height: 3)
-                .offset(x: 120, y: 30)
         }
     }
     
     private func oceanWavesView(t: Double) -> some View {
-        let shift = sin(t * 0.35) * 0.25
+        let shift = sin(t * 0.25) * 0.2
         return ZStack {
-            Color(red: 0.02, green: 0.08, blue: 0.14)
+            Color(red: 0.03, green: 0.07, blue: 0.12)
             
             LinearGradient(
                 colors: [
-                    Color(red: 0.0, green: 0.4, blue: 0.6).opacity(0.7),
-                    Color(red: 0.05, green: 0.15, blue: 0.35).opacity(0.9),
-                    Color(red: 0.01, green: 0.05, blue: 0.12)
+                    Color(red: 0.02, green: 0.25, blue: 0.40).opacity(0.6),
+                    Color(red: 0.04, green: 0.12, blue: 0.25).opacity(0.8),
+                    Color(red: 0.02, green: 0.05, blue: 0.10)
                 ],
                 startPoint: UnitPoint(x: 0.5 + shift, y: 0),
                 endPoint: UnitPoint(x: 0.5 - shift, y: 1.0)
@@ -118,72 +179,67 @@ public struct MotionBackgroundView: View {
     }
     
     private func goldenGloryView(t: Double) -> some View {
-        let p = sin(t * 0.5) * 0.2
+        let p = sin(t * 0.3) * 0.15
         return ZStack {
-            Color(red: 0.10, green: 0.06, blue: 0.02)
+            Color(red: 0.08, green: 0.06, blue: 0.03)
             
             RadialGradient(
                 gradient: Gradient(colors: [
-                    Color(red: 0.95, green: 0.70, blue: 0.20).opacity(0.7),
-                    Color(red: 0.60, green: 0.30, blue: 0.05).opacity(0.5),
+                    Color(red: 0.75, green: 0.55, blue: 0.15).opacity(0.6),
+                    Color(red: 0.40, green: 0.20, blue: 0.05).opacity(0.4),
                     Color.clear
                 ]),
                 center: UnitPoint(x: 0.5 + p, y: 0.4 - p),
                 startRadius: 30,
-                endRadius: 420
+                endRadius: 400
             )
         }
     }
     
     private func royalPurpleView(t: Double) -> some View {
-        let p = cos(t * 0.4) * 0.25
+        let p = cos(t * 0.25) * 0.15
         return ZStack {
-            Color(red: 0.08, green: 0.03, blue: 0.12)
+            Color(red: 0.06, green: 0.03, blue: 0.09)
             
             RadialGradient(
                 gradient: Gradient(colors: [
-                    Color(red: 0.55, green: 0.15, blue: 0.75).opacity(0.7),
-                    Color(red: 0.20, green: 0.05, blue: 0.35).opacity(0.5),
+                    Color(red: 0.45, green: 0.15, blue: 0.60).opacity(0.6),
+                    Color(red: 0.15, green: 0.05, blue: 0.25).opacity(0.4),
                     Color.clear
                 ]),
                 center: UnitPoint(x: 0.5 - p, y: 0.5 + p),
                 startRadius: 20,
-                endRadius: 380
+                endRadius: 360
             )
         }
     }
     
     private func dynamicCountdownView(t: Double) -> some View {
-        let totalCycle = 300 // 5 minute cycle
+        let totalCycle = 300 // 5 minute service cycle
         let currentSec = totalCycle - (Int(t) % totalCycle)
         let min = currentSec / 60
         let sec = currentSec % 60
         let progress = Double(totalCycle - currentSec) / Double(totalCycle)
         
         return ZStack {
-            Color(red: 0.05, green: 0.07, blue: 0.11)
+            Color(red: 0.06, green: 0.07, blue: 0.09)
             
-            // Background glowing rings
             Circle()
-                .stroke(Color.white.opacity(0.08), lineWidth: 10)
-                .frame(width: 140, height: 140)
+                .stroke(Color.white.opacity(0.08), lineWidth: 8)
+                .frame(width: 130, height: 130)
             
             Circle()
                 .trim(from: 0, to: CGFloat(progress))
                 .stroke(
-                    AngularGradient(
-                        colors: [BroadcastColors.cueCyan, BroadcastColors.worshipPurple, BroadcastColors.cueCyan],
-                        center: .center
-                    ),
-                    style: StrokeStyle(lineWidth: 10, lineCap: .round)
+                    BroadcastColors.neutralAccent,
+                    style: StrokeStyle(lineWidth: 8, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
-                .frame(width: 140, height: 140)
-                .shadow(color: BroadcastColors.cueCyan.opacity(0.5), radius: 10)
+                .frame(width: 130, height: 130)
             
             VStack(spacing: 3) {
                 Text(String(format: "%02d:%02d", min, sec))
-                    .font(.system(size: 32, weight: .bold, design: .monospaced))
+                    .font(.system(size: 30, weight: .bold, design: .monospaced))
                     .foregroundColor(.white)
                 
                 Text("SERVICE BEGINS")

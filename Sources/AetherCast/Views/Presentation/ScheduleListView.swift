@@ -8,24 +8,26 @@ public struct ScheduleListView: View {
     }
     
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             // Header
             HStack {
-                Image(systemName: "list.bullet.rectangle.fill")
-                    .foregroundColor(BroadcastColors.worshipPurple)
-                Text("ORDER OF SERVICE")
-                    .font(.system(size: 11, weight: .black, design: .monospaced))
-                    .foregroundColor(BroadcastColors.textPrimary)
+                HStack(spacing: 5) {
+                    Image(systemName: "list.bullet.rectangle.fill")
+                        .foregroundColor(BroadcastColors.textSecondary)
+                    Text("ORDER OF SERVICE")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundColor(BroadcastColors.textPrimary)
+                }
                 Spacer()
                 Text("\(fusion.schedule.count) ITEMS")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
                     .foregroundColor(BroadcastColors.textMuted)
             }
             .padding(.horizontal, 4)
             
             // List of items
             ScrollView {
-                VStack(spacing: 6) {
+                VStack(spacing: 4) {
                     ForEach(fusion.schedule) { item in
                         ScheduleItemRow(item: item, fusion: fusion)
                     }
@@ -35,33 +37,33 @@ public struct ScheduleListView: View {
             Divider().background(BroadcastColors.borderSubtle)
             
             // Quick Add Bar
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Button(action: {
                     addCountdownItem()
                 }) {
                     Label("Timer", systemImage: "timer")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 10, weight: .semibold))
                 }
-                .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.cueCyan))
+                .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.cardHover))
                 
                 Button(action: {
                     addScriptureItem()
                 }) {
                     Label("Scripture", systemImage: "book.closed")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 10, weight: .semibold))
                 }
-                .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.scriptureGold))
+                .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.cardHover))
                 
                 Button(action: {
                     addSongItem()
                 }) {
                     Label("Song", systemImage: "music.note")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 10, weight: .semibold))
                 }
-                .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.worshipPurple))
+                .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.cardHover))
             }
         }
-        .padding(12)
+        .padding(10)
         .studioCard()
     }
     
@@ -103,7 +105,7 @@ public struct ScheduleListView: View {
     }
     
     private func addSongItem() {
-        let song = SongLibrary.shared.defaultSongs[1] // 10,000 Reasons
+        let song = SongLibrary.shared.defaultSongs[1]
         let slides = song.sections.map { sec in
             PresentationSlide(
                 title: sec.label,
@@ -142,20 +144,15 @@ public struct ScheduleItemRow: View {
                 fusion.selectSlide(item: item, slideIndex: 0)
             }
         }) {
-            HStack(spacing: 10) {
-                // Type Icon
+            HStack(spacing: 8) {
                 Image(systemName: item.type.iconName)
-                    .font(.system(size: 13))
-                    .foregroundColor(
-                        item.type == .song ? BroadcastColors.worshipPurple :
-                        item.type == .scripture ? BroadcastColors.scriptureGold :
-                        BroadcastColors.cueCyan
-                    )
-                    .frame(width: 22)
+                    .font(.system(size: 11))
+                    .foregroundColor(isLive ? BroadcastColors.programRed : BroadcastColors.textMuted)
+                    .frame(width: 18)
                 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 1) {
                     Text(item.title)
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 11, weight: isSelected ? .bold : .medium))
                         .foregroundColor(isSelected ? .white : BroadcastColors.textPrimary)
                         .lineLimit(1)
                     
@@ -167,35 +164,33 @@ public struct ScheduleItemRow: View {
                 
                 Spacer()
                 
-                // Slide count
                 Text("\(item.slides.count)")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 2)
-                    .background(Color.black.opacity(0.4))
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(Color.black.opacity(0.5))
                     .foregroundColor(BroadcastColors.textMuted)
-                    .clipShape(Capsule())
+                    .clipShape(RoundedRectangle(cornerRadius: 2))
                 
                 if isLive {
                     Circle()
                         .fill(BroadcastColors.programRed)
-                        .frame(width: 8, height: 8)
-                        .shadow(color: BroadcastColors.programRed, radius: 4)
+                        .frame(width: 6, height: 6)
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
             .background(
-                RoundedRectangle(cornerRadius: 6)
+                RoundedRectangle(cornerRadius: 3)
                     .fill(isSelected ? BroadcastColors.cardHover : BroadcastColors.surfaceBg)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 6)
+                RoundedRectangle(cornerRadius: 3)
                     .stroke(
                         isLive ? BroadcastColors.programRed :
                         isSelected ? BroadcastColors.borderBright :
                         BroadcastColors.borderSubtle,
-                        lineWidth: isLive ? 1.5 : 1
+                        lineWidth: 1
                     )
             )
         }

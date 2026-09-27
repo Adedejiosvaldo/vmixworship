@@ -28,18 +28,20 @@ public struct SongManagerView: View {
     }
     
     public var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 12) {
             // Left Column: Song Catalog
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Image(systemName: "music.note.list")
-                        .foregroundColor(BroadcastColors.worshipPurple)
-                    Text("SONG LIBRARY")
-                        .font(.system(size: 11, weight: .black, design: .monospaced))
-                        .foregroundColor(BroadcastColors.textPrimary)
+                    HStack(spacing: 5) {
+                        Image(systemName: "music.note.list")
+                            .foregroundColor(BroadcastColors.textSecondary)
+                        Text("SONG LIBRARY")
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundColor(BroadcastColors.textPrimary)
+                    }
                     Spacer()
                     Text("\(filteredSongs.count) SONGS")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
                         .foregroundColor(BroadcastColors.textMuted)
                 }
                 
@@ -50,51 +52,51 @@ public struct SongManagerView: View {
                     TextField("Search songs, lyrics, or authors...", text: $searchText)
                         .textFieldStyle(.plain)
                         .foregroundColor(.white)
-                        .font(.system(size: 12))
+                        .font(.system(size: 11))
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
                 .background(BroadcastColors.surfaceBg)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .clipShape(RoundedRectangle(cornerRadius: 3))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 6)
+                    RoundedRectangle(cornerRadius: 3)
                         .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                 )
                 
                 // Song List
                 ScrollView {
-                    VStack(spacing: 6) {
+                    VStack(spacing: 4) {
                         ForEach(filteredSongs) { song in
                             Button(action: {
                                 selectedSongId = song.id
                             }) {
                                 HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
+                                    VStack(alignment: .leading, spacing: 1) {
                                         Text(song.title)
-                                            .font(.system(size: 12, weight: .bold))
+                                            .font(.system(size: 11, weight: .semibold))
                                             .foregroundColor(selectedSong?.id == song.id ? .white : BroadcastColors.textPrimary)
                                         Text(song.author)
-                                            .font(.system(size: 10))
+                                            .font(.system(size: 9))
                                             .foregroundColor(BroadcastColors.textMuted)
                                     }
                                     Spacer()
-                                    VStack(alignment: .trailing, spacing: 2) {
+                                    VStack(alignment: .trailing, spacing: 1) {
                                         Text("Key \(song.key)")
                                             .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                            .foregroundColor(BroadcastColors.scriptureGold)
+                                            .foregroundColor(BroadcastColors.textSecondary)
                                         Text("\(song.sections.count) verses")
                                             .font(.system(size: 8))
                                             .foregroundColor(BroadcastColors.textMuted)
                                     }
                                 }
-                                .padding(10)
+                                .padding(8)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 6)
+                                    RoundedRectangle(cornerRadius: 3)
                                         .fill(selectedSong?.id == song.id ? BroadcastColors.cardHover : BroadcastColors.surfaceBg)
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .stroke(selectedSong?.id == song.id ? BroadcastColors.worshipPurple : BroadcastColors.borderSubtle, lineWidth: 1)
+                                    RoundedRectangle(cornerRadius: 3)
+                                        .stroke(selectedSong?.id == song.id ? BroadcastColors.borderBright : BroadcastColors.borderSubtle, lineWidth: 1)
                                 )
                             }
                             .buttonStyle(.plain)
@@ -102,38 +104,38 @@ public struct SongManagerView: View {
                     }
                 }
             }
-            .frame(width: 300)
-            .padding(12)
+            .frame(width: 280)
+            .padding(10)
             .studioCard()
             
             // Right Column: Song Details & Lyrics Preview
             if let song = selectedSong {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 10) {
                     // Song Header
                     HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(song.title)
-                                .font(.system(size: 20, weight: .black, design: .rounded))
+                                .font(.system(size: 18, weight: .bold))
                                 .foregroundColor(.white)
                             Text("Written by \(song.author) • CCLI Song #\(song.ccliNumber)")
-                                .font(.system(size: 11))
+                                .font(.system(size: 10))
                                 .foregroundColor(BroadcastColors.textMuted)
-                            HStack(spacing: 8) {
+                            HStack(spacing: 6) {
                                 Text("KEY: \(song.key)")
-                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                    .padding(.horizontal, 6)
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .padding(.horizontal, 5)
                                     .padding(.vertical, 2)
                                     .background(BroadcastColors.surfaceBg)
-                                    .foregroundColor(BroadcastColors.scriptureGold)
-                                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                                    .foregroundColor(BroadcastColors.textPrimary)
+                                    .clipShape(RoundedRectangle(cornerRadius: 2))
                                 
                                 Text("\(song.tempo) BPM")
-                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                    .padding(.horizontal, 6)
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .padding(.horizontal, 5)
                                     .padding(.vertical, 2)
                                     .background(BroadcastColors.surfaceBg)
-                                    .foregroundColor(BroadcastColors.cueCyan)
-                                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                                    .foregroundColor(BroadcastColors.textSecondary)
+                                    .clipShape(RoundedRectangle(cornerRadius: 2))
                             }
                         }
                         
@@ -143,16 +145,20 @@ public struct SongManagerView: View {
                         Button(action: {
                             addSongToSchedule(song: song)
                         }) {
-                            HStack(spacing: 5) {
+                            HStack(spacing: 4) {
                                 Image(systemName: "plus.circle.fill")
                                 Text("Add to Service")
                             }
-                            .font(.system(size: 11, weight: .bold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(BroadcastColors.worshipPurple)
+                            .font(.system(size: 10, weight: .bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(BroadcastColors.cardHover)
                             .foregroundColor(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 3)
+                                    .stroke(BroadcastColors.borderMedium, lineWidth: 1)
+                            )
                         }
                         .buttonStyle(.plain)
                     }
@@ -161,39 +167,39 @@ public struct SongManagerView: View {
                     
                     // Lyrics Sections
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 8) {
                             ForEach(song.sections) { sec in
-                                VStack(alignment: .leading, spacing: 4) {
+                                VStack(alignment: .leading, spacing: 3) {
                                     HStack {
                                         Text(sec.label.uppercased())
-                                            .font(.system(size: 9, weight: .black, design: .rounded))
-                                            .foregroundColor(BroadcastColors.scriptureGold)
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
+                                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                            .foregroundColor(BroadcastColors.textMuted)
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 1)
                                             .background(BroadcastColors.surfaceBg)
-                                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                                            .clipShape(RoundedRectangle(cornerRadius: 2))
                                         
                                         Spacer()
                                     }
                                     
                                     Text(sec.lyrics)
-                                        .font(.system(size: 13, weight: .medium, design: .rounded))
-                                        .foregroundColor(.white)
+                                        .font(.system(size: 12, weight: .regular))
+                                        .foregroundColor(BroadcastColors.textPrimary)
                                         .lineSpacing(4)
-                                        .padding(.leading, 8)
+                                        .padding(.leading, 4)
                                 }
-                                .padding(10)
+                                .padding(8)
                                 .background(BroadcastColors.surfaceBg)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .clipShape(RoundedRectangle(cornerRadius: 3))
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 6)
+                                    RoundedRectangle(cornerRadius: 3)
                                         .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
                                 )
                             }
                         }
                     }
                 }
-                .padding(16)
+                .padding(12)
                 .studioCard()
             }
         }

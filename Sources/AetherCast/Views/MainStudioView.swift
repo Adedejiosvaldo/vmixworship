@@ -26,11 +26,11 @@ public struct MainStudioView: View {
                 case 2:
                     // STAGE DISPLAY / CONFIDENCE MONITOR
                     StageDisplayView(appState: appState)
-                        .padding(12)
+                        .padding(10)
                 case 3:
                     // AUDIO CONSOLE
                     AudioConsoleView(audio: appState.audio)
-                        .padding(12)
+                        .padding(10)
                 case 4:
                     // BROADCAST & HARDWARE ENCODERS
                     BroadcastSettingsView(broadcast: appState.broadcast, compositor: appState.compositor)
@@ -50,7 +50,7 @@ public struct MainStudioView: View {
     
     // TAB 0: LIVE STUDIO INTERTWINED WORKSPACE
     private var liveStudioWorkspace: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             // Upper: Dual Bus Preview & Program Monitors
             DualBusView(appState: appState)
             
@@ -58,38 +58,38 @@ public struct MainStudioView: View {
             DSKOverlayBar(appState: appState)
             
             // Lower: Split between Live Input Matrix & Quick Slide Selector
-            HStack(alignment: .top, spacing: 10) {
-                // Left 55%: Live Input Switcher Matrix
+            HStack(alignment: .top, spacing: 8) {
+                // Left 52%: Live Input Switcher Matrix
                 InputMatrixView(appState: appState)
                     .frame(maxWidth: .infinity)
                 
-                // Right 45%: EasyWorship Quick Slide / Scripture Navigation
-                VStack(spacing: 8) {
-                    SlideSelectorView(fusion: appState.fusion)
-                    ScriptureQuickBar(fusion: appState.fusion)
+                // Right 48%: EasyWorship Quick Slide / Scripture Navigation
+                VStack(spacing: 6) {
+                    SlideSelectorView(appState: appState)
+                    ScriptureQuickBar(appState: appState)
                 }
                 .frame(maxWidth: .infinity)
             }
         }
-        .padding(10)
+        .padding(8)
     }
     
     // TAB 1: EASYWORSHIP SCHEDULE WORKSPACE
     private var presentationWorkspace: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             ScheduleListView(fusion: appState.fusion)
-                .frame(width: 280)
+                .frame(width: 270)
             
-            VStack(spacing: 12) {
-                SlideSelectorView(fusion: appState.fusion)
-                ScriptureQuickBar(fusion: appState.fusion)
+            VStack(spacing: 8) {
+                SlideSelectorView(appState: appState)
+                ScriptureQuickBar(appState: appState)
             }
             .frame(maxWidth: .infinity)
             
             SongManagerView(fusion: appState.fusion)
-                .frame(width: 380)
+                .frame(width: 360)
         }
-        .padding(12)
+        .padding(10)
     }
 }
 
@@ -98,57 +98,54 @@ public struct TopStudioToolbar: View {
     @ObservedObject public var appState: AppState
     
     public var body: some View {
-        HStack(spacing: 14) {
-            // Brand Logo & Unified Badge
+        HStack(spacing: 12) {
+            // Hardware Logo & Title
             HStack(spacing: 8) {
-                Image(systemName: "wave.3.forward.circle.fill")
-                    .font(.system(size: 20))
-                    .foregroundColor(BroadcastColors.cueCyan)
+                Image(systemName: "slider.horizontal.below.square.and.square.filled")
+                    .font(.system(size: 15))
+                    .foregroundColor(BroadcastColors.textSecondary)
                 
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 4) {
                         Text("AETHERCAST")
-                            .font(.system(size: 13, weight: .black, design: .monospaced))
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .foregroundColor(.white)
-                        Text("STUDIO")
-                            .font(.system(size: 13, weight: .bold, design: .monospaced))
-                            .foregroundColor(BroadcastColors.cueCyan)
+                        Text("PRO")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(BroadcastColors.surfaceBg)
+                            .foregroundColor(BroadcastColors.textSecondary)
+                            .clipShape(RoundedRectangle(cornerRadius: 2))
                     }
-                    Text("vMix + EasyWorship Unified Suite")
-                        .font(.system(size: 8, weight: .bold))
+                    Text("BROADCAST & WORSHIP")
+                        .font(.system(size: 7, weight: .bold, design: .monospaced))
+                        .tracking(1)
                         .foregroundColor(BroadcastColors.textMuted)
                 }
             }
             
-            Divider().frame(height: 24).background(BroadcastColors.borderSubtle)
+            Divider().frame(height: 20).background(BroadcastColors.borderSubtle)
             
             // STREAM BUTTON
             Button(action: {
                 appState.broadcast.toggleStreaming()
             }) {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Circle()
                         .fill(appState.broadcast.isStreaming ? BroadcastColors.programRed : Color.white.opacity(0.3))
-                        .frame(width: 8, height: 8)
-                        .shadow(color: appState.broadcast.isStreaming ? BroadcastColors.programRed : .clear, radius: 4)
+                        .frame(width: 6, height: 6)
                     
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(appState.broadcast.isStreaming ? "STREAMING" : "STREAM")
-                            .font(.system(size: 10, weight: .black, design: .monospaced))
-                        if appState.broadcast.isStreaming {
-                            Text(appState.broadcast.telemetry.formattedStreamTime)
-                                .font(.system(size: 8, weight: .bold, design: .monospaced))
-                                .foregroundColor(BroadcastColors.programRed)
-                        }
-                    }
+                    Text(appState.broadcast.isStreaming ? "ON AIR \(appState.broadcast.telemetry.formattedStreamTime)" : "STREAM")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundColor(appState.broadcast.isStreaming ? .white : BroadcastColors.textSecondary)
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 9)
                 .padding(.vertical, 5)
-                .background(appState.broadcast.isStreaming ? BroadcastColors.programRed.opacity(0.2) : BroadcastColors.cardBg)
-                .foregroundColor(appState.broadcast.isStreaming ? .white : BroadcastColors.textSecondary)
-                .clipShape(RoundedRectangle(cornerRadius: 5))
+                .background(appState.broadcast.isStreaming ? BroadcastColors.programRed : BroadcastColors.cardBg)
+                .clipShape(RoundedRectangle(cornerRadius: 3))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 5)
+                    RoundedRectangle(cornerRadius: 3)
                         .stroke(appState.broadcast.isStreaming ? BroadcastColors.programRed : BroadcastColors.borderMedium, lineWidth: 1)
                 )
             }
@@ -158,29 +155,21 @@ public struct TopStudioToolbar: View {
             Button(action: {
                 appState.broadcast.toggleRecording()
             }) {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Circle()
                         .fill(appState.broadcast.isRecording ? BroadcastColors.programRed : Color.white.opacity(0.3))
-                        .frame(width: 8, height: 8)
-                        .shadow(color: appState.broadcast.isRecording ? BroadcastColors.programRed : .clear, radius: 4)
+                        .frame(width: 6, height: 6)
                     
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(appState.broadcast.isRecording ? "RECORDING" : "RECORD")
-                            .font(.system(size: 10, weight: .black, design: .monospaced))
-                        if appState.broadcast.isRecording {
-                            Text(appState.broadcast.telemetry.formattedRecordTime)
-                                .font(.system(size: 8, weight: .bold, design: .monospaced))
-                                .foregroundColor(BroadcastColors.programRed)
-                        }
-                    }
+                    Text(appState.broadcast.isRecording ? "REC \(appState.broadcast.telemetry.formattedRecordTime)" : "RECORD")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundColor(appState.broadcast.isRecording ? .white : BroadcastColors.textSecondary)
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 9)
                 .padding(.vertical, 5)
-                .background(appState.broadcast.isRecording ? BroadcastColors.programRed.opacity(0.2) : BroadcastColors.cardBg)
-                .foregroundColor(appState.broadcast.isRecording ? .white : BroadcastColors.textSecondary)
-                .clipShape(RoundedRectangle(cornerRadius: 5))
+                .background(appState.broadcast.isRecording ? BroadcastColors.cardHover : BroadcastColors.cardBg)
+                .clipShape(RoundedRectangle(cornerRadius: 3))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 5)
+                    RoundedRectangle(cornerRadius: 3)
                         .stroke(appState.broadcast.isRecording ? BroadcastColors.programRed : BroadcastColors.borderMedium, lineWidth: 1)
                 )
             }
@@ -189,8 +178,8 @@ public struct TopStudioToolbar: View {
             Spacer()
             
             // WORKSPACE TAB PICKER
-            HStack(spacing: 4) {
-                TabButton(title: "Live Studio", icon: "slider.horizontal.3", isSelected: appState.activeStudioTab == 0) {
+            HStack(spacing: 2) {
+                TabButton(title: "Studio", icon: "slider.horizontal.3", isSelected: appState.activeStudioTab == 0) {
                     appState.activeStudioTab = 0
                 }
                 TabButton(title: "Worship Schedule", icon: "book.closed.fill", isSelected: appState.activeStudioTab == 1) {
@@ -202,76 +191,76 @@ public struct TopStudioToolbar: View {
                 TabButton(title: "Audio Mixer", icon: "speaker.wave.3.fill", isSelected: appState.activeStudioTab == 3) {
                     appState.activeStudioTab = 3
                 }
-                TabButton(title: "Encoders", icon: "gearshape.fill", isSelected: appState.activeStudioTab == 4) {
+                TabButton(title: "Settings", icon: "gearshape.fill", isSelected: appState.activeStudioTab == 4) {
                     appState.activeStudioTab = 4
                 }
             }
-            .padding(3)
-            .background(BroadcastColors.panelBg)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .padding(2)
+            .background(BroadcastColors.canvasBg)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
             .overlay(
-                RoundedRectangle(cornerRadius: 6)
+                RoundedRectangle(cornerRadius: 4)
                     .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
             )
             
             Spacer()
             
-            // EXTERNAL WINDOW POPOUT BUTTONS
-            HStack(spacing: 6) {
-                // FOH Projector Window
+            // EXTERNAL WINDOW POPOUTS
+            HStack(spacing: 5) {
                 Button(action: {
                     appState.isFOHWindowOpen.toggle()
                 }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "projector.fill")
-                        Text("FOH")
-                    }
-                    .font(.system(size: 10, weight: .bold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(appState.isFOHWindowOpen ? BroadcastColors.worshipPurple : BroadcastColors.cardBg)
-                    .foregroundColor(appState.isFOHWindowOpen ? .white : BroadcastColors.textSecondary)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    Text("FOH")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(appState.isFOHWindowOpen ? BroadcastColors.cardHover : BroadcastColors.cardBg)
+                        .foregroundColor(appState.isFOHWindowOpen ? .white : BroadcastColors.textSecondary)
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3)
+                                .stroke(BroadcastColors.borderMedium, lineWidth: 1)
+                        )
                 }
                 .buttonStyle(.plain)
                 
-                // Stage Display Window
                 Button(action: {
                     appState.isStageWindowOpen.toggle()
                 }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "tv")
-                        Text("STAGE")
-                    }
-                    .font(.system(size: 10, weight: .bold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(appState.isStageWindowOpen ? BroadcastColors.cueCyan : BroadcastColors.cardBg)
-                    .foregroundColor(appState.isStageWindowOpen ? .black : BroadcastColors.textSecondary)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    Text("STAGE")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(appState.isStageWindowOpen ? BroadcastColors.cardHover : BroadcastColors.cardBg)
+                        .foregroundColor(appState.isStageWindowOpen ? .white : BroadcastColors.textSecondary)
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3)
+                                .stroke(BroadcastColors.borderMedium, lineWidth: 1)
+                        )
                 }
                 .buttonStyle(.plain)
                 
-                // Multiview Window
                 Button(action: {
                     appState.isMultiviewWindowOpen.toggle()
                 }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "square.grid.2x2")
-                        Text("MULTIVIEW")
-                    }
-                    .font(.system(size: 10, weight: .bold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(appState.isMultiviewWindowOpen ? BroadcastColors.overlayAmber : BroadcastColors.cardBg)
-                    .foregroundColor(appState.isMultiviewWindowOpen ? .black : BroadcastColors.textSecondary)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    Text("MULTIVIEW")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(appState.isMultiviewWindowOpen ? BroadcastColors.cardHover : BroadcastColors.cardBg)
+                        .foregroundColor(appState.isMultiviewWindowOpen ? .white : BroadcastColors.textSecondary)
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3)
+                                .stroke(BroadcastColors.borderMedium, lineWidth: 1)
+                        )
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
         .background(BroadcastColors.panelBg)
     }
 }
@@ -284,20 +273,20 @@ public struct TabButton: View {
     
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.system(size: 10))
+                    .font(.system(size: 9))
                 Text(title)
-                    .font(.system(size: 11, weight: isSelected ? .bold : .medium))
+                    .font(.system(size: 10, weight: isSelected ? .bold : .medium))
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
             .background(isSelected ? BroadcastColors.surfaceBg : Color.clear)
             .foregroundColor(isSelected ? .white : BroadcastColors.textMuted)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .clipShape(RoundedRectangle(cornerRadius: 3))
             .overlay(
-                RoundedRectangle(cornerRadius: 4)
-                    .stroke(isSelected ? BroadcastColors.borderBright : Color.clear, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 3)
+                    .stroke(isSelected ? BroadcastColors.borderMedium : Color.clear, lineWidth: 1)
             )
         }
         .buttonStyle(.plain)
@@ -309,77 +298,64 @@ public struct BottomStatusBar: View {
     @ObservedObject public var appState: AppState
     
     public var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 12) {
             // Live Clock
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 Image(systemName: "clock")
-                    .foregroundColor(BroadcastColors.cueCyan)
+                    .foregroundColor(BroadcastColors.textMuted)
                 Text(appState.liveClock)
-                    .font(.system(size: 10, weight: .black, design: .monospaced))
-                    .foregroundColor(.white)
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundColor(BroadcastColors.textPrimary)
             }
             
-            Divider().frame(height: 14).background(BroadcastColors.borderSubtle)
+            Divider().frame(height: 12).background(BroadcastColors.borderSubtle)
             
             // Metal FPS
             HStack(spacing: 4) {
-                Text("METAL:")
-                    .font(.system(size: 9, weight: .black, design: .monospaced))
+                Text("FPS:")
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
                     .foregroundColor(BroadcastColors.textMuted)
-                Text(String(format: "%.1f FPS", appState.compositor.renderFPS))
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundColor(BroadcastColors.previewGreen)
+                Text(String(format: "%.1f", appState.compositor.renderFPS))
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                    .foregroundColor(BroadcastColors.textPrimary)
             }
             
-            // GPU Engine Time
+            // GPU
             HStack(spacing: 4) {
                 Text("GPU:")
-                    .font(.system(size: 9, weight: .black, design: .monospaced))
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
                     .foregroundColor(BroadcastColors.textMuted)
-                Text(String(format: "%.1f ms", appState.compositor.gpuTimeMs))
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundColor(BroadcastColors.cueCyan)
+                Text(String(format: "%.1fms", appState.compositor.gpuTimeMs))
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                    .foregroundColor(BroadcastColors.textSecondary)
             }
             
             // CPU Load
             HStack(spacing: 4) {
                 Text("CPU:")
-                    .font(.system(size: 9, weight: .black, design: .monospaced))
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
                     .foregroundColor(BroadcastColors.textMuted)
                 Text(String(format: "%.1f%%", appState.broadcast.telemetry.cpuUsagePercent))
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
                     .foregroundColor(BroadcastColors.textSecondary)
-            }
-            
-            // Bitrate if streaming
-            if appState.broadcast.isStreaming {
-                Divider().frame(height: 14).background(BroadcastColors.borderSubtle)
-                HStack(spacing: 4) {
-                    Text("BITRATE:")
-                        .font(.system(size: 9, weight: .black, design: .monospaced))
-                        .foregroundColor(BroadcastColors.textMuted)
-                    Text("\(appState.broadcast.telemetry.liveBitrateKbps) kbps")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundColor(BroadcastColors.programRed)
-                }
             }
             
             Spacer()
             
             // Active slide indication
             if let slide = appState.fusion.activeSlide, let item = appState.fusion.activeItem {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Circle()
-                        .fill(BroadcastColors.worshipPurple)
-                        .frame(width: 6, height: 6)
-                    Text("ON AIR: \(item.title) — \(slide.title)")
-                        .font(.system(size: 9, weight: .bold))
+                        .fill(BroadcastColors.borderBright)
+                        .frame(width: 5, height: 5)
+                    Text("ACTIVE: \(item.title) — \(slide.title)")
+                        .font(.system(size: 8, weight: .semibold))
                         .foregroundColor(BroadcastColors.textSecondary)
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
         .background(BroadcastColors.panelBg)
     }
 }

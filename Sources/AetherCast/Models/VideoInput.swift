@@ -3,11 +3,12 @@ import SwiftUI
 
 public enum InputType: String, CaseIterable, Identifiable, Codable, Sendable {
     case camera = "Camera / Capture Card"
+    case videoFile = "Video File Player (MP4 / MOV)"
     case screen = "Screen / Window Share"
     case presentation = "Worship Presentation (EasyWorship)"
-    case media = "Video / Media Clip"
     case motionLoop = "Motion Background Generator"
     case colorBars = "SMPTE Color Bars & Tone"
+    case countdown = "Service Countdown Timer"
     case solidColor = "Solid Color Matte"
     
     public var id: String { rawValue }
@@ -15,11 +16,12 @@ public enum InputType: String, CaseIterable, Identifiable, Codable, Sendable {
     public var iconName: String {
         switch self {
         case .camera: return "video.fill"
+        case .videoFile: return "play.rectangle.fill"
         case .screen: return "display"
         case .presentation: return "book.closed.fill"
-        case .media: return "film.fill"
         case .motionLoop: return "sparkles"
         case .colorBars: return "paintpalette.fill"
+        case .countdown: return "timer"
         case .solidColor: return "circle.fill"
         }
     }
@@ -33,10 +35,10 @@ public enum TallyState: String, CaseIterable, Codable, Sendable {
     
     public var color: Color {
         switch self {
-        case .program: return Color(red: 1.0, green: 0.2, blue: 0.25)
-        case .preview: return Color(red: 0.1, green: 0.85, blue: 0.45)
-        case .overlay: return Color(red: 1.0, green: 0.65, blue: 0.0)
-        case .off: return Color(white: 0.25)
+        case .program: return BroadcastColors.programRed
+        case .preview: return BroadcastColors.previewGreen
+        case .overlay: return BroadcastColors.overlayAmber
+        case .off: return Color.white.opacity(0.2)
         }
     }
     
@@ -59,10 +61,11 @@ public struct VideoInput: Identifiable, Hashable, Sendable {
     public var fps: Double
     public var hasAudio: Bool
     public var isMuted: Bool
-    public var audioLevel: Float // 0.0 to 1.0 for live VU display
+    public var audioLevel: Float
     public var motionSpeed: Double
     public var motionSeed: Int
     public var isPlaying: Bool
+    public var fileURL: URL?
     
     public init(
         id: UUID = UUID(),
@@ -76,7 +79,8 @@ public struct VideoInput: Identifiable, Hashable, Sendable {
         audioLevel: Float = 0.0,
         motionSpeed: Double = 1.0,
         motionSeed: Int = 0,
-        isPlaying: Bool = true
+        isPlaying: Bool = true,
+        fileURL: URL? = nil
     ) {
         self.id = id
         self.channelIndex = channelIndex
@@ -90,5 +94,6 @@ public struct VideoInput: Identifiable, Hashable, Sendable {
         self.motionSpeed = motionSpeed
         self.motionSeed = motionSeed
         self.isPlaying = isPlaying
+        self.fileURL = fileURL
     }
 }

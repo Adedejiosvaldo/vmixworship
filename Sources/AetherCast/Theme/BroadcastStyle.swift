@@ -1,7 +1,7 @@
 import SwiftUI
 
 public struct StudioCardModifier: ViewModifier {
-    var cornerRadius: CGFloat = 8
+    var cornerRadius: CGFloat = 4
     var borderColor: Color = BroadcastColors.borderSubtle
     var borderWidth: CGFloat = 1
     
@@ -18,8 +18,8 @@ public struct StudioCardModifier: ViewModifier {
 
 public struct TallyBorderModifier: ViewModifier {
     var tally: TallyState
-    var cornerRadius: CGFloat = 8
-    var lineWidth: CGFloat = 2.5
+    var cornerRadius: CGFloat = 4
+    var lineWidth: CGFloat = 2.0
     
     public func body(content: Content) -> some View {
         content
@@ -33,52 +33,48 @@ public struct TallyBorderModifier: ViewModifier {
                         lineWidth: tally == .off ? 0 : lineWidth
                     )
             )
-            .shadow(
-                color: tally == .program ? BroadcastColors.programRed.opacity(0.35) :
-                       tally == .preview ? BroadcastColors.previewGreen.opacity(0.35) :
-                       tally == .overlay ? BroadcastColors.overlayAmber.opacity(0.35) :
-                       Color.clear,
-                radius: 6, x: 0, y: 0
-            )
     }
 }
 
 public extension View {
-    func studioCard(cornerRadius: CGFloat = 8, borderColor: Color = BroadcastColors.borderSubtle) -> some View {
+    func studioCard(cornerRadius: CGFloat = 4, borderColor: Color = BroadcastColors.borderSubtle) -> some View {
         self.modifier(StudioCardModifier(cornerRadius: cornerRadius, borderColor: borderColor))
     }
     
-    func tallyBorder(tally: TallyState, cornerRadius: CGFloat = 8) -> some View {
+    func tallyBorder(tally: TallyState, cornerRadius: CGFloat = 4) -> some View {
         self.modifier(TallyBorderModifier(tally: tally, cornerRadius: cornerRadius))
     }
 }
 
-// Professional Broadcast Button Styles
+// Professional Broadcast Button Style
 public struct BroadcastActionButtonStyle: ButtonStyle {
-    public var accentColor: Color
+    public var accentColor: Color = BroadcastColors.neutralAccent
     public var isActive: Bool = false
     public var isDanger: Bool = false
     
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 11, weight: .semibold, design: .rounded))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .font(.system(size: 11, weight: .semibold))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
             .background(
-                RoundedRectangle(cornerRadius: 5)
+                RoundedRectangle(cornerRadius: 3)
                     .fill(
                         isActive ? accentColor :
-                        isDanger ? BroadcastColors.programRed.opacity(0.2) :
+                        isDanger ? BroadcastColors.programRed.opacity(0.8) :
                         configuration.isPressed ? BroadcastColors.cardHover :
                         BroadcastColors.cardBg
                     )
             )
-            .foregroundColor(isActive ? .black : BroadcastColors.textPrimary)
+            .foregroundColor(isActive ? .black : (isDanger ? .white : BroadcastColors.textPrimary))
             .overlay(
-                RoundedRectangle(cornerRadius: 5)
-                    .stroke(isActive ? accentColor : BroadcastColors.borderMedium, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 3)
+                    .stroke(
+                        isActive ? accentColor :
+                        isDanger ? BroadcastColors.programRed :
+                        BroadcastColors.borderMedium,
+                        lineWidth: 1
+                    )
             )
-            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
-            .animation(.easeInOut(duration: 0.12), value: configuration.isPressed)
     }
 }

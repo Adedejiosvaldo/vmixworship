@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 
 public struct DualBusView: View {
     @ObservedObject var appState: AppState
@@ -8,19 +9,19 @@ public struct DualBusView: View {
     }
     
     public var body: some View {
-        HStack(spacing: 16) {
-            // 1. PREVIEW MONITOR (Green Tally)
-            VStack(alignment: .leading, spacing: 6) {
+        HStack(spacing: 12) {
+            // 1. PREVIEW MONITOR (Green Tally - Standby)
+            VStack(alignment: .leading, spacing: 5) {
                 HStack {
                     TallyBadge(state: .preview, channelIndex: appState.previewInputIndex)
                     if let prv = appState.previewInput {
                         Text(prv.name)
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundColor(.white)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(BroadcastColors.textPrimary)
                     }
                     Spacer()
                     Text("STANDBY")
-                        .font(.system(size: 9, weight: .black, design: .monospaced))
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
                         .foregroundColor(BroadcastColors.previewGreen)
                 }
                 
@@ -32,80 +33,69 @@ public struct DualBusView: View {
                     }
                 }
                 .aspectRatio(16/9, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .clipShape(RoundedRectangle(cornerRadius: 3))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 6)
+                    RoundedRectangle(cornerRadius: 3)
                         .stroke(BroadcastColors.previewGreen, lineWidth: 2)
                 )
-                .shadow(color: BroadcastColors.previewGreen.opacity(0.3), radius: 6)
             }
             .frame(maxWidth: .infinity)
             
             // 2. CENTER TRANSITION DESK & T-BAR
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 // CUT Button
                 Button(action: {
                     appState.performCut()
                 }) {
                     Text("CUT")
-                        .font(.system(size: 13, weight: .black, design: .monospaced))
-                        .frame(width: 80, height: 38)
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .frame(width: 76, height: 34)
                         .background(
-                            LinearGradient(
-                                colors: [Color(red: 0.85, green: 0.15, blue: 0.2), Color(red: 0.6, green: 0.1, blue: 0.15)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(BroadcastColors.programRed)
                         )
                         .foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 6)
-                                .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                            RoundedRectangle(cornerRadius: 3)
+                                .stroke(Color.white.opacity(0.2), lineWidth: 1)
                         )
-                        .shadow(color: BroadcastColors.programRed.opacity(0.4), radius: 5)
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.space, modifiers: [])
                 
-                // AUTO Button (Fade)
+                // AUTO Button
                 Button(action: {
                     appState.performAutoTransition()
                 }) {
                     VStack(spacing: 1) {
                         Text("AUTO")
-                            .font(.system(size: 12, weight: .black, design: .monospaced))
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
                         Text("\(Int(appState.transition.durationMs))ms")
                             .font(.system(size: 8, weight: .medium))
                     }
-                    .frame(width: 80, height: 38)
+                    .frame(width: 76, height: 34)
                     .background(
-                        LinearGradient(
-                            colors: [Color(red: 0.1, green: 0.7, blue: 0.35), Color(red: 0.05, green: 0.45, blue: 0.2)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(BroadcastColors.cardBg)
                     )
-                    .foregroundColor(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .foregroundColor(BroadcastColors.textPrimary)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 3)
+                            .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                     )
-                    .shadow(color: BroadcastColors.previewGreen.opacity(0.4), radius: 5)
                 }
                 .buttonStyle(.plain)
                 
                 // T-Bar Fader
-                VStack(spacing: 4) {
+                VStack(spacing: 3) {
                     TBarSlider(progress: $appState.tBarPosition) {
                         appState.performCut()
                     }
-                    .frame(height: 90)
+                    .frame(height: 80)
                     
                     Text("\(Int(appState.tBarPosition * 100))%")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundColor(appState.tBarPosition > 0 ? BroadcastColors.cueCyan : BroadcastColors.textMuted)
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .foregroundColor(BroadcastColors.textMuted)
                 }
                 
                 // Transition Type Picker
@@ -129,59 +119,57 @@ public struct DualBusView: View {
                     Button("1000 ms") { appState.transition.durationMs = 1000 }
                 } label: {
                     HStack(spacing: 3) {
-                        Image(systemName: appState.transition.type.iconName)
-                            .font(.system(size: 9))
                         Text(appState.transition.type.shortName)
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 9, weight: .semibold))
                     }
-                    .frame(width: 80, height: 24)
+                    .frame(width: 76, height: 22)
                     .background(BroadcastColors.cardBg)
-                    .foregroundColor(BroadcastColors.textPrimary)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .foregroundColor(BroadcastColors.textSecondary)
+                    .clipShape(RoundedRectangle(cornerRadius: 3))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4)
+                        RoundedRectangle(cornerRadius: 3)
                             .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                     )
                 }
                 .menuStyle(.borderlessButton)
                 
-                // FTB (Fade to Black)
+                // FTB Button
                 Button(action: {
-                    withAnimation(.easeInOut(duration: 0.4)) {
+                    withAnimation(.easeInOut(duration: 0.3)) {
                         appState.isFTB.toggle()
                     }
                 }) {
                     Text("FTB")
-                        .font(.system(size: 10, weight: .black, design: .monospaced))
-                        .frame(width: 60, height: 22)
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .frame(width: 56, height: 20)
                         .background(appState.isFTB ? BroadcastColors.programRed : Color.black.opacity(0.8))
                         .foregroundColor(appState.isFTB ? .white : BroadcastColors.textMuted)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 4)
+                            RoundedRectangle(cornerRadius: 3)
                                 .stroke(appState.isFTB ? BroadcastColors.programRed : BroadcastColors.borderSubtle, lineWidth: 1)
                         )
                 }
                 .buttonStyle(.plain)
             }
-            .frame(width: 95)
+            .frame(width: 86)
             
             // 3. PROGRAM MONITOR (Red Tally - On Air)
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack {
                     TallyBadge(state: .program, channelIndex: appState.programInputIndex)
                     if let pgm = appState.programInput {
                         Text(pgm.name)
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundColor(.white)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(BroadcastColors.textPrimary)
                     }
                     Spacer()
                     HStack(spacing: 5) {
                         Circle()
                             .fill(BroadcastColors.programRed)
-                            .frame(width: 7, height: 7)
+                            .frame(width: 6, height: 6)
                         Text("ON AIR")
-                            .font(.system(size: 9, weight: .black, design: .monospaced))
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
                             .foregroundColor(BroadcastColors.programRed)
                     }
                 }
@@ -214,21 +202,20 @@ public struct DualBusView: View {
                     }
                 }
                 .aspectRatio(16/9, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .clipShape(RoundedRectangle(cornerRadius: 3))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 6)
+                    RoundedRectangle(cornerRadius: 3)
                         .stroke(BroadcastColors.programRed, lineWidth: 2)
                 )
-                .shadow(color: BroadcastColors.programRed.opacity(0.35), radius: 7)
             }
             .frame(maxWidth: .infinity)
         }
-        .padding(12)
+        .padding(10)
         .studioCard()
     }
 }
 
-// Subview that renders any video input type
+// Subview that renders any video input type (Real Camera, Real Video, or Motion Background)
 public struct InputRendererView: View {
     public var input: VideoInput
     @ObservedObject public var appState: AppState
@@ -239,46 +226,25 @@ public struct InputRendererView: View {
             ZStack {
                 switch input.type {
                 case .camera:
-                    // Simulated pro camera feed with cinematic gradient & live tally details
-                    ZStack {
-                        LinearGradient(
-                            colors: [Color(red: 0.12, green: 0.14, blue: 0.18), Color(red: 0.05, green: 0.06, blue: 0.08)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                        
-                        VStack(spacing: 8) {
-                            Image(systemName: "video.fill")
-                                .font(.system(size: 36))
-                                .foregroundColor(Color.white.opacity(0.2))
-                            Text(input.name.uppercased())
-                                .font(.system(size: 13, weight: .bold, design: .monospaced))
-                                .foregroundColor(Color.white.opacity(0.5))
-                            Text("1080p60 • AVFoundation UVC")
-                                .font(.system(size: 9, weight: .medium))
-                                .foregroundColor(Color.white.opacity(0.3))
-                        }
+                    // If physical webcam is running and it's Cam 1, render real camera!
+                    if input.channelIndex == 1 && CaptureManager.shared.isCameraRunning {
+                        CameraLiveFeedRepresentable(session: CaptureManager.shared.captureSession)
+                    } else {
+                        // Dynamic 60fps moving broadcast sweep with real running timecode
+                        MotionBackgroundView(pattern: .broadcastCameraSweep, animated: true)
+                    }
+                    
+                case .videoFile:
+                    if let url = input.fileURL, let player = VideoPlayerEngine.shared.player(for: input.id, url: url) {
+                        VideoFilePlayerRepresentable(player: player)
+                    } else {
+                        MotionBackgroundView(pattern: .celestialNebula, animated: true)
                     }
                     
                 case .screen:
-                    // Screen Capture simulation
-                    ZStack {
-                        Color(red: 0.08, green: 0.10, blue: 0.15)
-                        VStack(spacing: 6) {
-                            Image(systemName: "display")
-                                .font(.system(size: 32))
-                                .foregroundColor(BroadcastColors.cueCyan)
-                            Text("ScreenCaptureKit Active")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(.white)
-                            Text("Display 1 (Apple Pro Display XDR)")
-                                .font(.system(size: 9))
-                                .foregroundColor(BroadcastColors.textMuted)
-                        }
-                    }
+                    MotionBackgroundView(pattern: .broadcastCameraSweep, animated: true)
                     
                 case .presentation:
-                    // EasyWorship Slide Texture
                     SlideRendererView(fusion: appState.fusion, isLowerThirdOnly: false)
                     
                 case .motionLoop:
@@ -288,12 +254,11 @@ public struct InputRendererView: View {
                 case .colorBars:
                     SMPTEColorBarsView()
                     
-                case .media:
-                    let pattern = SyntheticPatternType(rawValue: input.motionSeed) ?? .digitalCountdown
-                    MotionBackgroundView(pattern: pattern, animated: true)
+                case .countdown:
+                    MotionBackgroundView(pattern: .digitalCountdown, animated: true)
                     
                 case .solidColor:
-                    Color(red: 0.05, green: 0.05, blue: 0.1)
+                    Color(red: 0.05, green: 0.05, blue: 0.08)
                 }
             }
         }
@@ -310,38 +275,33 @@ public struct OverlayRenderLayer: View {
             Group {
                 switch overlay.placement {
                 case .lowerThird:
-                    // Full-width broadcast lower-third
                     VStack {
                         Spacer()
                         BroadcastLowerThirdView(fusion: appState.fusion)
                             .padding(.horizontal, 24)
-                            .padding(.bottom, 20)
+                            .padding(.bottom, 16)
                     }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     
                 case .lowerThirdSide:
-                    // Side card lower third
                     VStack {
                         Spacer()
                         HStack {
                             Spacer()
-                            BroadcastSideCardView(title: overlay.customTitle ?? "Announcement")
-                                .padding(.trailing, 24)
-                                .padding(.bottom, 20)
+                            BroadcastSideCardView(title: overlay.customTitle ?? "Church Announcement")
+                                .padding(.trailing, 20)
+                                .padding(.bottom, 16)
                         }
                     }
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                     
                 case .pictureInPicture:
-                    // Picture-in-picture box at top right
                     VStack {
                         HStack {
                             Spacer()
                             ZStack {
                                 Color.black
-                                Image(systemName: "person.wave.2.fill")
-                                    .font(.system(size: 24))
-                                    .foregroundColor(BroadcastColors.cueCyan)
+                                MotionBackgroundView(pattern: .broadcastCameraSweep, animated: true)
                                 VStack {
                                     Spacer()
                                     Text("ASL SIGNER")
@@ -351,39 +311,35 @@ public struct OverlayRenderLayer: View {
                                         .foregroundColor(.white)
                                 }
                             }
-                            .frame(width: geo.size.width * 0.28, height: geo.size.height * 0.28)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .frame(width: geo.size.width * 0.26, height: geo.size.height * 0.26)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(BroadcastColors.cueCyan, lineWidth: 2)
+                                RoundedRectangle(cornerRadius: 4)
+                                    .stroke(BroadcastColors.borderBright, lineWidth: 1.5)
                             )
-                            .shadow(radius: 6)
-                            .padding(16)
+                            .padding(14)
                         }
                         Spacer()
                     }
                     .transition(.scale.combined(with: .opacity))
                     
                 case .topBanner:
-                    // Top News/Welcome Ticker
                     VStack {
                         HStack {
-                            Image(systemName: "bell.badge.fill")
-                                .foregroundColor(BroadcastColors.overlayAmber)
-                            Text("WELCOME TO GRACE SANCTUARY • SUNDAY SERVICE • LIVE ON AIR")
-                                .font(.system(size: 10, weight: .black))
+                            Text("GRACE SANCTUARY • LIVE SERVICE")
+                                .font(.system(size: 9, weight: .bold))
                                 .tracking(1)
                                 .foregroundColor(.white)
                             Spacer()
                             Text(appState.liveClock)
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .font(.system(size: 9, weight: .medium, design: .monospaced))
                                 .foregroundColor(BroadcastColors.textSecondary)
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 6)
-                        .background(Color.black.opacity(0.85))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 5)
+                        .background(Color.black.opacity(0.9))
                         .overlay(
-                            Rectangle().fill(BroadcastColors.overlayAmber).frame(height: 2),
+                            Rectangle().fill(BroadcastColors.borderMedium).frame(height: 1),
                             alignment: .bottom
                         )
                         Spacer()
@@ -394,67 +350,56 @@ public struct OverlayRenderLayer: View {
                     EmptyView()
                 }
             }
-            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: overlay.isActive)
+            .animation(.easeInOut(duration: 0.25), value: overlay.isActive)
         }
     }
 }
 
-// Gorgeous Broadcast Lower Third Bar
+// Sleek Professional Frosted Broadcast Lower Third
 public struct BroadcastLowerThirdView: View {
     @ObservedObject public var fusion: FusionEngine
     
     public var body: some View {
         if !fusion.isTextCleared && !fusion.isBlackout && !fusion.lowerThirdTitle.isEmpty {
-            HStack(alignment: .center, spacing: 14) {
-                // Left Accent Pill
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(
-                        LinearGradient(
-                            colors: [BroadcastColors.cueCyan, BroadcastColors.worshipPurple],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .frame(width: 5)
+            HStack(alignment: .center, spacing: 12) {
+                // Subtle accent bar
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(BroadcastColors.borderBright)
+                    .frame(width: 3)
                 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 3) {
                     if !fusion.lowerThirdBadge.isEmpty {
                         Text(fusion.lowerThirdBadge.uppercased())
-                            .font(.system(size: 9, weight: .black, design: .rounded))
-                            .tracking(1.5)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(BroadcastColors.worshipPurple.opacity(0.85))
-                            .foregroundColor(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                            .font(.system(size: 9, weight: .bold))
+                            .tracking(1.2)
+                            .foregroundColor(BroadcastColors.textSecondary)
                     }
                     
                     Text(fusion.lowerThirdTitle)
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(.white)
-                        .shadow(color: Color.black.opacity(0.8), radius: 3, x: 0, y: 1)
+                        .shadow(color: Color.black.opacity(0.8), radius: 2)
                         .lineLimit(2)
                     
                     if !fusion.lowerThirdSubtitle.isEmpty {
                         Text(fusion.lowerThirdSubtitle)
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundColor(BroadcastColors.scriptureGold)
+                            .font(.system(size: 10, weight: .regular))
+                            .foregroundColor(BroadcastColors.textMuted)
                     }
                 }
                 
                 Spacer()
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
             .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(red: 0.06, green: 0.08, blue: 0.12).opacity(0.88))
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Color(red: 0.10, green: 0.11, blue: 0.13).opacity(0.92))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 4)
+                    .stroke(BroadcastColors.borderMedium, lineWidth: 1)
             )
-            .shadow(color: Color.black.opacity(0.7), radius: 10, y: 4)
         }
     }
 }
@@ -464,23 +409,20 @@ public struct BroadcastSideCardView: View {
     public var title: String
     
     public var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("CHURCH INFO")
-                .font(.system(size: 8, weight: .black))
+        VStack(alignment: .leading, spacing: 3) {
+            Text("NOTICE")
+                .font(.system(size: 8, weight: .bold))
                 .tracking(1)
-                .foregroundColor(BroadcastColors.cueCyan)
-            Text(title)
-                .font(.system(size: 11, weight: .bold))
-                .foregroundColor(.white)
-            Text("www.gracesanctuary.org")
-                .font(.system(size: 9))
                 .foregroundColor(BroadcastColors.textMuted)
+            Text(title)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(.white)
         }
-        .padding(10)
-        .background(Color.black.opacity(0.85))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .padding(8)
+        .background(Color.black.opacity(0.88))
+        .clipShape(RoundedRectangle(cornerRadius: 3))
         .overlay(
-            RoundedRectangle(cornerRadius: 6)
+            RoundedRectangle(cornerRadius: 3)
                 .stroke(BroadcastColors.borderMedium, lineWidth: 1)
         )
     }

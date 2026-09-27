@@ -8,40 +8,40 @@ public struct InputMatrixView: View {
     }
     
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             // Header bar
             HStack {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Image(systemName: "square.grid.3x3.fill")
-                        .foregroundColor(BroadcastColors.cueCyan)
+                        .foregroundColor(BroadcastColors.textSecondary)
                     Text("INPUT MATRIX")
-                        .font(.system(size: 11, weight: .black, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .foregroundColor(BroadcastColors.textPrimary)
                 }
                 
                 Spacer()
                 
-                Text("\(appState.inputs.count) SOURCES LOADED")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                Text("\(appState.inputs.count) SOURCES")
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .foregroundColor(BroadcastColors.textMuted)
                 
-                // Add Source button
+                // Load Video File button
                 Button(action: {
-                    addNewInput()
+                    loadCustomVideoFile()
                 }) {
                     HStack(spacing: 4) {
-                        Image(systemName: "plus.circle.fill")
-                        Text("Add Input")
+                        Image(systemName: "film.fill")
+                        Text("Load Video File...")
                     }
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 10, weight: .semibold))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(BroadcastColors.cardBg)
-                    .foregroundColor(BroadcastColors.cueCyan)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .foregroundColor(BroadcastColors.textPrimary)
+                    .clipShape(RoundedRectangle(cornerRadius: 3))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(BroadcastColors.cueCyan.opacity(0.5), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 3)
+                            .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                     )
                 }
                 .buttonStyle(.plain)
@@ -50,28 +50,33 @@ public struct InputMatrixView: View {
             
             // Grid of Input Cards
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     ForEach(appState.inputs) { input in
                         InputCardView(input: input, appState: appState)
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 2)
             }
         }
-        .padding(12)
+        .padding(10)
         .studioCard()
     }
     
-    private func addNewInput() {
-        let newIndex = appState.inputs.count + 1
-        let newInput = VideoInput(
-            channelIndex: newIndex,
-            name: "NDI Feed \(newIndex)",
-            type: .camera,
-            resolution: CGSize(width: 1920, height: 1080),
-            fps: 60.0
-        )
-        appState.inputs.append(newInput)
+    private func loadCustomVideoFile() {
+        if let url = VideoPlayerEngine.shared.pickVideoFile() {
+            let newIndex = appState.inputs.count + 1
+            let name = url.deletingPathExtension().lastPathComponent
+            let newInput = VideoInput(
+                channelIndex: newIndex,
+                name: name,
+                type: .videoFile,
+                resolution: CGSize(width: 1920, height: 1080),
+                fps: 60.0,
+                fileURL: url
+            )
+            appState.inputs.append(newInput)
+            appState.selectPreviewInput(newIndex)
+        }
     }
 }
 
@@ -94,7 +99,7 @@ public struct InputCardView: View {
     }
     
     public var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             // Live thumbnail screen
             ZStack(alignment: .topLeading) {
                 Color.black
@@ -102,74 +107,64 @@ public struct InputCardView: View {
                 
                 // Channel index badge (1-8)
                 Text("\(input.channelIndex)")
-                    .font(.system(size: 11, weight: .black, design: .monospaced))
-                    .padding(.horizontal, 6)
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .padding(.horizontal, 5)
                     .padding(.vertical, 2)
-                    .background(tallyState != .off ? tallyState.color : Color.black.opacity(0.8))
+                    .background(tallyState != .off ? tallyState.color : Color.black.opacity(0.85))
                     .foregroundColor(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
-                    .padding(5)
+                    .clipShape(RoundedRectangle(cornerRadius: 2))
+                    .padding(4)
                 
                 // Tally pill top-right
                 HStack {
                     Spacer()
                     if tallyState != .off {
                         Text(tallyState.label)
-                            .font(.system(size: 9, weight: .black, design: .monospaced))
-                            .padding(.horizontal, 5)
+                            .font(.system(size: 8, weight: .black, design: .monospaced))
+                            .padding(.horizontal, 4)
                             .padding(.vertical, 2)
                             .background(tallyState.color)
-                            .foregroundColor(.black)
-                            .clipShape(RoundedRectangle(cornerRadius: 3))
-                            .padding(5)
+                            .foregroundColor(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 2))
+                            .padding(4)
                     }
                 }
             }
-            .frame(width: 170, height: 96)
-            .clipShape(RoundedRectangle(cornerRadius: 5))
+            .frame(width: 156, height: 88)
+            .clipShape(RoundedRectangle(cornerRadius: 3))
             .overlay(
-                RoundedRectangle(cornerRadius: 5)
+                RoundedRectangle(cornerRadius: 3)
                     .stroke(
                         isProgram ? BroadcastColors.programRed :
                         isPreview ? BroadcastColors.previewGreen :
                         BroadcastColors.borderMedium,
-                        lineWidth: isProgram || isPreview ? 2.5 : 1
+                        lineWidth: isProgram || isPreview ? 2 : 1
                     )
-            )
-            .shadow(
-                color: isProgram ? BroadcastColors.programRed.opacity(0.4) :
-                       isPreview ? BroadcastColors.previewGreen.opacity(0.4) :
-                       Color.clear,
-                radius: 5
             )
             
             // Name & Type
             HStack {
                 Image(systemName: input.type.iconName)
-                    .font(.system(size: 10))
-                    .foregroundColor(BroadcastColors.cueCyan)
+                    .font(.system(size: 9))
+                    .foregroundColor(BroadcastColors.textMuted)
                 Text(input.name)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(.white)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(BroadcastColors.textPrimary)
                     .lineLimit(1)
                 Spacer()
             }
             
-            // Quick Action Buttons (PGM / PRV)
+            // Action Buttons (PRV / PGM)
             HStack(spacing: 4) {
                 Button(action: {
                     appState.selectPreviewInput(input.channelIndex)
                 }) {
                     Text("PRV")
                         .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .frame(maxWidth: .infinity, minHeight: 20)
+                        .frame(maxWidth: .infinity, minHeight: 18)
                         .background(isPreview ? BroadcastColors.previewGreen : BroadcastColors.cardBg)
-                        .foregroundColor(isPreview ? .black : BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 3)
-                                .stroke(isPreview ? BroadcastColors.previewGreen : BroadcastColors.borderSubtle, lineWidth: 1)
-                        )
+                        .foregroundColor(isPreview ? .white : BroadcastColors.textSecondary)
+                        .clipShape(RoundedRectangle(cornerRadius: 2))
                 }
                 .buttonStyle(.plain)
                 
@@ -178,24 +173,20 @@ public struct InputCardView: View {
                 }) {
                     Text("PGM")
                         .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .frame(maxWidth: .infinity, minHeight: 20)
+                        .frame(maxWidth: .infinity, minHeight: 18)
                         .background(isProgram ? BroadcastColors.programRed : BroadcastColors.cardBg)
-                        .foregroundColor(isProgram ? .white : BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 3)
-                                .stroke(isProgram ? BroadcastColors.programRed : BroadcastColors.borderSubtle, lineWidth: 1)
-                        )
+                        .foregroundColor(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 2))
                 }
                 .buttonStyle(.plain)
             }
         }
-        .frame(width: 170)
-        .padding(8)
+        .frame(width: 156)
+        .padding(6)
         .background(BroadcastColors.surfaceBg)
-        .clipShape(RoundedRectangle(cornerRadius: 7))
+        .clipShape(RoundedRectangle(cornerRadius: 4))
         .overlay(
-            RoundedRectangle(cornerRadius: 7)
+            RoundedRectangle(cornerRadius: 4)
                 .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
         )
     }

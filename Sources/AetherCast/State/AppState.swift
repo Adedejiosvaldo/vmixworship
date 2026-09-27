@@ -58,7 +58,7 @@ public final class AppState: ObservableObject {
             VideoInput(channelIndex: 3, name: "Screen / Keynote", type: .screen, resolution: CGSize(width: 1920, height: 1080), fps: 60.0),
             VideoInput(channelIndex: 4, name: "EasyWorship Slide", type: .presentation, resolution: CGSize(width: 1920, height: 1080), fps: 60.0),
             VideoInput(channelIndex: 5, name: "Celestial Nebula", type: .motionLoop, resolution: CGSize(width: 1920, height: 1080), fps: 60.0, motionSeed: 0),
-            VideoInput(channelIndex: 6, name: "Countdown Timer", type: .media, resolution: CGSize(width: 1920, height: 1080), fps: 60.0, motionSeed: 5),
+            VideoInput(channelIndex: 6, name: "Countdown Timer", type: .countdown, resolution: CGSize(width: 1920, height: 1080), fps: 60.0, motionSeed: 5),
             VideoInput(channelIndex: 7, name: "SMPTE Color Bars", type: .colorBars, resolution: CGSize(width: 1920, height: 1080), fps: 60.0),
             VideoInput(channelIndex: 8, name: "Royal Purple Aura", type: .motionLoop, resolution: CGSize(width: 1920, height: 1080), fps: 60.0, motionSeed: 3)
         ]
@@ -105,6 +105,34 @@ public final class AppState: ObservableObject {
     public func clearAllOverlays() {
         for i in 0..<overlays.count {
             overlays[i].isActive = false
+        }
+    }
+    
+    public func projectScriptureLowerThird(_ verse: ScriptureVerse) {
+        fusion.presentQuickScripture(verse: verse)
+        if !overlays.isEmpty {
+            overlays[0].isActive = true
+        }
+    }
+    
+    public func projectScriptureFullScreen(_ verse: ScriptureVerse) {
+        fusion.presentQuickScripture(verse: verse)
+        if let pIndex = inputs.firstIndex(where: { $0.type == .presentation }) {
+            selectProgramInput(pIndex + 1)
+        }
+    }
+    
+    public func projectSlideFullScreen(item: ScheduleItem, slideIndex: Int) {
+        fusion.selectSlide(item: item, slideIndex: slideIndex)
+        if let pIndex = inputs.firstIndex(where: { $0.type == .presentation }) {
+            selectProgramInput(pIndex + 1)
+        }
+    }
+    
+    public func projectSlideLowerThird(item: ScheduleItem, slideIndex: Int) {
+        fusion.selectSlide(item: item, slideIndex: slideIndex)
+        if !overlays.isEmpty {
+            overlays[0].isActive = true
         }
     }
     
