@@ -2,9 +2,13 @@ import SwiftUI
 
 public struct ScheduleListView: View {
     @ObservedObject public var fusion: FusionEngine
+    @ObservedObject public var appState: AppState
     
-    public init(fusion: FusionEngine) {
+    @State private var isScriptureBrowserOpen: Bool = false
+    
+    public init(fusion: FusionEngine, appState: AppState = .shared) {
         self.fusion = fusion
+        self.appState = appState
     }
     
     public var body: some View {
@@ -47,12 +51,13 @@ public struct ScheduleListView: View {
                 .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.cardHover))
                 
                 Button(action: {
-                    addScriptureItem()
+                    isScriptureBrowserOpen = true
                 }) {
-                    Label("Scripture", systemImage: "book.closed")
-                        .font(.system(size: 10, weight: .semibold))
+                    Label("Scripture", systemImage: "book.closed.fill")
+                        .font(.system(size: 10, weight: .bold))
                 }
                 .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.cardHover))
+                .help("Add any scripture passage from Genesis to Revelation into Order of Service")
                 
                 Button(action: {
                     addSongItem()
@@ -65,6 +70,11 @@ public struct ScheduleListView: View {
         }
         .padding(10)
         .studioCard()
+        .sheet(isPresented: $isScriptureBrowserOpen) {
+            BibleBrowserSheet(appState: appState) { verses in
+                addCustomScripturePassage(verses)
+            }
+        }
     }
     
     private func addCountdownItem() {
@@ -84,24 +94,31 @@ public struct ScheduleListView: View {
         fusion.schedule.append(item)
     }
     
-    private func addScriptureItem() {
-        let verses = BibleEngine.shared.fetchVerses(query: ScriptureQuery(book: "Psalms", chapter: 23, startVerse: 1, endVerse: 6))
+    private func addCustomScripturePassage(_ verses: [ScriptureVerse]) {
+        guard !verses.isEmpty else { return }
+        let first = verses[0]
+        let citation = verses.count == 1 ?
+            "\(first.book) \(first.chapter):\(first.verse)" :
+            "\(first.book) \(first.chapter):\(first.verse)-\(verses.last!.verse)"
+        
         let slides = verses.map { v in
             PresentationSlide(
                 title: "\(v.book) \(v.chapter):\(v.verse)",
                 bodyText: v.text,
-                headerText: "PSALM OF DAVID",
-                footerText: "King James Version",
+                headerText: "\(v.book.uppercased()) \(v.chapter):\(v.verse)",
+                footerText: "\(v.translation.code) • Holy Bible",
                 backgroundMotionIndex: 2
             )
         }
+        
         let item = ScheduleItem(
-            title: "Psalm 23:1-6",
-            subtitle: "The Lord is My Shepherd (KJV)",
+            title: citation,
+            subtitle: "\(verses.count) Verse\(verses.count > 1 ? "s" : "") (\(first.translation.code))",
             type: .scripture,
             slides: slides
         )
         fusion.schedule.append(item)
+        fusion.selectedScheduleItemId = item.id
     }
     
     private func addSongItem() {

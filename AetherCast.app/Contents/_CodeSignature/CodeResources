@@ -3,9 +3,22 @@
 <plist version="1.0">
 <dict>
 	<key>files</key>
-	<dict/>
+	<dict>
+		<key>Resources/bible.sqlite</key>
+		<data>
+		VxG3ot1z6EHmTyvlh5qRiSMHqiw=
+		</data>
+	</dict>
 	<key>files2</key>
-	<dict/>
+	<dict>
+		<key>Resources/bible.sqlite</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			Sx+xCpYDBonsOTBhQGNtRO4QoWGivel2ILE4dAB+v/E=
+			</data>
+		</dict>
+	</dict>
 	<key>rules</key>
 	<dict>
 		<key>^Resources/</key>

@@ -48,19 +48,53 @@ struct AetherCastTests {
         
         let kjvQuery = ScriptureQuery(book: "John", chapter: 3, startVerse: 16, translation: .kjv)
         let asvQuery = ScriptureQuery(book: "John", chapter: 3, startVerse: 16, translation: .asv)
+        let bbeQuery = ScriptureQuery(book: "John", chapter: 3, startVerse: 16, translation: .bbe)
         let webQuery = ScriptureQuery(book: "John", chapter: 3, startVerse: 16, translation: .web)
         
         let kjvVerses = engine.fetchVerses(query: kjvQuery)
         let asvVerses = engine.fetchVerses(query: asvQuery)
+        let bbeVerses = engine.fetchVerses(query: bbeQuery)
         let webVerses = engine.fetchVerses(query: webQuery)
         
         #expect(!kjvVerses.isEmpty)
         #expect(!asvVerses.isEmpty)
+        #expect(!bbeVerses.isEmpty)
         #expect(!webVerses.isEmpty)
         
         #expect(kjvVerses.first?.translation == .kjv)
         #expect(asvVerses.first?.translation == .asv)
+        #expect(bbeVerses.first?.translation == .bbe)
         #expect(webVerses.first?.translation == .web)
+    }
+    
+    @Test("Complete Bible Database covers Old and New Testaments from Genesis to Revelation")
+    func testCompleteBibleCoverage() {
+        let engine = BibleEngine.shared
+        
+        // Genesis 1:1
+        let gen = engine.fetchVerses(query: ScriptureQuery(book: "Genesis", chapter: 1, startVerse: 1))
+        #expect(gen.first?.text.contains("heaven and the earth") == true)
+        
+        // Exodus 20:3 (Ten Commandments)
+        let exo = engine.fetchVerses(query: ScriptureQuery(book: "Exodus", chapter: 20, startVerse: 3))
+        #expect(exo.first?.text.contains("gods before me") == true)
+        
+        // Matthew 6:9 (Lord's Prayer)
+        let mat = engine.fetchVerses(query: ScriptureQuery(book: "Matthew", chapter: 6, startVerse: 9))
+        #expect(mat.first?.text.contains("Our Father which art in heaven") == true)
+        
+        // Revelation 22:21 (Final verse of the Bible)
+        let rev = engine.fetchVerses(query: ScriptureQuery(book: "Revelation", chapter: 22, startVerse: 21))
+        #expect(!rev.isEmpty)
+        #expect(rev.first?.text.contains("grace of our Lord") == true)
+        
+        // Full concordance search test
+        let searchResults = engine.searchScriptures(text: "faith hope charity", translation: .kjv)
+        #expect(!searchResults.isEmpty)
+        #expect(searchResults.contains { $0.book == "1 Corinthians" && $0.chapter == 13 })
+        
+        // 66 Books verification
+        #expect(engine.books.count == 66)
     }
     
     // MARK: - Song Library Tests
@@ -104,6 +138,27 @@ struct AetherCastTests {
         #expect(fusion.isTextCleared)
         fusion.isBlackout = true
         #expect(fusion.isBlackout)
+    }
+    
+    @Test("Multi-verse scripture passage builds paginated slides and arms lower third")
+    @MainActor
+    func testMultiVersePassageProjection() {
+        let engine = BibleEngine.shared
+        let fusion = FusionEngine.shared
+        
+        let verses = engine.fetchVerses(query: ScriptureQuery(book: "Psalms", chapter: 23, startVerse: 1, endVerse: 6))
+        #expect(verses.count == 6)
+        
+        fusion.presentQuickScripture(verses: verses)
+        #expect(fusion.activeItem != nil)
+        #expect(fusion.activeItem?.slides.count == 6)
+        #expect(fusion.activeSlide?.title == "Psalms 23:1")
+        #expect(fusion.lowerThirdTitle.contains("The LORD is my shepherd"))
+        
+        // Advance to next verse (Psalms 23:2)
+        fusion.nextSlide()
+        #expect(fusion.activeSlide?.title == "Psalms 23:2")
+        #expect(fusion.lowerThirdTitle.contains("green pastures"))
     }
     
     // MARK: - Switcher Bus & Transitions Tests

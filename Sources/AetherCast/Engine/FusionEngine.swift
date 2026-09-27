@@ -202,26 +202,39 @@ public final class FusionEngine: ObservableObject {
     }
     
     public func presentQuickScripture(verse: ScriptureVerse) {
-        let slide = PresentationSlide(
-            title: "\(verse.book) \(verse.chapter):\(verse.verse)",
-            bodyText: verse.text,
-            headerText: "LIVE SCRIPTURE READING",
-            footerText: verse.translation.rawValue,
-            backgroundMotionIndex: 2
-        )
+        presentQuickScripture(verses: [verse])
+    }
+    
+    public func presentQuickScripture(verses: [ScriptureVerse]) {
+        guard !verses.isEmpty else { return }
+        
+        let first = verses[0]
+        let citation = verses.count == 1 ?
+            "\(first.book) \(first.chapter):\(first.verse)" :
+            "\(first.book) \(first.chapter):\(first.verse)-\(verses.last!.verse)"
+        
+        let slides = verses.map { v in
+            PresentationSlide(
+                title: "\(v.book) \(v.chapter):\(v.verse)",
+                bodyText: v.text,
+                headerText: "\(v.book.uppercased()) \(v.chapter):\(v.verse)",
+                footerText: "\(v.translation.code) • Holy Bible",
+                backgroundMotionIndex: 2
+            )
+        }
         
         let quickItem = ScheduleItem(
-            title: "\(verse.book) \(verse.chapter):\(verse.verse)",
-            subtitle: verse.translation.rawValue,
+            title: citation,
+            subtitle: "\(verses.count) Verse\(verses.count > 1 ? "s" : "") (\(first.translation.code))",
             type: .scripture,
-            slides: [slide],
+            slides: slides,
             activeSlideIndex: 0,
             isLiveFOH: true,
             isLiveStreamOverlay: true
         )
         
         self.activeItem = quickItem
-        self.activeSlide = slide
+        self.activeSlide = slides[0]
         self.isBlackout = false
         self.isTextCleared = false
         

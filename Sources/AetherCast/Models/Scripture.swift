@@ -3,6 +3,7 @@ import Foundation
 public enum BibleTranslation: String, CaseIterable, Identifiable, Codable, Sendable {
     case kjv = "KJV (King James Version)"
     case asv = "ASV (American Standard Version)"
+    case bbe = "BBE (Bible in Basic English)"
     case web = "WEB (World English Bible)"
     
     public var id: String { rawValue }
@@ -10,12 +11,30 @@ public enum BibleTranslation: String, CaseIterable, Identifiable, Codable, Senda
         switch self {
         case .kjv: return "KJV"
         case .asv: return "ASV"
+        case .bbe: return "BBE"
         case .web: return "WEB"
         }
     }
 }
 
-public struct ScriptureVerse: Identifiable, Hashable, Sendable {
+public struct BibleBook: Identifiable, Hashable, Sendable, Codable {
+    public let id: Int // 1..66
+    public let name: String
+    public let testament: String // "OT" or "NT"
+    public let totalChapters: Int
+    
+    public init(id: Int, name: String, testament: String, totalChapters: Int) {
+        self.id = id
+        self.name = name
+        self.testament = testament
+        self.totalChapters = totalChapters
+    }
+    
+    public var isOldTestament: Bool { testament == "OT" }
+    public var isNewTestament: Bool { testament == "NT" }
+}
+
+public struct ScriptureVerse: Identifiable, Hashable, Sendable, Codable {
     public let id: String // e.g. "JHN.3.16.KJV"
     public var book: String
     public var chapter: Int

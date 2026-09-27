@@ -1,127 +1,197 @@
 import Foundation
+import SQLite3
 
-public final class BibleEngine: Sendable {
+public final class BibleEngine: @unchecked Sendable {
     public static let shared = BibleEngine()
     
-    // In-memory catalog of scripture verses across KJV, ASV, WEB
-    private let verses: [ScriptureVerse]
+    private var db: OpaquePointer?
+    private let lock = NSLock()
+    private let SQLITE_TRANSIENT = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
     
-    // Canonical book aliases map
+    public private(set) var books: [BibleBook] = []
+    
+    // Canonical book aliases map covering all 66 books and common church abbreviations
     private let bookAliases: [String: String] = [
-        "gen": "Genesis", "genesis": "Genesis",
-        "exo": "Exodus", "exodus": "Exodus",
-        "ps": "Psalms", "psa": "Psalms", "psalm": "Psalms", "psalms": "Psalms",
-        "prov": "Proverbs", "proverbs": "Proverbs", "pr": "Proverbs",
-        "isa": "Isaiah", "isaiah": "Isaiah",
-        "jer": "Jeremiah", "jeremiah": "Jeremiah",
-        "matt": "Matthew", "mat": "Matthew", "matthew": "Matthew", "mt": "Matthew",
-        "mark": "Mark", "mk": "Mark",
-        "luke": "Luke", "lk": "Luke",
-        "john": "John", "jn": "John", "jhn": "John",
-        "acts": "Acts", "act": "Acts",
-        "rom": "Romans", "romans": "Romans", "ro": "Romans",
-        "1cor": "1 Corinthians", "1 cor": "1 Corinthians", "1 corinthians": "1 Corinthians",
-        "2cor": "2 Corinthians", "2 cor": "2 Corinthians", "2 corinthians": "2 Corinthians",
-        "gal": "Galatians", "galatians": "Galatians",
-        "eph": "Ephesians", "ephesians": "Ephesians",
-        "phil": "Philippians", "philippians": "Philippians", "php": "Philippians",
-        "col": "Colossians", "colossians": "Colossians",
-        "1thess": "1 Thessalonians", "1 th": "1 Thessalonians",
-        "2thess": "2 Thessalonians", "2 th": "2 Thessalonians",
-        "1tim": "1 Timothy", "1 timothy": "1 Timothy",
-        "2tim": "2 Timothy", "2 timothy": "2 Timothy",
-        "heb": "Hebrews", "hebrews": "Hebrews",
-        "james": "James", "jas": "James",
-        "1pet": "1 Peter", "1 peter": "1 Peter",
-        "2pet": "2 Peter", "2 peter": "2 Peter",
-        "1jn": "1 John", "1 john": "1 John",
-        "rev": "Revelation", "revelation": "Revelation", "apoc": "Revelation"
+        "gen": "Genesis", "ge": "Genesis", "gn": "Genesis", "genesis": "Genesis",
+        "exo": "Exodus", "ex": "Exodus", "exod": "Exodus", "exodus": "Exodus",
+        "lev": "Leviticus", "le": "Leviticus", "lv": "Leviticus", "leviticus": "Leviticus",
+        "num": "Numbers", "nu": "Numbers", "nm": "Numbers", "numbers": "Numbers",
+        "deut": "Deuteronomy", "de": "Deuteronomy", "dt": "Deuteronomy", "deuteronomy": "Deuteronomy",
+        "josh": "Joshua", "jos": "Joshua", "jsh": "Joshua", "joshua": "Joshua",
+        "judg": "Judges", "jdg": "Judges", "jg": "Judges", "judges": "Judges",
+        "ruth": "Ruth", "ru": "Ruth", "rth": "Ruth",
+        "1sam": "1 Samuel", "1 sam": "1 Samuel", "1samuel": "1 Samuel", "1 samuel": "1 Samuel", "1s": "1 Samuel", "1sa": "1 Samuel", "i samuel": "1 Samuel",
+        "2sam": "2 Samuel", "2 sam": "2 Samuel", "2samuel": "2 Samuel", "2 samuel": "2 Samuel", "2s": "2 Samuel", "2sa": "2 Samuel", "ii samuel": "2 Samuel",
+        "1kgs": "1 Kings", "1 kgs": "1 Kings", "1kings": "1 Kings", "1 kings": "1 Kings", "1k": "1 Kings", "1ki": "1 Kings", "i kings": "1 Kings",
+        "2kgs": "2 Kings", "2 kgs": "2 Kings", "2kings": "2 Kings", "2 kings": "2 Kings", "2k": "2 Kings", "2ki": "2 Kings", "ii kings": "2 Kings",
+        "1chron": "1 Chronicles", "1 chron": "1 Chronicles", "1ch": "1 Chronicles", "1chr": "1 Chronicles", "1chronicles": "1 Chronicles", "1 chronicles": "1 Chronicles", "i chronicles": "1 Chronicles",
+        "2chron": "2 Chronicles", "2 chron": "2 Chronicles", "2ch": "2 Chronicles", "2chr": "2 Chronicles", "2chronicles": "2 Chronicles", "2 chronicles": "2 Chronicles", "ii chronicles": "2 Chronicles",
+        "ezra": "Ezra", "ezr": "Ezra",
+        "neh": "Nehemiah", "ne": "Nehemiah", "nehemiah": "Nehemiah",
+        "est": "Esther", "esth": "Esther", "esther": "Esther",
+        "job": "Job", "jb": "Job",
+        "ps": "Psalms", "psa": "Psalms", "psm": "Psalms", "psalm": "Psalms", "psalms": "Psalms",
+        "prov": "Proverbs", "pro": "Proverbs", "prv": "Proverbs", "pr": "Proverbs", "proverbs": "Proverbs",
+        "eccles": "Ecclesiastes", "ecc": "Ecclesiastes", "eccl": "Ecclesiastes", "ecclesiastes": "Ecclesiastes", "qoh": "Ecclesiastes",
+        "song": "Song of Solomon", "songs": "Song of Solomon", "sos": "Song of Solomon", "canticles": "Song of Solomon", "song of songs": "Song of Solomon", "song of solomon": "Song of Solomon",
+        "isa": "Isaiah", "is": "Isaiah", "isaiah": "Isaiah",
+        "jer": "Jeremiah", "je": "Jeremiah", "jeremiah": "Jeremiah",
+        "lam": "Lamentations", "la": "Lamentations", "lamentations": "Lamentations",
+        "ezek": "Ezekiel", "eze": "Ezekiel", "ezk": "Ezekiel", "ezekiel": "Ezekiel",
+        "dan": "Daniel", "da": "Daniel", "dn": "Daniel", "daniel": "Daniel",
+        "hos": "Hosea", "ho": "Hosea", "hosea": "Hosea",
+        "joel": "Joel", "joe": "Joel", "jl": "Joel",
+        "amos": "Amos", "am": "Amos",
+        "obad": "Obadiah", "ob": "Obadiah", "oba": "Obadiah", "obadiah": "Obadiah",
+        "jonah": "Jonah", "jon": "Jonah", "jnh": "Jonah",
+        "mic": "Micah", "mi": "Micah", "micah": "Micah",
+        "nah": "Nahum", "na": "Nahum", "nahum": "Nahum",
+        "hab": "Habakkuk", "habakkuk": "Habakkuk",
+        "zeph": "Zephaniah", "zep": "Zephaniah", "zp": "Zephaniah", "zephaniah": "Zephaniah",
+        "hag": "Haggai", "hg": "Haggai", "haggai": "Haggai",
+        "zech": "Zechariah", "zec": "Zechariah", "zc": "Zechariah", "zechariah": "Zechariah",
+        "mal": "Malachi", "ml": "Malachi", "malachi": "Malachi",
+        
+        // New Testament
+        "matt": "Matthew", "mat": "Matthew", "mt": "Matthew", "matthew": "Matthew",
+        "mark": "Mark", "mar": "Mark", "mk": "Mark", "mrk": "Mark",
+        "luke": "Luke", "luk": "Luke", "lk": "Luke",
+        "john": "John", "joh": "John", "jn": "John", "jhn": "John",
+        "acts": "Acts", "act": "Acts", "ac": "Acts",
+        "rom": "Romans", "ro": "Romans", "rm": "Romans", "romans": "Romans",
+        "1cor": "1 Corinthians", "1 cor": "1 Corinthians", "1co": "1 Corinthians", "1corinthians": "1 Corinthians", "1 corinthians": "1 Corinthians", "i corinthians": "1 Corinthians",
+        "2cor": "2 Corinthians", "2 cor": "2 Corinthians", "2co": "2 Corinthians", "2corinthians": "2 Corinthians", "2 corinthians": "2 Corinthians", "ii corinthians": "2 Corinthians",
+        "gal": "Galatians", "ga": "Galatians", "galatians": "Galatians",
+        "eph": "Ephesians", "ephes": "Ephesians", "ephesians": "Ephesians",
+        "phil": "Philippians", "php": "Philippians", "pp": "Philippians", "philippians": "Philippians",
+        "col": "Colossians", "coloss": "Colossians", "colossians": "Colossians",
+        "1thess": "1 Thessalonians", "1 thess": "1 Thessalonians", "1th": "1 Thessalonians", "1 thessalonians": "1 Thessalonians", "i thessalonians": "1 Thessalonians",
+        "2thess": "2 Thessalonians", "2 thess": "2 Thessalonians", "2th": "2 Thessalonians", "2 thessalonians": "2 Thessalonians", "ii thessalonians": "2 Thessalonians",
+        "1tim": "1 Timothy", "1 tim": "1 Timothy", "1ti": "1 Timothy", "1 timothy": "1 Timothy", "i timothy": "1 Timothy",
+        "2tim": "2 Timothy", "2 tim": "2 Timothy", "2ti": "2 Timothy", "2 timothy": "2 Timothy", "ii timothy": "2 Timothy",
+        "tit": "Titus", "ti": "Titus", "titus": "Titus",
+        "philem": "Philemon", "phm": "Philemon", "philemon": "Philemon",
+        "heb": "Hebrews", "he": "Hebrews", "hebrews": "Hebrews",
+        "james": "James", "jas": "James", "jm": "James",
+        "1pet": "1 Peter", "1 pet": "1 Peter", "1pe": "1 Peter", "1 peter": "1 Peter", "i peter": "1 Peter",
+        "2pet": "2 Peter", "2 pet": "2 Peter", "2pe": "2 Peter", "2 peter": "2 Peter", "ii peter": "2 Peter",
+        "1jn": "1 John", "1 jn": "1 John", "1john": "1 John", "1 john": "1 John", "i john": "1 John",
+        "2jn": "2 John", "2 jn": "2 John", "2john": "2 John", "2 john": "2 John", "ii john": "2 John",
+        "3jn": "3 John", "3 jn": "3 John", "3john": "3 John", "3 john": "3 John", "iii john": "3 John",
+        "jude": "Jude", "jud": "Jude", "jd": "Jude",
+        "rev": "Revelation", "re": "Revelation", "revelation": "Revelation", "apoc": "Revelation", "apocalypse": "Revelation"
+    ]
+    
+    // Core fallback verses in case database is initializing
+    private let fallbackVerses: [ScriptureVerse] = [
+        ScriptureVerse(book: "Genesis", chapter: 1, verse: 1, text: "In the beginning God created the heaven and the earth.", translation: .kjv),
+        ScriptureVerse(book: "Genesis", chapter: 1, verse: 2, text: "And the earth was without form, and void; and darkness was upon the face of the deep. And the Spirit of God moved upon the face of the waters.", translation: .kjv),
+        ScriptureVerse(book: "Genesis", chapter: 1, verse: 3, text: "And God said, Let there be light: and there was light.", translation: .kjv),
+        ScriptureVerse(book: "Psalms", chapter: 23, verse: 1, text: "The LORD is my shepherd; I shall not want.", translation: .kjv),
+        ScriptureVerse(book: "Psalms", chapter: 23, verse: 2, text: "He maketh me to lie down in green pastures: he leadeth me beside the still waters.", translation: .kjv),
+        ScriptureVerse(book: "Psalms", chapter: 23, verse: 3, text: "He restoreth my soul: he leadeth me in the paths of righteousness for his name's sake.", translation: .kjv),
+        ScriptureVerse(book: "Psalms", chapter: 23, verse: 4, text: "Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me.", translation: .kjv),
+        ScriptureVerse(book: "Psalms", chapter: 23, verse: 5, text: "Thou preparest a table before me in the presence of mine enemies: thou anointest my head with oil; my cup runneth over.", translation: .kjv),
+        ScriptureVerse(book: "Psalms", chapter: 23, verse: 6, text: "Surely goodness and mercy shall follow me all the days of my life: and I will dwell in the house of the LORD for ever.", translation: .kjv),
+        ScriptureVerse(book: "John", chapter: 3, verse: 16, text: "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.", translation: .kjv),
+        ScriptureVerse(book: "Romans", chapter: 8, verse: 28, text: "And we know that all things work together for good to them that love God, to them who are the called according to his purpose.", translation: .kjv)
     ]
     
     public init() {
-        var list: [ScriptureVerse] = []
-        
-        // Genesis 1
-        list.append(ScriptureVerse(book: "Genesis", chapter: 1, verse: 1, text: "In the beginning God created the heaven and the earth.", translation: .kjv))
-        list.append(ScriptureVerse(book: "Genesis", chapter: 1, verse: 2, text: "And the earth was without form, and void; and darkness was upon the face of the deep. And the Spirit of God moved upon the face of the waters.", translation: .kjv))
-        list.append(ScriptureVerse(book: "Genesis", chapter: 1, verse: 3, text: "And God said, Let there be light: and there was light.", translation: .kjv))
-        
-        // Psalms 23
-        list.append(ScriptureVerse(book: "Psalms", chapter: 23, verse: 1, text: "The LORD is my shepherd; I shall not want.", translation: .kjv))
-        list.append(ScriptureVerse(book: "Psalms", chapter: 23, verse: 2, text: "He maketh me to lie down in green pastures: he leadeth me beside the still waters.", translation: .kjv))
-        list.append(ScriptureVerse(book: "Psalms", chapter: 23, verse: 3, text: "He restoreth my soul: he leadeth me in the paths of righteousness for his name's sake.", translation: .kjv))
-        list.append(ScriptureVerse(book: "Psalms", chapter: 23, verse: 4, text: "Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me.", translation: .kjv))
-        list.append(ScriptureVerse(book: "Psalms", chapter: 23, verse: 5, text: "Thou preparest a table before me in the presence of mine enemies: thou anointest my head with oil; my cup runneth over.", translation: .kjv))
-        list.append(ScriptureVerse(book: "Psalms", chapter: 23, verse: 6, text: "Surely goodness and mercy shall follow me all the days of my life: and I will dwell in the house of the LORD for ever.", translation: .kjv))
-        
-        // Psalms 91
-        list.append(ScriptureVerse(book: "Psalms", chapter: 91, verse: 1, text: "He that dwelleth in the secret place of the most High shall abide under the shadow of the Almighty.", translation: .kjv))
-        list.append(ScriptureVerse(book: "Psalms", chapter: 91, verse: 2, text: "I will say of the LORD, He is my refuge and my fortress: my God; in him will I trust.", translation: .kjv))
-        
-        // Proverbs 3:5-6
-        list.append(ScriptureVerse(book: "Proverbs", chapter: 3, verse: 5, text: "Trust in the LORD with all thine heart; and lean not unto thine own understanding.", translation: .kjv))
-        list.append(ScriptureVerse(book: "Proverbs", chapter: 3, verse: 6, text: "In all thy ways acknowledge him, and he shall direct thy paths.", translation: .kjv))
-        
-        // Isaiah 40:31
-        list.append(ScriptureVerse(book: "Isaiah", chapter: 40, verse: 31, text: "But they that wait upon the LORD shall renew their strength; they shall mount up with wings as eagles; they shall run, and not be weary; and they shall walk, and not faint.", translation: .kjv))
-        
-        // Matthew 28:19-20
-        list.append(ScriptureVerse(book: "Matthew", chapter: 28, verse: 19, text: "Go ye therefore, and teach all nations, baptizing them in the name of the Father, and of the Son, and of the Holy Ghost:", translation: .kjv))
-        list.append(ScriptureVerse(book: "Matthew", chapter: 28, verse: 20, text: "Teaching them to observe all things whatsoever I have commanded you: and, lo, I am with you alway, even unto the end of the world. Amen.", translation: .kjv))
-        
-        // John 3:16-18
-        list.append(ScriptureVerse(book: "John", chapter: 3, verse: 16, text: "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.", translation: .kjv))
-        list.append(ScriptureVerse(book: "John", chapter: 3, verse: 17, text: "For God sent not his Son into the world to condemn the world; but that the world through him might be saved.", translation: .kjv))
-        list.append(ScriptureVerse(book: "John", chapter: 3, verse: 18, text: "He that believeth on him is not condemned: but he that believeth not is condemned already, because he hath not believed in the name of the only begotten Son of God.", translation: .kjv))
-        
-        // John 14:6
-        list.append(ScriptureVerse(book: "John", chapter: 14, verse: 6, text: "Jesus saith unto him, I am the way, the truth, and the life: no man cometh unto the Father, but by me.", translation: .kjv))
-        
-        // Romans 8:28, 31, 38-39
-        list.append(ScriptureVerse(book: "Romans", chapter: 8, verse: 28, text: "And we know that all things work together for good to them that love God, to them who are the called according to his purpose.", translation: .kjv))
-        list.append(ScriptureVerse(book: "Romans", chapter: 8, verse: 31, text: "What shall we then say to these things? If God be for us, who can be against us?", translation: .kjv))
-        list.append(ScriptureVerse(book: "Romans", chapter: 8, verse: 38, text: "For I am persuaded, that neither death, nor life, nor angels, nor principalities, nor powers, nor things present, nor things to come,", translation: .kjv))
-        list.append(ScriptureVerse(book: "Romans", chapter: 8, verse: 39, text: "Nor height, nor depth, nor any other creature, shall be able to separate us from the love of God, which is in Christ Jesus our Lord.", translation: .kjv))
-        
-        // 1 Corinthians 13:4-7
-        list.append(ScriptureVerse(book: "1 Corinthians", chapter: 13, verse: 4, text: "Charity suffereth long, and is kind; charity envieth not; charity vaunteth not itself, is not puffed up,", translation: .kjv))
-        list.append(ScriptureVerse(book: "1 Corinthians", chapter: 13, verse: 5, text: "Doth not behave itself unseemly, seeketh not her own, is not easily provoked, thinketh no evil;", translation: .kjv))
-        list.append(ScriptureVerse(book: "1 Corinthians", chapter: 13, verse: 6, text: "Rejoiceth not in iniquity, but rejoiceth in the truth;", translation: .kjv))
-        list.append(ScriptureVerse(book: "1 Corinthians", chapter: 13, verse: 7, text: "Beareth all things, believeth all things, hopeth all things, endureth all things.", translation: .kjv))
-        
-        // Philippians 4:6-7, 13
-        list.append(ScriptureVerse(book: "Philippians", chapter: 4, verse: 6, text: "Be careful for nothing; but in every thing by prayer and supplication with thanksgiving let your requests be made known unto God.", translation: .kjv))
-        list.append(ScriptureVerse(book: "Philippians", chapter: 4, verse: 7, text: "And the peace of God, which passeth all understanding, shall keep your hearts and minds through Christ Jesus.", translation: .kjv))
-        list.append(ScriptureVerse(book: "Philippians", chapter: 4, verse: 13, text: "I can do all things through Christ which strengtheneth me.", translation: .kjv))
-        
-        // 2 Timothy 1:7
-        list.append(ScriptureVerse(book: "2 Timothy", chapter: 1, verse: 7, text: "For God hath not given us the spirit of fear; but of power, and of love, and of a sound mind.", translation: .kjv))
-        
-        // Hebrews 11:1
-        list.append(ScriptureVerse(book: "Hebrews", chapter: 11, verse: 1, text: "Now faith is the substance of things hoped for, the evidence of things not seen.", translation: .kjv))
-        
-        // Add ASV & WEB parallel equivalents for John 3:16 and Romans 8:28
-        list.append(ScriptureVerse(book: "John", chapter: 3, verse: 16, text: "For God so loved the world, that he gave his only begotten Son, that whosoever believeth on him should not perish, but have eternal life.", translation: .asv))
-        list.append(ScriptureVerse(book: "John", chapter: 3, verse: 16, text: "For God so loved the world, that he gave his one and only Son, that whoever believes in him should not perish, but have eternal life.", translation: .web))
-        list.append(ScriptureVerse(book: "Romans", chapter: 8, verse: 28, text: "And we know that to them that love God all things work together for good, even to them that are called according to his purpose.", translation: .asv))
-        list.append(ScriptureVerse(book: "Romans", chapter: 8, verse: 28, text: "We know that all things work together for good for those who love God, to those who are called according to his purpose.", translation: .web))
-        
-        self.verses = list
+        openDatabase()
+        loadBooks()
     }
     
-    // Natural reference parser: parses "John 3:16", "Jn 3:16-18", "Psalm 23", "Rom 8:28"
+    deinit {
+        if let db = db {
+            sqlite3_close(db)
+        }
+    }
+    
+    private func locateDatabaseURL() -> URL? {
+        // 1. App Bundle Resource
+        if let bundleURL = Bundle.main.url(forResource: "bible", withExtension: "sqlite") {
+            return bundleURL
+        }
+        
+        // 2. Application Support Directory
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("AetherCast/bible.sqlite")
+        if FileManager.default.fileExists(atPath: appSupport.path) {
+            return appSupport
+        }
+        
+        // 3. Project Directory Resource (development / SPM runner)
+        let localResource = URL(fileURLWithPath: "Sources/AetherCast/Resources/bible.sqlite")
+        if FileManager.default.fileExists(atPath: localResource.path) {
+            return localResource
+        }
+        
+        // 4. Current Working Directory
+        let currentDir = URL(fileURLWithPath: "bible.sqlite")
+        if FileManager.default.fileExists(atPath: currentDir.path) {
+            return currentDir
+        }
+        
+        return nil
+    }
+    
+    private func openDatabase() {
+        guard let url = locateDatabaseURL() else {
+            print("[BibleEngine] SQLite database not found, using fallback verses")
+            return
+        }
+        
+        var database: OpaquePointer?
+        if sqlite3_open_v2(url.path, &database, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK {
+            self.db = database
+            print("[BibleEngine] Successfully connected to Bible Database at \(url.path)")
+        } else {
+            print("[BibleEngine] Failed to open SQLite database at \(url.path)")
+        }
+    }
+    
+    private func loadBooks() {
+        guard let db = db else {
+            self.books = defaultCanonicalBooks
+            return
+        }
+        
+        lock.lock()
+        defer { lock.unlock() }
+        
+        var stmt: OpaquePointer?
+        let sql = "SELECT id, name, testament, total_chapters FROM books ORDER BY id ASC"
+        if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK {
+            var loaded: [BibleBook] = []
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                let id = Int(sqlite3_column_int(stmt, 0))
+                let name = String(cString: sqlite3_column_text(stmt, 1))
+                let testament = String(cString: sqlite3_column_text(stmt, 2))
+                let totalChapters = Int(sqlite3_column_int(stmt, 3))
+                loaded.append(BibleBook(id: id, name: name, testament: testament, totalChapters: totalChapters))
+            }
+            sqlite3_finalize(stmt)
+            if !loaded.isEmpty {
+                self.books = loaded
+                return
+            }
+        }
+        self.books = defaultCanonicalBooks
+    }
+    
+    // Natural reference parser: parses "John 3:16", "Jn 3:16-18", "Psalm 23", "Rom 8:28", "1 Cor 13:4-7", "Genesis 1:1"
     public func parseReference(_ input: String, translation: BibleTranslation = .kjv) -> ScriptureQuery? {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return nil }
         
-        // Regex pattern: ([0-9]?\s*[A-Za-z]+)\s+([0-9]+)(?::([0-9]+)(?:-([0-9]+))?)?
-        let pattern = #"^([0-9]?\s*[A-Za-z]+)\s+([0-9]+)(?::([0-9]+)(?:-([0-9]+))?)?$"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        // Regex pattern: ([0-9]?\s*[A-Za-z]+)\s+([0-9]+)(?:[:\s]([0-9]+)(?:-([0-9]+))?)?
+        let pattern = #"^([0-9]?\s*[A-Za-z]+(?:\s+[A-Za-z]+)?)\s+([0-9]+)(?:[:\s]([0-9]+)(?:-([0-9]+))?)?$"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return fallbackParse(trimmed, translation: translation) }
         let nsString = trimmed as NSString
         let results = regex.matches(in: trimmed, range: NSRange(location: 0, length: nsString.length))
         
         guard let match = results.first else {
-            // Check if just book name e.g. "Psalm 23"
             return fallbackParse(trimmed, translation: translation)
         }
         
@@ -143,23 +213,142 @@ public final class BibleEngine: Sendable {
             }
         }
         
-        let canonicalBook = bookAliases[bookRaw] ?? bookAliases[bookRaw.replacingOccurrences(of: " ", with: "")] ?? bookRaw.capitalized
+        let canonicalBook = resolveCanonicalBook(bookRaw)
         return ScriptureQuery(book: canonicalBook, chapter: chapter, startVerse: startVerse, endVerse: endVerse, translation: translation)
     }
     
     private func fallbackParse(_ input: String, translation: BibleTranslation) -> ScriptureQuery? {
-        // e.g. "Psalm 23" without colon
         let parts = input.components(separatedBy: .whitespaces).filter { !$0.isEmpty }
         if parts.count >= 2, let chapter = Int(parts.last!) {
             let bookPart = parts.dropLast().joined(separator: " ").lowercased()
-            let canonicalBook = bookAliases[bookPart] ?? bookAliases[bookPart.replacingOccurrences(of: " ", with: "")] ?? bookPart.capitalized
+            let canonicalBook = resolveCanonicalBook(bookPart)
             return ScriptureQuery(book: canonicalBook, chapter: chapter, startVerse: 1, endVerse: 999, translation: translation)
         }
         return nil
     }
     
+    public func resolveCanonicalBook(_ rawInput: String) -> String {
+        let cleaned = rawInput.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let canonical = bookAliases[cleaned] {
+            return canonical
+        }
+        let stripped = cleaned.replacingOccurrences(of: " ", with: "")
+        if let canonical = bookAliases[stripped] {
+            return canonical
+        }
+        if let matched = books.first(where: { $0.name.lowercased() == cleaned }) {
+            return matched.name
+        }
+        return rawInput.capitalized
+    }
+    
     public func fetchVerses(query: ScriptureQuery) -> [ScriptureVerse] {
-        verses.filter { v in
+        guard let db = db else {
+            return fallbackFetch(query: query)
+        }
+        
+        lock.lock()
+        defer { lock.unlock() }
+        
+        var results: [ScriptureVerse] = []
+        var stmt: OpaquePointer?
+        
+        let sql = """
+        SELECT b.name, v.chapter, v.verse, v.text, v.translation
+        FROM verses v
+        JOIN books b ON v.book_id = b.id
+        WHERE v.translation = ? AND LOWER(b.name) = LOWER(?) AND v.chapter = ? AND v.verse >= ? AND v.verse <= ?
+        ORDER BY v.verse ASC
+        """
+        
+        if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK {
+            let translationCode = query.translation.code
+            sqlite3_bind_text(stmt, 1, translationCode, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_text(stmt, 2, query.book, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_int(stmt, 3, Int32(query.chapter))
+            sqlite3_bind_int(stmt, 4, Int32(query.startVerse))
+            sqlite3_bind_int(stmt, 5, Int32(query.endVerse))
+            
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                let bookName = String(cString: sqlite3_column_text(stmt, 0))
+                let chapter = Int(sqlite3_column_int(stmt, 1))
+                let verse = Int(sqlite3_column_int(stmt, 2))
+                let text = String(cString: sqlite3_column_text(stmt, 3))
+                let transCode = String(cString: sqlite3_column_text(stmt, 4))
+                let trans = BibleTranslation.allCases.first(where: { $0.code == transCode }) ?? query.translation
+                
+                results.append(ScriptureVerse(book: bookName, chapter: chapter, verse: verse, text: text, translation: trans))
+            }
+            sqlite3_finalize(stmt)
+        } else {
+            print("[BibleEngine] Fetch prepare failed: \(String(cString: sqlite3_errmsg(db)))")
+        }
+        
+        if results.isEmpty {
+            return fallbackFetch(query: query)
+        }
+        return results
+    }
+    
+    public func searchScriptures(text: String, translation: BibleTranslation = .kjv, limit: Int = 40) -> [ScriptureVerse] {
+        let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty { return [] }
+        
+        let words = q.components(separatedBy: .whitespaces).filter { !$0.isEmpty }
+        guard !words.isEmpty else { return [] }
+        
+        guard let db = db else {
+            return fallbackVerses.filter { verse in
+                words.allSatisfy { w in verse.text.localizedCaseInsensitiveContains(w) }
+            }
+        }
+        
+        lock.lock()
+        defer { lock.unlock() }
+        
+        var results: [ScriptureVerse] = []
+        var stmt: OpaquePointer?
+        
+        let conditions = words.map { _ in "v.text LIKE ?" }.joined(separator: " AND ")
+        let sql = """
+        SELECT b.name, v.chapter, v.verse, v.text, v.translation
+        FROM verses v
+        JOIN books b ON v.book_id = b.id
+        WHERE v.translation = ? AND \(conditions)
+        ORDER BY b.id ASC, v.chapter ASC, v.verse ASC
+        LIMIT ?
+        """
+        
+        if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK {
+            sqlite3_bind_text(stmt, 1, translation.code, -1, SQLITE_TRANSIENT)
+            for (idx, word) in words.enumerated() {
+                let pattern = "%\(word)%"
+                sqlite3_bind_text(stmt, Int32(2 + idx), pattern, -1, SQLITE_TRANSIENT)
+            }
+            sqlite3_bind_int(stmt, Int32(2 + words.count), Int32(limit))
+            
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                let bookName = String(cString: sqlite3_column_text(stmt, 0))
+                let chapter = Int(sqlite3_column_int(stmt, 1))
+                let verse = Int(sqlite3_column_int(stmt, 2))
+                let text = String(cString: sqlite3_column_text(stmt, 3))
+                let transCode = String(cString: sqlite3_column_text(stmt, 4))
+                let trans = BibleTranslation.allCases.first(where: { $0.code == transCode }) ?? translation
+                
+                results.append(ScriptureVerse(book: bookName, chapter: chapter, verse: verse, text: text, translation: trans))
+            }
+            sqlite3_finalize(stmt)
+        }
+        return results
+    }
+    
+    public func getVersesForChapter(book: String, chapter: Int, translation: BibleTranslation = .kjv) -> [ScriptureVerse] {
+        let query = ScriptureQuery(book: book, chapter: chapter, startVerse: 1, endVerse: 999, translation: translation)
+        return fetchVerses(query: query)
+    }
+    
+    private func fallbackFetch(query: ScriptureQuery) -> [ScriptureVerse] {
+        fallbackVerses.filter { v in
             v.book.caseInsensitiveCompare(query.book) == .orderedSame &&
             v.chapter == query.chapter &&
             v.verse >= query.startVerse &&
@@ -168,16 +357,25 @@ public final class BibleEngine: Sendable {
         }.sorted { $0.verse < $1.verse }
     }
     
-    public func searchScriptures(text: String, translation: BibleTranslation = .kjv) -> [ScriptureVerse] {
-        let q = text.lowercased().trimmingCharacters(in: .whitespaces)
-        if q.isEmpty { return [] }
-        return verses.filter { v in
-            v.translation == translation &&
-            (v.text.lowercased().contains(q) || v.referenceDisplay.lowercased().contains(q))
+    private var defaultCanonicalBooks: [BibleBook] {
+        let names = [
+            "Genesis", "Exodus", "Leviticus", "Numbers", "Deuteronomy",
+            "Joshua", "Judges", "Ruth", "1 Samuel", "2 Samuel",
+            "1 Kings", "2 Kings", "1 Chronicles", "2 Chronicles", "Ezra",
+            "Nehemiah", "Esther", "Job", "Psalms", "Proverbs",
+            "Ecclesiastes", "Song of Solomon", "Isaiah", "Jeremiah", "Lamentations",
+            "Ezekiel", "Daniel", "Hosea", "Joel", "Amos",
+            "Obadiah", "Jonah", "Micah", "Nahum", "Habakkuk",
+            "Zephaniah", "Haggai", "Zechariah", "Malachi",
+            "Matthew", "Mark", "Luke", "John", "Acts",
+            "Romans", "1 Corinthians", "2 Corinthians", "Galatians", "Ephesians",
+            "Philippians", "Colossians", "1 Thessalonians", "2 Thessalonians", "1 Timothy",
+            "2 Timothy", "Titus", "Philemon", "Hebrews", "James",
+            "1 Peter", "2 Peter", "1 John", "2 John", "3 John",
+            "Jude", "Revelation"
+        ]
+        return names.enumerated().map { idx, name in
+            BibleBook(id: idx + 1, name: name, testament: idx < 39 ? "OT" : "NT", totalChapters: 50)
         }
-    }
-    
-    public var allVerses: [ScriptureVerse] {
-        verses
     }
 }

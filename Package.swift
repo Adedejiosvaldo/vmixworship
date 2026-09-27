@@ -18,6 +18,9 @@ let package = Package(
             name: "AetherCast",
             dependencies: [],
             path: "Sources/AetherCast",
+            resources: [
+                .copy("Resources/bible.sqlite")
+            ],
             swiftSettings: [
                 .enableExperimentalFeature("StrictConcurrency")
             ]

@@ -310,7 +310,11 @@ public final class AppState: ObservableObject {
     }
     
     public func projectScriptureLowerThird(_ verse: ScriptureVerse) {
-        fusion.presentQuickScripture(verse: verse)
+        projectScriptureLowerThird([verse])
+    }
+    
+    public func projectScriptureLowerThird(_ verses: [ScriptureVerse]) {
+        fusion.presentQuickScripture(verses: verses)
         // Mutually exclusive: turn off other overlays
         for i in 0..<overlays.count {
             overlays[i].isActive = false
@@ -321,9 +325,22 @@ public final class AppState: ObservableObject {
     }
     
     public func projectScriptureFullScreen(_ verse: ScriptureVerse) {
-        fusion.presentQuickScripture(verse: verse)
+        projectScriptureFullScreen([verse])
+    }
+    
+    public func projectScriptureFullScreen(_ verses: [ScriptureVerse]) {
+        fusion.presentQuickScripture(verses: verses)
         if let pIndex = inputs.firstIndex(where: { $0.type == .presentation }) {
             selectProgramInput(pIndex + 1)
+        } else {
+            // Auto-provision EasyWorship Slide input if none exists
+            let presInput = VideoInput(
+                channelIndex: inputs.count + 1,
+                name: "EasyWorship Slide",
+                type: .presentation
+            )
+            addInput(presInput)
+            selectProgramInput(inputs.count)
         }
     }
     
