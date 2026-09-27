@@ -57,19 +57,21 @@ public struct MainStudioView: View {
             // Middle: DSK 1-4 Overlays & EasyWorship Modifiers Bar
             DSKOverlayBar(appState: appState)
             
-            // Lower: Split between Live Input Matrix & Quick Slide Selector
+            // Lower: Live Input Matrix (Full width by default) + Optional Quick Lyrics Drawer
             HStack(alignment: .top, spacing: 8) {
-                // Left 52%: Live Input Switcher Matrix
                 InputMatrixView(appState: appState)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 
-                // Right 48%: EasyWorship Quick Slide / Scripture Navigation
-                VStack(spacing: 6) {
-                    SlideSelectorView(appState: appState)
-                    ScriptureQuickBar(appState: appState)
+                if appState.showQuickPresentationBar {
+                    VStack(spacing: 6) {
+                        SlideSelectorView(appState: appState)
+                        ScriptureQuickBar(appState: appState)
+                    }
+                    .frame(width: 340)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
-                .frame(maxWidth: .infinity)
             }
+            .frame(maxHeight: .infinity)
         }
         .padding(8)
     }
@@ -240,60 +242,6 @@ public struct TopStudioToolbar: View {
             )
             
             Spacer()
-            
-            // EXTERNAL WINDOW POPOUTS
-            HStack(spacing: 5) {
-                Button(action: {
-                    appState.isFOHWindowOpen.toggle()
-                }) {
-                    Text("FOH")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(appState.isFOHWindowOpen ? BroadcastColors.cardHover : BroadcastColors.cardBg)
-                        .foregroundColor(appState.isFOHWindowOpen ? .white : BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 3)
-                                .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-                        )
-                }
-                .buttonStyle(.plain)
-                
-                Button(action: {
-                    appState.isStageWindowOpen.toggle()
-                }) {
-                    Text("STAGE")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(appState.isStageWindowOpen ? BroadcastColors.cardHover : BroadcastColors.cardBg)
-                        .foregroundColor(appState.isStageWindowOpen ? .white : BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 3)
-                                .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-                        )
-                }
-                .buttonStyle(.plain)
-                
-                Button(action: {
-                    appState.isMultiviewWindowOpen.toggle()
-                }) {
-                    Text("MULTIVIEW")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(appState.isMultiviewWindowOpen ? BroadcastColors.cardHover : BroadcastColors.cardBg)
-                        .foregroundColor(appState.isMultiviewWindowOpen ? .white : BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 3)
-                                .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-                        )
-                }
-                .buttonStyle(.plain)
-            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)

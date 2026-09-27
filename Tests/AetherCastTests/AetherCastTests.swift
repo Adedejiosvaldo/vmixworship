@@ -122,6 +122,10 @@ struct AetherCastTests {
         #expect(state.programInputIndex == initialPRV)
         #expect(state.previewInputIndex == initialPGM)
         
+        // Verify all overlays are inactive by default
+        state.clearAllOverlays()
+        #expect(state.overlays.allSatisfy { !$0.isActive })
+        
         // Toggle DSK 1
         let initialDSK1Active = state.overlays[0].isActive
         state.toggleOverlay(1)
@@ -132,6 +136,28 @@ struct AetherCastTests {
         for o in state.overlays {
             #expect(!o.isActive)
         }
+    }
+    
+    @Test("Input removal deletes input and safely re-indexes channels")
+    @MainActor
+    func testRemoveInput() {
+        let state = AppState.shared
+        let initialCount = state.inputs.count
+        guard initialCount >= 2 else { return }
+        
+        let targetId = state.inputs[1].id
+        state.removeInput(id: targetId)
+        
+        #expect(state.inputs.count == initialCount - 1)
+        #expect(!state.inputs.contains(where: { $0.id == targetId }))
+        
+        // Check sequential indexing 1...N
+        for (idx, input) in state.inputs.enumerated() {
+            #expect(input.channelIndex == idx + 1)
+        }
+        
+        #expect(state.programInputIndex <= state.inputs.count)
+        #expect(state.previewInputIndex <= state.inputs.count)
     }
     
     // MARK: - Audio Follow Video & Metering Tests

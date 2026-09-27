@@ -1,7 +1,7 @@
 import SwiftUI
 
 public enum InputLayoutMode: String, CaseIterable, Identifiable {
-    case vertical = "Vertical Strips (vMix)"
+    case vertical = "vMix Strips"
     case grid = "Compact Grid"
     
     public var id: String { rawValue }
@@ -10,6 +10,7 @@ public enum InputLayoutMode: String, CaseIterable, Identifiable {
 public struct InputMatrixView: View {
     @ObservedObject public var appState: AppState
     @State private var layoutMode: InputLayoutMode = .vertical
+    @State private var inputsPerRow: Int = 4
     @State private var isAddInputSheetOpen: Bool = false
     @State private var inspectingInputId: UUID?
     
@@ -51,12 +52,37 @@ public struct InputMatrixView: View {
                 
                 Spacer()
                 
+                // Inputs per row selector
+                Menu {
+                    Button("3 Inputs per Row") { inputsPerRow = 3 }
+                    Button("4 Inputs per Row") { inputsPerRow = 4 }
+                    Button("5 Inputs per Row") { inputsPerRow = 5 }
+                    Button("6 Inputs per Row") { inputsPerRow = 6 }
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "square.split.3x1.fill")
+                            .font(.system(size: 8))
+                        Text("\(inputsPerRow) / Row")
+                            .font(.system(size: 9, weight: .semibold))
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(BroadcastColors.surfaceBg)
+                    .foregroundColor(BroadcastColors.textSecondary)
+                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 3)
+                            .stroke(BroadcastColors.borderMedium, lineWidth: 1)
+                    )
+                }
+                .menuStyle(.borderlessButton)
+                
                 // Layout Toggle (Vertical Strips vs Grid)
                 HStack(spacing: 2) {
                     Button(action: { layoutMode = .vertical }) {
                         HStack(spacing: 3) {
                             Image(systemName: "rectangle.portrait.split.2x1")
-                            Text("vMix Strips")
+                            Text("Strips")
                         }
                         .font(.system(size: 9, weight: layoutMode == .vertical ? .bold : .medium))
                         .padding(.horizontal, 6)
@@ -89,6 +115,29 @@ public struct InputMatrixView: View {
                         .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                 )
                 
+                // Toggle Quick Presentation Bar
+                Button(action: {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        appState.showQuickPresentationBar.toggle()
+                    }
+                }) {
+                    HStack(spacing: 3) {
+                        Image(systemName: appState.showQuickPresentationBar ? "book.closed.fill" : "book.closed")
+                        Text(appState.showQuickPresentationBar ? "Hide Lyrics" : "Quick Lyrics")
+                    }
+                    .font(.system(size: 9, weight: .semibold))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(appState.showQuickPresentationBar ? BroadcastColors.surfaceBg : BroadcastColors.cardBg)
+                    .foregroundColor(appState.showQuickPresentationBar ? BroadcastColors.cueCyan : BroadcastColors.textMuted)
+                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 3)
+                            .stroke(appState.showQuickPresentationBar ? BroadcastColors.cueCyan : BroadcastColors.borderMedium, lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+                
                 // Famous vMix-style "+ Add Input" button
                 Button(action: {
                     isAddInputSheetOpen = true
@@ -112,9 +161,11 @@ public struct InputMatrixView: View {
             }
             .padding(.horizontal, 4)
             
-            // Channel Strips View
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+            // Multi-Row Wrapping Input Grid
+            let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: max(1, inputsPerRow))
+            
+            ScrollView(.vertical, showsIndicators: true) {
+                LazyVGrid(columns: gridColumns, spacing: 8) {
                     ForEach(appState.inputs) { input in
                         if layoutMode == .vertical {
                             VMixVerticalStripView(
@@ -122,6 +173,9 @@ public struct InputMatrixView: View {
                                 appState: appState,
                                 onOpenSettings: {
                                     inspectingInputId = input.id
+                                },
+                                onDelete: {
+                                    appState.removeInput(id: input.id)
                                 }
                             )
                         } else {
@@ -130,13 +184,18 @@ public struct InputMatrixView: View {
                                 appState: appState,
                                 onOpenSettings: {
                                     inspectingInputId = input.id
+                                },
+                                onDelete: {
+                                    appState.removeInput(id: input.id)
                                 }
                             )
                         }
                     }
                 }
                 .padding(.vertical, 2)
+                .padding(.trailing, 2)
             }
+            .frame(maxHeight: .infinity)
         }
         .padding(10)
         .studioCard()
@@ -154,11 +213,12 @@ public struct InputMatrixView: View {
     }
 }
 
-// vMix-Style Vertical Channel Strip View
+// vMix-Style Vertical Channel Strip View (Responsive to Grid width)
 public struct VMixVerticalStripView: View {
     public var input: VideoInput
     @ObservedObject public var appState: AppState
     public var onOpenSettings: () -> Void
+    public var onDelete: () -> Void
     
     private var isProgram: Bool {
         appState.programInputIndex == input.channelIndex
@@ -176,7 +236,7 @@ public struct VMixVerticalStripView: View {
     
     public var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            // Strip Header: Channel Index, Name, Settings Gear
+            // Strip Header: Channel Index, Name, Settings Gear, Close X
             HStack(spacing: 4) {
                 Text("\(input.channelIndex)")
                     .font(.system(size: 9, weight: .black, design: .monospaced))
@@ -199,12 +259,22 @@ public struct VMixVerticalStripView: View {
                 // Settings Gear Icon
                 Button(action: onOpenSettings) {
                     Image(systemName: "gearshape.fill")
-                        .font(.system(size: 9))
+                        .font(.system(size: 8))
                         .foregroundColor(BroadcastColors.textMuted)
                         .padding(2)
                 }
                 .buttonStyle(.plain)
                 .help("Configure Input Settings")
+                
+                // Delete Input (X)
+                Button(action: onDelete) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundColor(BroadcastColors.textMuted)
+                        .padding(2)
+                }
+                .buttonStyle(.plain)
+                .help("Remove Input from Studio")
             }
             
             // 16:9 Live Thumbnail Screen with glowing Tally Border
@@ -224,7 +294,7 @@ public struct VMixVerticalStripView: View {
                         .padding(3)
                 }
             }
-            .frame(width: 144, height: 81)
+            .aspectRatio(16/9, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 3))
             .overlay(
                 RoundedRectangle(cornerRadius: 3)
@@ -304,7 +374,7 @@ public struct VMixVerticalStripView: View {
                     
                     RoundedRectangle(cornerRadius: 1)
                         .fill(isProgram ? BroadcastColors.previewGreen : BroadcastColors.textMuted)
-                        .frame(width: isProgram ? 60 : (isPreview ? 35 : 10), height: 4)
+                        .frame(width: isProgram ? 50 : (isPreview ? 30 : 8), height: 4)
                 }
                 
                 Spacer()
@@ -324,7 +394,7 @@ public struct VMixVerticalStripView: View {
             .padding(.horizontal, 2)
             .padding(.top, 2)
         }
-        .frame(width: 144)
+        .frame(maxWidth: .infinity)
         .padding(6)
         .background(BroadcastColors.surfaceBg)
         .clipShape(RoundedRectangle(cornerRadius: 4))
@@ -340,11 +410,12 @@ public struct VMixVerticalStripView: View {
     }
 }
 
-// Compact Grid Card
+// Compact Grid Card (Responsive)
 public struct InputCardView: View {
     public var input: VideoInput
     @ObservedObject public var appState: AppState
     public var onOpenSettings: () -> Void
+    public var onDelete: () -> Void
     
     private var isProgram: Bool {
         appState.programInputIndex == input.channelIndex
@@ -379,17 +450,27 @@ public struct InputCardView: View {
                     Spacer()
                     Button(action: onOpenSettings) {
                         Image(systemName: "gearshape.fill")
-                            .font(.system(size: 9))
+                            .font(.system(size: 8))
                             .foregroundColor(.white)
-                            .padding(3)
+                            .padding(2)
                             .background(Color.black.opacity(0.7))
                             .clipShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .padding(3)
+                    
+                    Button(action: onDelete) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(2)
+                            .background(Color.black.opacity(0.7))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
                 }
+                .padding(3)
             }
-            .frame(width: 120, height: 68)
+            .aspectRatio(16/9, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 3))
             .overlay(
                 RoundedRectangle(cornerRadius: 3)
@@ -407,7 +488,7 @@ public struct InputCardView: View {
             HStack(spacing: 2) {
                 Button("PRV") { appState.selectPreviewInput(input.channelIndex) }
                     .font(.system(size: 8, weight: .bold))
-                    .frame(maxWidth: .infinity, minHeight: 16)
+                    .frame(maxWidth: .infinity, minHeight: 18)
                     .background(isPreview ? BroadcastColors.previewGreen : BroadcastColors.cardBg)
                     .foregroundColor(.white)
                     .clipShape(RoundedRectangle(cornerRadius: 2))
@@ -415,14 +496,14 @@ public struct InputCardView: View {
                 
                 Button("PGM") { appState.selectProgramInput(input.channelIndex) }
                     .font(.system(size: 8, weight: .bold))
-                    .frame(maxWidth: .infinity, minHeight: 16)
+                    .frame(maxWidth: .infinity, minHeight: 18)
                     .background(isProgram ? BroadcastColors.programRed : BroadcastColors.cardBg)
                     .foregroundColor(.white)
                     .clipShape(RoundedRectangle(cornerRadius: 2))
                     .buttonStyle(.plain)
             }
         }
-        .frame(width: 120)
+        .frame(maxWidth: .infinity)
         .padding(5)
         .background(BroadcastColors.surfaceBg)
         .clipShape(RoundedRectangle(cornerRadius: 3))

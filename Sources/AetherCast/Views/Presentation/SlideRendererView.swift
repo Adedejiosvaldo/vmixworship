@@ -25,46 +25,53 @@ public struct SlideRendererView: View {
                     
                     // Darkening vignette for text legibility
                     RadialGradient(
-                        colors: [Color.clear, Color.black.opacity(0.60)],
+                        colors: [Color.clear, Color.black.opacity(0.65)],
                         center: .center,
                         startRadius: 80,
-                        endRadius: max(geo.size.width, geo.size.height) * 0.7
+                        endRadius: max(geo.size.width, geo.size.height) * 0.75
                     )
                     
                     // Foreground Slide Content
                     if !fusion.isTextCleared, let slide = fusion.activeSlide {
-                        VStack(spacing: 10) {
-                            // Header badge
+                        let bodyFontSize: CGFloat = max(11, min(62, geo.size.height * 0.095))
+                        let headerFontSize: CGFloat = max(9, min(22, geo.size.height * 0.045))
+                        let footerFontSize: CGFloat = max(8, min(16, geo.size.height * 0.035))
+                        
+                        VStack(spacing: 8) {
+                            // Header badge (e.g. "VERSE 1", "CHORUS", Scripture reference)
                             if let header = slide.headerText, !header.isEmpty {
                                 Text(header.uppercased())
-                                    .font(.system(size: min(13, geo.size.height * 0.05), weight: .bold))
-                                    .tracking(2.0)
-                                    .foregroundColor(BroadcastColors.textSecondary)
-                                    .shadow(color: .black.opacity(0.8), radius: 2)
+                                    .font(.system(size: headerFontSize, weight: .bold, design: .rounded))
+                                    .tracking(2.5)
+                                    .foregroundColor(BroadcastColors.cueCyan)
+                                    .shadow(color: .black.opacity(0.9), radius: 3, x: 0, y: 1)
+                                    .padding(.top, max(6, geo.size.height * 0.04))
                             }
                             
                             Spacer()
                             
-                            // Main Body Lyrics / Scripture Text
+                            // High-Impact Sanctuary Lyrics / Scripture Body Text
                             Text(slide.bodyText)
-                                .font(.system(size: min(26, geo.size.height * 0.10), weight: .bold))
+                                .font(.system(size: bodyFontSize, weight: .bold, design: .rounded))
                                 .multilineTextAlignment(.center)
-                                .lineSpacing(6)
+                                .lineSpacing(bodyFontSize * 0.30)
                                 .foregroundColor(.white)
-                                .shadow(color: .black.opacity(0.9), radius: 4, x: 0, y: 1)
-                                .padding(.horizontal, 32)
+                                .shadow(color: .black.opacity(0.95), radius: 8, x: 0, y: 3)
+                                .shadow(color: .black.opacity(0.85), radius: 2, x: 0, y: 1)
+                                .padding(.horizontal, min(72, geo.size.width * 0.08))
                             
                             Spacer()
                             
-                            // Footer badge (CCLI / Translation / Subtitle)
+                            // Footer badge (CCLI / Translation / Song Author)
                             if let footer = slide.footerText, !footer.isEmpty {
                                 Text(footer)
-                                    .font(.system(size: min(10, geo.size.height * 0.04), weight: .regular))
-                                    .foregroundColor(Color.white.opacity(0.6))
-                                    .shadow(color: .black.opacity(0.8), radius: 2)
+                                    .font(.system(size: footerFontSize, weight: .medium))
+                                    .foregroundColor(Color.white.opacity(0.70))
+                                    .shadow(color: .black.opacity(0.9), radius: 3, x: 0, y: 1)
+                                    .padding(.bottom, max(6, geo.size.height * 0.03))
                             }
                         }
-                        .padding(.vertical, 20)
+                        .padding(.vertical, 10)
                     }
                 }
             }

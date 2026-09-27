@@ -192,6 +192,27 @@ public struct InputSettingsSheet: View {
                         .clipShape(RoundedRectangle(cornerRadius: 3))
                 }
             }
+            
+            Divider().background(BroadcastColors.borderSubtle).padding(.vertical, 4)
+            
+            // Delete Input Button
+            Button(action: {
+                let idToDelete = input.id
+                dismiss()
+                appState.removeInput(id: idToDelete)
+            }) {
+                HStack(spacing: 5) {
+                    Image(systemName: "trash.fill")
+                    Text("Remove Input from Studio")
+                }
+                .font(.system(size: 11, weight: .bold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(BroadcastColors.programRed)
+                .foregroundColor(.white)
+                .clipShape(RoundedRectangle(cornerRadius: 3))
+            }
+            .buttonStyle(.plain)
         }
     }
     

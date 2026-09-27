@@ -16,9 +16,9 @@ public final class AppState: ObservableObject {
     @Published public var tBarPosition: Double = 0.0 // 0.0 (Preview) to 1.0 (Program)
     @Published public var isFTB: Bool = false // Fade to Black
     
-    // Downstream Keyers (DSK 1-4)
+    // Downstream Keyers (DSK 1-4) - All inactive by default
     @Published public var overlays: [OverlayChannel] = [
-        OverlayChannel(id: 1, assignedInputId: nil, placement: .lowerThird, animation: .flyFromBottom, durationMs: 350, isActive: true, customTitle: "Auto Lyric / Scripture Lower Third"),
+        OverlayChannel(id: 1, assignedInputId: nil, placement: .lowerThird, animation: .flyFromBottom, durationMs: 350, isActive: false, customTitle: "Auto Lyric / Scripture Lower Third"),
         OverlayChannel(id: 2, assignedInputId: nil, placement: .pictureInPicture, animation: .zoom, durationMs: 300, isActive: false, customTitle: "Sign Language / ASL PiP"),
         OverlayChannel(id: 3, assignedInputId: nil, placement: .topBanner, animation: .flyFromLeft, durationMs: 400, isActive: false, customTitle: "Welcome Banner Ticker"),
         OverlayChannel(id: 4, assignedInputId: nil, placement: .lowerThirdSide, animation: .fade, durationMs: 250, isActive: false, customTitle: "Church Logo Bug")
@@ -31,6 +31,7 @@ public final class AppState: ObservableObject {
     
     // Navigation / Workspace View Mode
     @Published public var activeStudioTab: Int = 0 // 0: Live Studio, 1: EasyWorship Presentation, 2: Stage Display, 3: Audio Console, 4: Settings
+    @Published public var showQuickPresentationBar: Bool = false // Collapsed by default for clean vMix switcher view
     
     // Detachable Window Popups
     @Published public var isFOHWindowOpen: Bool = false
@@ -62,6 +63,33 @@ public final class AppState: ObservableObject {
             VideoInput(channelIndex: 7, name: "SMPTE Color Bars", type: .colorBars, resolution: CGSize(width: 1920, height: 1080), fps: 60.0),
             VideoInput(channelIndex: 8, name: "Royal Purple Aura", type: .motionLoop, resolution: CGSize(width: 1920, height: 1080), fps: 60.0, motionSeed: 3)
         ]
+    }
+    
+    // Remove Input and safely re-index channels & bus assignments
+    public func removeInput(id: UUID) {
+        guard let removeIdx = inputs.firstIndex(where: { $0.id == id }) else { return }
+        let removedChannel = inputs[removeIdx].channelIndex
+        inputs.remove(at: removeIdx)
+        
+        // Re-index remaining inputs sequentially
+        for i in 0..<inputs.count {
+            inputs[i].channelIndex = i + 1
+        }
+        
+        // Safely adjust program and preview indices
+        if inputs.isEmpty {
+            programInputIndex = 1
+            previewInputIndex = 1
+        } else {
+            if programInputIndex > inputs.count || programInputIndex == removedChannel {
+                programInputIndex = max(1, min(programInputIndex, inputs.count))
+            }
+            if previewInputIndex > inputs.count || previewInputIndex == removedChannel {
+                previewInputIndex = inputs.count >= 2 ? 2 : 1
+            }
+        }
+        
+        audio.handleAudioFollowVideo(activeProgramInputIndex: programInputIndex)
     }
     
     // Cut Transition
