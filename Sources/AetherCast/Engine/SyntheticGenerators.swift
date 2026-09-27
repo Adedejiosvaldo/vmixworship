@@ -217,36 +217,59 @@ public struct MotionBackgroundView: View {
     private func dynamicCountdownView(t: Double) -> some View {
         let totalCycle = 300 // 5 minute service cycle
         let currentSec = totalCycle - (Int(t) % totalCycle)
-        let min = currentSec / 60
-        let sec = currentSec % 60
+        let minutes = currentSec / 60
+        let seconds = currentSec % 60
         let progress = Double(totalCycle - currentSec) / Double(totalCycle)
         
-        return ZStack {
-            Color(red: 0.06, green: 0.07, blue: 0.09)
+        return GeometryReader { geo in
+            let diameter = min(geo.size.width, geo.size.height) * 0.65
+            let lineWidth = max(3.0, diameter * 0.045)
+            let timeFontSize = max(13.0, diameter * 0.24)
+            let labelFontSize = max(7.0, diameter * 0.052)
+            let tracking = max(1.0, diameter * 0.015)
             
-            Circle()
-                .stroke(Color.white.opacity(0.08), lineWidth: 8)
-                .frame(width: 130, height: 130)
-            
-            Circle()
-                .trim(from: 0, to: CGFloat(progress))
-                .stroke(
-                    BroadcastColors.neutralAccent,
-                    style: StrokeStyle(lineWidth: 8, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-                .frame(width: 130, height: 130)
-            
-            VStack(spacing: 3) {
-                Text(String(format: "%02d:%02d", min, sec))
-                    .font(.system(size: 30, weight: .bold, design: .monospaced))
-                    .foregroundColor(.white)
+            ZStack {
+                Color(red: 0.06, green: 0.07, blue: 0.09)
                 
-                Text("SERVICE BEGINS")
-                    .font(.system(size: 8, weight: .black))
-                    .tracking(2)
-                    .foregroundColor(BroadcastColors.textSecondary)
+                // Subtle ambient glow behind the timer
+                RadialGradient(
+                    gradient: Gradient(colors: [
+                        BroadcastColors.neutralAccent.opacity(0.15),
+                        Color.clear
+                    ]),
+                    center: .center,
+                    startRadius: diameter * 0.2,
+                    endRadius: diameter * 0.8
+                )
+                
+                Circle()
+                    .stroke(Color.white.opacity(0.08), lineWidth: lineWidth)
+                    .frame(width: diameter, height: diameter)
+                
+                Circle()
+                    .trim(from: 0, to: CGFloat(progress))
+                    .stroke(
+                        BroadcastColors.neutralAccent,
+                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: diameter, height: diameter)
+                    .shadow(color: BroadcastColors.neutralAccent.opacity(0.5), radius: diameter * 0.04)
+                
+                VStack(spacing: diameter * 0.02) {
+                    Text(String(format: "%02d:%02d", minutes, seconds))
+                        .font(.system(size: timeFontSize, weight: .bold, design: .monospaced))
+                        .foregroundColor(.white)
+                        .shadow(color: .black.opacity(0.8), radius: 4, x: 0, y: 2)
+                    
+                    Text("SERVICE BEGINS")
+                        .font(.system(size: labelFontSize, weight: .black))
+                        .tracking(tracking)
+                        .foregroundColor(BroadcastColors.textSecondary)
+                        .shadow(color: .black.opacity(0.8), radius: 2, x: 0, y: 1)
+                }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
     }
 }
