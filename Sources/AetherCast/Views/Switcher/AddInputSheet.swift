@@ -453,8 +453,7 @@ public struct AddInputSheet: View {
             return
         }
         
-        appState.inputs.append(newInput)
-        appState.selectPreviewInput(newIndex)
+        appState.addInput(newInput)
         dismiss()
     }
 }

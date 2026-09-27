@@ -131,6 +131,88 @@ public struct TopStudioToolbar: View {
             
             Divider().frame(height: 20).background(BroadcastColors.borderSubtle)
             
+            // PRESET & SETUP MENU
+            Menu {
+                Section("Setup & Presets") {
+                    Button {
+                        appState.newSetup()
+                    } label: {
+                        Label("New Setup (Blank)", systemImage: "plus.app")
+                    }
+                    
+                    Button {
+                        appState.openSetup()
+                    } label: {
+                        Label("Open Setup...", systemImage: "folder")
+                    }
+                    
+                    Button {
+                        appState.saveCurrentSetup()
+                    } label: {
+                        Label("Save Setup", systemImage: "square.and.arrow.down")
+                    }
+                    
+                    Button {
+                        appState.saveSetupAs()
+                    } label: {
+                        Label("Save Setup As...", systemImage: "square.and.arrow.down.fill")
+                    }
+                }
+                
+                Section("Templates") {
+                    Button {
+                        appState.loadDemoSetup()
+                    } label: {
+                        Label("Restore Church Sunday Template", systemImage: "sparkles")
+                    }
+                }
+                
+                if !appState.persistence.recentProjects.isEmpty {
+                    Section("Recent Setups") {
+                        ForEach(appState.persistence.recentProjects, id: \.self) { url in
+                            Button(url.lastPathComponent) {
+                                appState.openSetup(at: url)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "folder.badge.gearshape")
+                        .font(.system(size: 9))
+                        .foregroundColor(BroadcastColors.textSecondary)
+                    
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 3) {
+                            Text(appState.currentProjectName)
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                            
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 7))
+                                .foregroundColor(BroadcastColors.textMuted)
+                        }
+                        
+                        Text(appState.hasUnsavedChanges ? "Auto-Saving..." : appState.persistence.autoSaveStatus)
+                            .font(.system(size: 7, weight: .medium, design: .monospaced))
+                            .foregroundColor(appState.hasUnsavedChanges ? BroadcastColors.overlayAmber : BroadcastColors.previewGreen)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(BroadcastColors.cardBg)
+                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 3)
+                        .stroke(BroadcastColors.borderMedium, lineWidth: 1)
+                )
+            }
+            .menuStyle(.borderlessButton)
+            .help("Setup Presets: Save, Open, or Auto-Save your studio configuration")
+            
+            Divider().frame(height: 20).background(BroadcastColors.borderSubtle)
+            
             // OUTPUT ROUTING HUB BUTTON
             Button(action: {
                 isOutputSheetOpen = true

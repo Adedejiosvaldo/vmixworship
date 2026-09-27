@@ -271,4 +271,124 @@ struct AetherCastTests {
         #expect(input.audioGain == 3.5)
         #expect(input.audioFollowVideo == true)
     }
+    
+    // MARK: - Project Preset & Persistence Tests
+    
+    @Test("StudioPreset encodes and decodes losslessly via JSON")
+    func testPresetSerialization() throws {
+        let preset = StudioPreset(
+            name: "Sunday Service 10AM",
+            inputs: [
+                VideoInput(channelIndex: 1, name: "Pulpit PTZ", type: .camera, brightness: 0.1, zoom: 1.2),
+                VideoInput(channelIndex: 2, name: "Choir Cam", type: .camera, contrast: 1.3),
+                VideoInput(channelIndex: 3, name: "Worship Lyrics", type: .presentation)
+            ],
+            programInputIndex: 1,
+            previewInputIndex: 2,
+            transition: TransitionConfig(type: .wipeLeft, durationMs: 750.0),
+            tBarPosition: 0.25,
+            isFTB: false,
+            overlays: [
+                OverlayChannel(id: 1, placement: .lowerThird, animation: .fade, isActive: true, customTitle: "Scripture Lower Third")
+            ],
+            doubleClickSendsToLive: true,
+            showQuickPresentationBar: true,
+            activeStudioTab: 0,
+            fohSource: .programBus,
+            selectedFOHScreenIndex: 1,
+            selectedStageScreenIndex: 0,
+            isVirtualCameraActive: true,
+            isNDIOutputActive: false,
+            ndiChannelName: "AetherCast-Main"
+        )
+        
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(preset)
+        #expect(!data.isEmpty)
+        
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(StudioPreset.self, from: data)
+        
+        #expect(decoded.name == "Sunday Service 10AM")
+        #expect(decoded.inputs.count == 3)
+        #expect(decoded.inputs[0].name == "Pulpit PTZ")
+        #expect(decoded.inputs[0].zoom == 1.2)
+        #expect(decoded.programInputIndex == 1)
+        #expect(decoded.previewInputIndex == 2)
+        #expect(decoded.transition.type == .wipeLeft)
+        #expect(decoded.transition.durationMs == 750.0)
+        #expect(decoded.overlays.count == 1)
+        #expect(decoded.overlays[0].isActive == true)
+        #expect(decoded.fohSource == .programBus)
+        #expect(decoded.selectedFOHScreenIndex == 1)
+        #expect(decoded.isVirtualCameraActive == true)
+    }
+    
+    @Test("ProjectPersistenceManager saves and loads preset file roundtrip")
+    @MainActor
+    func testPersistenceFileRoundtrip() throws {
+        let manager = ProjectPersistenceManager.shared
+        let tempDir = FileManager.default.temporaryDirectory
+        let fileURL = tempDir.appendingPathComponent("TestService_\(UUID().uuidString).aethercast")
+        
+        defer {
+            try? FileManager.default.removeItem(at: fileURL)
+        }
+        
+        let preset = StudioPreset(
+            name: "Midweek Bible Study",
+            inputs: [
+                VideoInput(channelIndex: 1, name: "Pastor Mic Cam", type: .camera)
+            ],
+            programInputIndex: 1,
+            previewInputIndex: 1
+        )
+        
+        try manager.saveToFile(preset: preset, url: fileURL)
+        #expect(FileManager.default.fileExists(atPath: fileURL.path))
+        
+        let loaded = try manager.loadFromFile(url: fileURL)
+        #expect(loaded.name == "Midweek Bible Study")
+        #expect(loaded.inputs.count == 1)
+        #expect(loaded.inputs[0].name == "Pastor Mic Cam")
+    }
+    
+    @Test("AppState newSetup provides clean state and applyPreset restores full configuration")
+    @MainActor
+    func testAppStatePresetLifecycle() {
+        let state = AppState.shared
+        
+        // Reset to new clean setup (0 inputs)
+        state.newSetup()
+        #expect(state.inputs.isEmpty)
+        #expect(state.currentProjectName == "Untitled Setup")
+        #expect(state.currentProjectURL == nil)
+        
+        // Add single input
+        let camInput = VideoInput(channelIndex: 1, name: "Main Cam", type: .camera)
+        state.addInput(camInput)
+        #expect(state.inputs.count == 1)
+        #expect(state.programInputIndex == 1)
+        #expect(state.previewInputIndex == 1)
+        
+        // Apply custom preset
+        let customPreset = StudioPreset(
+            name: "Youth Night Setup",
+            inputs: [
+                VideoInput(channelIndex: 1, name: "Live Band", type: .camera),
+                VideoInput(channelIndex: 2, name: "Stage Left", type: .camera)
+            ],
+            programInputIndex: 2,
+            previewInputIndex: 1
+        )
+        state.applyPreset(customPreset)
+        
+        #expect(state.currentProjectName == "Youth Night Setup")
+        #expect(state.inputs.count == 2)
+        #expect(state.programInputIndex == 2)
+        #expect(state.previewInputIndex == 1)
+    }
 }
+

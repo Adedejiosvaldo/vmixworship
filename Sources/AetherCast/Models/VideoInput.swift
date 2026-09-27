@@ -60,7 +60,7 @@ public enum AspectRatioMode: String, CaseIterable, Identifiable, Codable, Sendab
     public var id: String { rawValue }
 }
 
-public struct VideoInput: Identifiable, Hashable, Sendable {
+public struct VideoInput: Identifiable, Hashable, Sendable, Codable {
     public let id: UUID
     public var channelIndex: Int // 1-8 for quick shortcuts
     public var name: String

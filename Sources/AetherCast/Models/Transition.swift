@@ -37,7 +37,7 @@ public enum TransitionType: String, CaseIterable, Identifiable, Codable, Sendabl
     }
 }
 
-public struct TransitionConfig: Sendable, Hashable {
+public struct TransitionConfig: Sendable, Hashable, Codable {
     public var type: TransitionType
     public var durationMs: Double // e.g. 500ms
     public var progress: Double // 0.0 to 1.0 (controlled by T-Bar or Auto timer)

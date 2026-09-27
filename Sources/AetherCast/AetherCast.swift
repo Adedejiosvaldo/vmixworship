@@ -15,6 +15,36 @@ struct AetherCastApp: App {
         .commands {
             SidebarCommands()
             
+            CommandMenu("Setup") {
+                Button("New Setup (Blank)") {
+                    appState.newSetup()
+                }
+                .keyboardShortcut("n", modifiers: [.command])
+                
+                Button("Open Setup...") {
+                    appState.openSetup()
+                }
+                .keyboardShortcut("o", modifiers: [.command])
+                
+                Divider()
+                
+                Button("Save Setup") {
+                    appState.saveCurrentSetup()
+                }
+                .keyboardShortcut("s", modifiers: [.command])
+                
+                Button("Save Setup As...") {
+                    appState.saveSetupAs()
+                }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                
+                Divider()
+                
+                Button("Restore Church Sunday Template") {
+                    appState.loadDemoSetup()
+                }
+            }
+            
             CommandMenu("Switcher") {
                 Button("Cut (Space)") {
                     appState.performCut()

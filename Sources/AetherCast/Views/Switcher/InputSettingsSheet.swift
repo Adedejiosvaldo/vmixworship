@@ -145,6 +145,9 @@ public struct InputSettingsSheet: View {
         }
         .frame(width: 720, height: 480)
         .background(BroadcastColors.canvasBg)
+        .onDisappear {
+            appState.triggerAutoSave()
+        }
     }
     
     // TAB 0: GENERAL

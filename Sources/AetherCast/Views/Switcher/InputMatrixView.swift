@@ -161,41 +161,105 @@ public struct InputMatrixView: View {
             }
             .padding(.horizontal, 4)
             
-            // Multi-Row Wrapping Input Grid
-            let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: max(1, inputsPerRow))
-            
-            ScrollView(.vertical, showsIndicators: true) {
-                LazyVGrid(columns: gridColumns, spacing: 8) {
-                    ForEach(appState.inputs) { input in
-                        if layoutMode == .vertical {
-                            VMixVerticalStripView(
-                                input: input,
-                                appState: appState,
-                                onOpenSettings: {
-                                    inspectingInputId = input.id
-                                },
-                                onDelete: {
-                                    appState.removeInput(id: input.id)
-                                }
-                            )
-                        } else {
-                            InputCardView(
-                                input: input,
-                                appState: appState,
-                                onOpenSettings: {
-                                    inspectingInputId = input.id
-                                },
-                                onDelete: {
-                                    appState.removeInput(id: input.id)
-                                }
+            if appState.inputs.isEmpty {
+                VStack(spacing: 14) {
+                    Spacer()
+                    Image(systemName: "rectangle.stack.badge.plus")
+                        .font(.system(size: 38))
+                        .foregroundColor(BroadcastColors.textMuted.opacity(0.8))
+                    
+                    VStack(spacing: 4) {
+                        Text("No Video or Presentation Inputs")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(BroadcastColors.textPrimary)
+                        Text("Add live cameras, video files, screens, or worship slides.\nYour setup will auto-save automatically.")
+                            .font(.system(size: 11))
+                            .foregroundColor(BroadcastColors.textMuted)
+                            .multilineTextAlignment(.center)
+                    }
+                    
+                    HStack(spacing: 10) {
+                        Button(action: {
+                            isAddInputSheetOpen = true
+                        }) {
+                            HStack(spacing: 5) {
+                                Image(systemName: "plus.circle.fill")
+                                Text("Add Input")
+                            }
+                            .font(.system(size: 11, weight: .bold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(Color(red: 0.12, green: 0.28, blue: 0.45))
+                            .foregroundColor(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 3)
+                                    .stroke(BroadcastColors.cueCyan, lineWidth: 1)
                             )
                         }
+                        .buttonStyle(.plain)
+                        
+                        Button(action: {
+                            appState.loadDemoSetup()
+                        }) {
+                            HStack(spacing: 5) {
+                                Image(systemName: "sparkles")
+                                Text("Load Church Template")
+                            }
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(BroadcastColors.cardBg)
+                            .foregroundColor(BroadcastColors.textSecondary)
+                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 3)
+                                    .stroke(BroadcastColors.borderMedium, lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
                     }
+                    
+                    Spacer()
                 }
-                .padding(.vertical, 2)
-                .padding(.trailing, 2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                // Multi-Row Wrapping Input Grid
+                let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: max(1, inputsPerRow))
+                
+                ScrollView(.vertical, showsIndicators: true) {
+                    LazyVGrid(columns: gridColumns, spacing: 8) {
+                        ForEach(appState.inputs) { input in
+                            if layoutMode == .vertical {
+                                VMixVerticalStripView(
+                                    input: input,
+                                    appState: appState,
+                                    onOpenSettings: {
+                                        inspectingInputId = input.id
+                                    },
+                                    onDelete: {
+                                        appState.removeInput(id: input.id)
+                                    }
+                                )
+                            } else {
+                                InputCardView(
+                                    input: input,
+                                    appState: appState,
+                                    onOpenSettings: {
+                                        inspectingInputId = input.id
+                                    },
+                                    onDelete: {
+                                        appState.removeInput(id: input.id)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                    .padding(.trailing, 2)
+                }
+                .frame(maxHeight: .infinity)
             }
-            .frame(maxHeight: .infinity)
         }
         .padding(10)
         .studioCard()

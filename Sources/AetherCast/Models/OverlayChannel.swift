@@ -33,7 +33,7 @@ public enum OverlayAnimation: String, CaseIterable, Identifiable, Codable, Senda
     public var id: String { rawValue }
 }
 
-public struct OverlayChannel: Identifiable, Hashable, Sendable {
+public struct OverlayChannel: Identifiable, Hashable, Sendable, Codable {
     public let id: Int // 1, 2, 3, 4
     public var name: String { "DSK \(id)" }
     public var assignedInputId: UUID?
