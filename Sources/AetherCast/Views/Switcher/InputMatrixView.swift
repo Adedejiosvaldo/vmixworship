@@ -277,7 +277,7 @@ public struct VMixVerticalStripView: View {
                 .help("Remove Input from Studio")
             }
             
-            // 16:9 Live Thumbnail Screen with glowing Tally Border
+            // 16:9 Live Thumbnail Screen with glowing Tally Border (Click for PRV, Double-click for PGM)
             ZStack(alignment: .topTrailing) {
                 Color.black
                 InputRendererView(input: input, appState: appState, isProgramBus: isProgram)
@@ -310,6 +310,20 @@ public struct VMixVerticalStripView: View {
                        isPreview ? BroadcastColors.previewGreen.opacity(0.4) : Color.clear,
                 radius: 4
             )
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) {
+                if appState.doubleClickSendsToLive {
+                    appState.selectProgramInput(input.channelIndex)
+                } else {
+                    appState.selectPreviewInput(input.channelIndex)
+                }
+            }
+            .simultaneousGesture(
+                TapGesture(count: 1).onEnded {
+                    appState.selectPreviewInput(input.channelIndex)
+                }
+            )
+            .help("Click to Preview • Double-click for Program (Live)")
             
             // Action Buttons: PRV (Green), PGM (Red), CUT
             HStack(spacing: 3) {
@@ -476,6 +490,20 @@ public struct InputCardView: View {
                 RoundedRectangle(cornerRadius: 3)
                     .stroke(isProgram ? BroadcastColors.programRed : (isPreview ? BroadcastColors.previewGreen : BroadcastColors.borderMedium), lineWidth: 1.5)
             )
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) {
+                if appState.doubleClickSendsToLive {
+                    appState.selectProgramInput(input.channelIndex)
+                } else {
+                    appState.selectPreviewInput(input.channelIndex)
+                }
+            }
+            .simultaneousGesture(
+                TapGesture(count: 1).onEnded {
+                    appState.selectPreviewInput(input.channelIndex)
+                }
+            )
+            .help("Click to Preview • Double-click for Program (Live)")
             
             HStack {
                 Text(input.name)

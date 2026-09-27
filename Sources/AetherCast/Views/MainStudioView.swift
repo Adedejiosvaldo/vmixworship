@@ -32,8 +32,8 @@ public struct MainStudioView: View {
                     AudioConsoleView(audio: appState.audio)
                         .padding(10)
                 case 4:
-                    // BROADCAST & HARDWARE ENCODERS
-                    BroadcastSettingsView(broadcast: appState.broadcast, compositor: appState.compositor)
+                    // BROADCAST & HARDWARE ENCODERS & SWITCHER BEHAVIOR
+                    BroadcastSettingsView(broadcast: appState.broadcast, compositor: appState.compositor, appState: appState)
                 default:
                     EmptyView()
                 }

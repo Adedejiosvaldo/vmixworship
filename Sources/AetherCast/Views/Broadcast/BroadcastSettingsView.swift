@@ -3,15 +3,62 @@ import SwiftUI
 public struct BroadcastSettingsView: View {
     @ObservedObject public var broadcast: VideoToolboxEngine
     @ObservedObject public var compositor: MetalCompositor
+    @ObservedObject public var appState: AppState
     
-    public init(broadcast: VideoToolboxEngine, compositor: MetalCompositor) {
+    public init(broadcast: VideoToolboxEngine, compositor: MetalCompositor, appState: AppState = AppState.shared) {
         self.broadcast = broadcast
         self.compositor = compositor
+        self.appState = appState
     }
     
     public var body: some View {
         ScrollView {
             VStack(spacing: 16) {
+                // 0. SWITCHER & OPERATOR CONTROLS
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Image(systemName: "hand.tap.fill")
+                            .foregroundColor(BroadcastColors.cueCyan)
+                        Text("SWITCHER INPUT & OPERATOR BEHAVIOR")
+                            .font(.system(size: 11, weight: .black, design: .monospaced))
+                            .foregroundColor(BroadcastColors.textPrimary)
+                    }
+                    
+                    VStack(alignment: .leading, spacing: 10) {
+                        Toggle(isOn: $appState.doubleClickSendsToLive) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Double-Click Input to Send Directly to Live (Program)")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundColor(BroadcastColors.textPrimary)
+                                Text("Single-clicking any input sends it to Preview. Double-clicking immediately cuts/takes it to Program on air.")
+                                    .font(.system(size: 9))
+                                    .foregroundColor(BroadcastColors.textMuted)
+                            }
+                        }
+                        .toggleStyle(.checkbox)
+                        
+                        Divider().background(BroadcastColors.borderSubtle)
+                        
+                        HStack(spacing: 8) {
+                            Image(systemName: "checkmark.shield.fill")
+                                .foregroundColor(BroadcastColors.previewGreen)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Mutually Exclusive DSK Overlays")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundColor(BroadcastColors.textPrimary)
+                                Text("Active: Only one overlay can be on air at a time (activating another overlay cleanly clears the previous one).")
+                                    .font(.system(size: 9))
+                                    .foregroundColor(BroadcastColors.textMuted)
+                            }
+                        }
+                    }
+                    .padding(10)
+                    .background(BroadcastColors.surfaceBg)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                }
+                .padding(14)
+                .studioCard()
+                
                 // 1. HARDWARE ENCODER & ENGINE
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {

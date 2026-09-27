@@ -126,16 +126,23 @@ struct AetherCastTests {
         state.clearAllOverlays()
         #expect(state.overlays.allSatisfy { !$0.isActive })
         
-        // Toggle DSK 1
-        let initialDSK1Active = state.overlays[0].isActive
+        // Test mutually exclusive overlays: only one can be active at a time
         state.toggleOverlay(1)
-        #expect(state.overlays[0].isActive == !initialDSK1Active)
+        #expect(state.overlays[0].isActive == true)
+        #expect(state.overlays[1].isActive == false)
         
-        // Panic Clear
-        state.clearAllOverlays()
-        for o in state.overlays {
-            #expect(!o.isActive)
-        }
+        // Activating DSK 2 must automatically deactivate DSK 1
+        state.toggleOverlay(2)
+        #expect(state.overlays[0].isActive == false)
+        #expect(state.overlays[1].isActive == true)
+        
+        // Toggling DSK 2 again turns it off
+        state.toggleOverlay(2)
+        #expect(state.overlays.allSatisfy { !$0.isActive })
+        
+        // Test double-click setting
+        state.doubleClickSendsToLive = true
+        #expect(state.doubleClickSendsToLive == true)
     }
     
     @Test("Input removal deletes input and safely re-indexes channels")

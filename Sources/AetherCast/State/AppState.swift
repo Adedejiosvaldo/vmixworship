@@ -29,9 +29,10 @@ public final class AppState: ObservableObject {
     @Published public var stageAlert = StageAlert(message: "Baby #104 needed in nursery", isActive: false, isUrgent: true)
     @Published public var liveClock: String = "10:30:00 AM"
     
-    // Navigation / Workspace View Mode
+    // Navigation / Workspace View Mode & Switcher Behavior
     @Published public var activeStudioTab: Int = 0 // 0: Live Studio, 1: EasyWorship Presentation, 2: Stage Display, 3: Audio Console, 4: Settings
     @Published public var showQuickPresentationBar: Bool = false // Collapsed by default for clean vMix switcher view
+    @Published public var doubleClickSendsToLive: Bool = true // When true, double clicking input sends to Program immediately
     
     // Detachable Window Popups
     @Published public var isFOHWindowOpen: Bool = false
@@ -126,7 +127,12 @@ public final class AppState: ObservableObject {
     
     public func toggleOverlay(_ channelId: Int) {
         if let idx = overlays.firstIndex(where: { $0.id == channelId }) {
-            overlays[idx].isActive.toggle()
+            let willBeActive = !overlays[idx].isActive
+            // Mutually exclusive: only one overlay can be applied at a time
+            for i in 0..<overlays.count {
+                overlays[i].isActive = false
+            }
+            overlays[idx].isActive = willBeActive
         }
     }
     
@@ -138,6 +144,10 @@ public final class AppState: ObservableObject {
     
     public func projectScriptureLowerThird(_ verse: ScriptureVerse) {
         fusion.presentQuickScripture(verse: verse)
+        // Mutually exclusive: turn off other overlays
+        for i in 0..<overlays.count {
+            overlays[i].isActive = false
+        }
         if !overlays.isEmpty {
             overlays[0].isActive = true
         }
@@ -159,6 +169,10 @@ public final class AppState: ObservableObject {
     
     public func projectSlideLowerThird(item: ScheduleItem, slideIndex: Int) {
         fusion.selectSlide(item: item, slideIndex: slideIndex)
+        // Mutually exclusive: turn off other overlays
+        for i in 0..<overlays.count {
+            overlays[i].isActive = false
+        }
         if !overlays.isEmpty {
             overlays[0].isActive = true
         }
