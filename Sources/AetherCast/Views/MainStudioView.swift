@@ -96,9 +96,11 @@ public struct MainStudioView: View {
 // Top Studio Toolbar
 public struct TopStudioToolbar: View {
     @ObservedObject public var appState: AppState
+    @ObservedObject private var routing = OutputRoutingManager.shared
+    @State private var isOutputSheetOpen: Bool = false
     
     public var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             // Hardware Logo & Title
             HStack(spacing: 8) {
                 Image(systemName: "slider.horizontal.below.square.and.square.filled")
@@ -127,6 +129,40 @@ public struct TopStudioToolbar: View {
             
             Divider().frame(height: 20).background(BroadcastColors.borderSubtle)
             
+            // OUTPUT ROUTING HUB BUTTON
+            Button(action: {
+                isOutputSheetOpen = true
+            }) {
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.up.right.video.fill")
+                        .font(.system(size: 9))
+                        .foregroundColor(routing.isFOHFullscreenActive || routing.isVirtualCameraActive ? BroadcastColors.previewGreen : BroadcastColors.cueCyan)
+                    
+                    Text("OUTPUTS")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundColor(BroadcastColors.textPrimary)
+                    
+                    if routing.isFOHFullscreenActive {
+                        Circle().fill(BroadcastColors.previewGreen).frame(width: 5, height: 5)
+                    }
+                    if routing.isVirtualCameraActive {
+                        Circle().fill(BroadcastColors.cueCyan).frame(width: 5, height: 5)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(BroadcastColors.cardBg)
+                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 3)
+                        .stroke(routing.isFOHFullscreenActive ? BroadcastColors.previewGreen : BroadcastColors.borderMedium, lineWidth: 1)
+                )
+            }
+            .buttonStyle(.plain)
+            .sheet(isPresented: $isOutputSheetOpen) {
+                OutputSettingsSheet(appState: appState)
+            }
+            
             // STREAM BUTTON
             Button(action: {
                 appState.broadcast.toggleStreaming()
@@ -140,7 +176,7 @@ public struct TopStudioToolbar: View {
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundColor(appState.broadcast.isStreaming ? .white : BroadcastColors.textSecondary)
                 }
-                .padding(.horizontal, 9)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 5)
                 .background(appState.broadcast.isStreaming ? BroadcastColors.programRed : BroadcastColors.cardBg)
                 .clipShape(RoundedRectangle(cornerRadius: 3))
@@ -164,7 +200,7 @@ public struct TopStudioToolbar: View {
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundColor(appState.broadcast.isRecording ? .white : BroadcastColors.textSecondary)
                 }
-                .padding(.horizontal, 9)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 5)
                 .background(appState.broadcast.isRecording ? BroadcastColors.cardHover : BroadcastColors.cardBg)
                 .clipShape(RoundedRectangle(cornerRadius: 3))

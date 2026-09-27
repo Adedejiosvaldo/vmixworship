@@ -52,6 +52,14 @@ public enum TallyState: String, CaseIterable, Codable, Sendable {
     }
 }
 
+public enum AspectRatioMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case fit = "Fit (16:9 Letterbox)"
+    case fill = "Fill (Crop to Screen)"
+    case stretch = "Stretch"
+    
+    public var id: String { rawValue }
+}
+
 public struct VideoInput: Identifiable, Hashable, Sendable {
     public let id: UUID
     public var channelIndex: Int // 1-8 for quick shortcuts
@@ -65,7 +73,22 @@ public struct VideoInput: Identifiable, Hashable, Sendable {
     public var motionSpeed: Double
     public var motionSeed: Int
     public var isPlaying: Bool
+    public var isLooping: Bool
     public var fileURL: URL?
+    
+    // Color & Transform Adjustments
+    public var brightness: Double
+    public var contrast: Double
+    public var saturation: Double
+    public var aspectRatioMode: AspectRatioMode
+    public var zoom: Double
+    public var panX: Double
+    public var panY: Double
+    
+    // Audio & Routing
+    public var audioGain: Float
+    public var audioFollowVideo: Bool
+    public var isChromaKeyEnabled: Bool
     
     public init(
         id: UUID = UUID(),
@@ -80,7 +103,18 @@ public struct VideoInput: Identifiable, Hashable, Sendable {
         motionSpeed: Double = 1.0,
         motionSeed: Int = 0,
         isPlaying: Bool = true,
-        fileURL: URL? = nil
+        isLooping: Bool = true,
+        fileURL: URL? = nil,
+        brightness: Double = 0.0,
+        contrast: Double = 1.0,
+        saturation: Double = 1.0,
+        aspectRatioMode: AspectRatioMode = .fit,
+        zoom: Double = 1.0,
+        panX: Double = 0.0,
+        panY: Double = 0.0,
+        audioGain: Float = 0.0,
+        audioFollowVideo: Bool = false,
+        isChromaKeyEnabled: Bool = false
     ) {
         self.id = id
         self.channelIndex = channelIndex
@@ -94,6 +128,17 @@ public struct VideoInput: Identifiable, Hashable, Sendable {
         self.motionSpeed = motionSpeed
         self.motionSeed = motionSeed
         self.isPlaying = isPlaying
+        self.isLooping = isLooping
         self.fileURL = fileURL
+        self.brightness = brightness
+        self.contrast = contrast
+        self.saturation = saturation
+        self.aspectRatioMode = aspectRatioMode
+        self.zoom = zoom
+        self.panX = panX
+        self.panY = panY
+        self.audioGain = audioGain
+        self.audioFollowVideo = audioFollowVideo
+        self.isChromaKeyEnabled = isChromaKeyEnabled
     }
 }

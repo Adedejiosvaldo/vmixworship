@@ -174,18 +174,69 @@ public struct DualBusView: View {
                     }
                 }
                 
-                // Program Screen Box with Dynamic Live Overlays
+                // Program Screen Box with Dynamic Transitions & Overlays
                 ZStack {
                     Color.black
                     
-                    if let pgm = appState.programInput {
-                        InputRendererView(input: pgm, appState: appState, isProgramBus: true)
-                    }
-                    
-                    // Cross-fade blend if T-Bar is actively dragged
-                    if appState.tBarPosition > 0.0, let prv = appState.previewInput {
-                        InputRendererView(input: prv, appState: appState, isProgramBus: false)
-                            .opacity(appState.tBarPosition)
+                    GeometryReader { geo in
+                        let p = appState.tBarPosition
+                        let transType = appState.transition.type
+                        
+                        ZStack {
+                            // Under: Current Program Feed
+                            if let pgm = appState.programInput {
+                                InputRendererView(input: pgm, appState: appState, isProgramBus: true)
+                                    .offset(x: transType == .slideLeft ? -geo.size.width * p : 0)
+                                    .scaleEffect(transType == .zoom ? max(0.7, 1.0 - 0.3 * p) : 1.0)
+                                    .opacity(transType == .fade ? (1.0 - p * 0.4) : 1.0)
+                            }
+                            
+                            // Over: Incoming Preview Feed with real broadcast transition shaders
+                            if p > 0.0, let prv = appState.previewInput {
+                                Group {
+                                    switch transType {
+                                    case .cut:
+                                        if p >= 0.5 {
+                                            InputRendererView(input: prv, appState: appState, isProgramBus: false)
+                                        }
+                                    case .fade:
+                                        InputRendererView(input: prv, appState: appState, isProgramBus: false)
+                                            .opacity(p)
+                                    case .wipeLeft:
+                                        InputRendererView(input: prv, appState: appState, isProgramBus: false)
+                                            .clipShape(WipeClipShape(progress: p, fromLeft: false))
+                                    case .wipeRight:
+                                        InputRendererView(input: prv, appState: appState, isProgramBus: false)
+                                            .clipShape(WipeClipShape(progress: p, fromLeft: true))
+                                    case .slideLeft:
+                                        InputRendererView(input: prv, appState: appState, isProgramBus: false)
+                                            .offset(x: geo.size.width * (1.0 - p))
+                                    case .zoom:
+                                        InputRendererView(input: prv, appState: appState, isProgramBus: false)
+                                            .scaleEffect(0.3 + 0.7 * p)
+                                            .opacity(p)
+                                    case .stinger:
+                                        ZStack {
+                                            InputRendererView(input: prv, appState: appState, isProgramBus: false)
+                                                .clipShape(WipeClipShape(progress: p, fromLeft: true))
+                                            
+                                            // Glowing broadcast slash chevron passing across screen
+                                            Rectangle()
+                                                .fill(
+                                                    LinearGradient(
+                                                        colors: [BroadcastColors.cueCyan, BroadcastColors.programRed, Color.white],
+                                                        startPoint: .top,
+                                                        endPoint: .bottom
+                                                    )
+                                                )
+                                                .frame(width: 8)
+                                                .offset(x: -geo.size.width * 0.5 + geo.size.width * p)
+                                                .shadow(color: BroadcastColors.cueCyan, radius: 8)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     
                     // DSK Overlays rendering directly over Program
@@ -215,10 +266,35 @@ public struct DualBusView: View {
     }
 }
 
+// Geometric Horizontal Wipe Clipping Shape
+public struct WipeClipShape: Shape {
+    public var progress: Double // 0.0 to 1.0
+    public var fromLeft: Bool
+    
+    public var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+    
+    public func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let p = max(0.0, min(1.0, progress))
+        if fromLeft {
+            let width = rect.width * p
+            path.addRect(CGRect(x: 0, y: 0, width: width, height: rect.height))
+        } else {
+            let width = rect.width * p
+            path.addRect(CGRect(x: rect.width - width, y: 0, width: width, height: rect.height))
+        }
+        return path
+    }
+}
+
 // Subview that renders any video input type (Real Camera, Real Video, or Motion Background)
 public struct InputRendererView: View {
     public var input: VideoInput
     @ObservedObject public var appState: AppState
+    @ObservedObject private var captureManager = CaptureManager.shared
     public var isProgramBus: Bool
     
     public var body: some View {
@@ -226,11 +302,15 @@ public struct InputRendererView: View {
             ZStack {
                 switch input.type {
                 case .camera:
-                    // If physical webcam is running and it's Cam 1, render real camera!
-                    if input.channelIndex == 1 && CaptureManager.shared.isCameraRunning {
-                        CameraLiveFeedRepresentable(session: CaptureManager.shared.captureSession)
+                    // Priority 1: High-performance AVCaptureVideoDataOutput frame (simultaneous multi-view)
+                    if let frame = captureManager.latestCameraFrame {
+                        Image(decorative: frame, scale: 1.0, orientation: .up)
+                            .resizable()
+                            .aspectRatio(contentMode: input.aspectRatioMode == .fill ? .fill : .fit)
+                    } else if input.channelIndex == 1 && captureManager.isCameraRunning {
+                        CameraLiveFeedRepresentable(session: captureManager.captureSession)
                     } else {
-                        // Dynamic 60fps moving broadcast sweep with real running timecode
+                        // Dynamic 60fps moving broadcast sweep with running timecode
                         MotionBackgroundView(pattern: .broadcastCameraSweep, animated: true)
                     }
                     
@@ -261,6 +341,12 @@ public struct InputRendererView: View {
                     Color(red: 0.05, green: 0.05, blue: 0.08)
                 }
             }
+            .scaleEffect(input.zoom)
+            .offset(x: input.panX, y: input.panY)
+            .brightness(input.brightness)
+            .contrast(input.contrast)
+            .saturation(input.saturation)
+            .clipped()
         }
     }
 }

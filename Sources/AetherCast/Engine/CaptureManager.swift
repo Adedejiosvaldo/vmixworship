@@ -22,6 +22,27 @@ public final class CameraSessionBox: @unchecked Sendable {
     }
 }
 
+final class CameraFrameGrabber: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+    private let ciContext = CIContext(options: nil)
+    weak var manager: CaptureManager?
+    private var isBusy = false
+    
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard !isBusy, let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        isBusy = true
+        
+        let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
+        if let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) {
+            Task { @MainActor [weak self] in
+                self?.manager?.updateFrame(cgImage)
+                self?.isBusy = false
+            }
+        } else {
+            isBusy = false
+        }
+    }
+}
+
 @MainActor
 public final class CaptureManager: ObservableObject {
     public static let shared = CaptureManager()
@@ -29,15 +50,25 @@ public final class CaptureManager: ObservableObject {
     @Published public private(set) var availableCameras: [DiscoveredCamera] = []
     @Published public var isCameraRunning: Bool = false
     @Published public var activeCameraName: String = "FaceTime HD Camera"
+    @Published public var activeCameraId: String = ""
+    @Published public var latestCameraFrame: CGImage? = nil
     
     public let sessionBox = CameraSessionBox()
     public var captureSession: AVCaptureSession { sessionBox.session }
     
+    private let grabber = CameraFrameGrabber()
+    private let videoDataOutput = AVCaptureVideoDataOutput()
+    private let videoQueue = DispatchQueue(label: "com.aethercast.videoDataOutput", qos: .userInteractive)
     private var isConfigured = false
     
     public init() {
+        grabber.manager = self
         refreshDevices()
         requestAndStartCamera()
+    }
+    
+    public func updateFrame(_ frame: CGImage) {
+        self.latestCameraFrame = frame
     }
     
     public func refreshDevices() {
@@ -74,6 +105,25 @@ public final class CaptureManager: ObservableObject {
         }
     }
     
+    public func selectCamera(id: String) {
+        let session = sessionBox.session
+        session.beginConfiguration()
+        
+        for input in session.inputs {
+            session.removeInput(input)
+        }
+        
+        if let device = AVCaptureDevice(uniqueID: id),
+           let input = try? AVCaptureDeviceInput(device: device),
+           session.canAddInput(input) {
+            session.addInput(input)
+            self.activeCameraName = device.localizedName
+            self.activeCameraId = id
+        }
+        
+        session.commitConfiguration()
+    }
+    
     private func startCameraSession() {
         guard !isConfigured else { return }
         
@@ -86,10 +136,21 @@ public final class CaptureManager: ObservableObject {
            session.canAddInput(input) {
             session.addInput(input)
             self.activeCameraName = device.localizedName
-            isConfigured = true
+            self.activeCameraId = device.uniqueID
+        }
+        
+        videoDataOutput.videoSettings = [
+            kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)
+        ]
+        videoDataOutput.alwaysDiscardsLateVideoFrames = true
+        videoDataOutput.setSampleBufferDelegate(grabber, queue: videoQueue)
+        
+        if session.canAddOutput(videoDataOutput) {
+            session.addOutput(videoDataOutput)
         }
         
         session.commitConfiguration()
+        isConfigured = true
         
         let box = self.sessionBox
         Task.detached {

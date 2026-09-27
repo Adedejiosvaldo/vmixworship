@@ -152,4 +152,90 @@ struct AetherCastTests {
         audio.handleAudioFollowVideo(activeProgramInputIndex: 2)
         #expect(audio.channels[1].isMuted == false)
     }
+    
+    // MARK: - Output Routing & Display Manager Tests
+    
+    @Test("Output Routing Manager correctly manages destinations and screen discovery")
+    @MainActor
+    func testOutputRoutingManager() {
+        let routing = OutputRoutingManager.shared
+        routing.refreshScreens()
+        
+        #expect(!routing.screens.isEmpty)
+        #expect(routing.screens.contains(where: { $0.isMain }))
+        
+        // Test source routing change
+        routing.fohSource = .cleanSlides
+        #expect(routing.fohSource == .cleanSlides)
+        
+        routing.fohSource = .programBus
+        #expect(routing.fohSource == .programBus)
+        
+        // Test Virtual Camera toggle
+        let initialVCam = routing.isVirtualCameraActive
+        routing.toggleVirtualCamera()
+        #expect(routing.isVirtualCameraActive == !initialVCam)
+        routing.toggleVirtualCamera()
+        #expect(routing.isVirtualCameraActive == initialVCam)
+        
+        // Test NDI toggle
+        let initialNDI = routing.isNDIOutputActive
+        routing.toggleNDI()
+        #expect(routing.isNDIOutputActive == !initialNDI)
+        routing.toggleNDI()
+        #expect(routing.isNDIOutputActive == initialNDI)
+    }
+    
+    // MARK: - Transition Shaders & Geometric Mask Tests
+    
+    @Test("WipeClipShape computes accurate horizontal clipping paths")
+    func testWipeClipShape() {
+        let testRect = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        
+        // Wipe from left at 0%
+        let wipe0 = WipeClipShape(progress: 0.0, fromLeft: true)
+        let path0 = wipe0.path(in: testRect)
+        #expect(path0.boundingRect.width == 0.0)
+        
+        // Wipe from left at 50%
+        let wipe50 = WipeClipShape(progress: 0.5, fromLeft: true)
+        let path50 = wipe50.path(in: testRect)
+        #expect(path50.boundingRect.width == 960.0)
+        
+        // Wipe from left at 100%
+        let wipe100 = WipeClipShape(progress: 1.0, fromLeft: true)
+        let path100 = wipe100.path(in: testRect)
+        #expect(path100.boundingRect.width == 1920.0)
+    }
+    
+    // MARK: - VideoInput Settings Inspector Tests
+    
+    @Test("VideoInput settings mutate color adjustments, aspect ratio, and audio gain")
+    func testVideoInputSettings() {
+        var input = VideoInput(
+            channelIndex: 1,
+            name: "Test Cam",
+            type: .camera
+        )
+        
+        #expect(input.brightness == 0.0)
+        #expect(input.contrast == 1.0)
+        #expect(input.aspectRatioMode == .fit)
+        
+        input.brightness = 0.15
+        input.contrast = 1.25
+        input.saturation = 1.10
+        input.aspectRatioMode = .fill
+        input.zoom = 1.30
+        input.audioGain = 3.5
+        input.audioFollowVideo = true
+        
+        #expect(input.brightness == 0.15)
+        #expect(input.contrast == 1.25)
+        #expect(input.saturation == 1.10)
+        #expect(input.aspectRatioMode == .fill)
+        #expect(input.zoom == 1.30)
+        #expect(input.audioGain == 3.5)
+        #expect(input.audioFollowVideo == true)
+    }
 }
