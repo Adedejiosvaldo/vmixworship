@@ -188,76 +188,30 @@ public struct ScripturesWorkspaceView: View {
                         
                         ScrollViewReader { proxy in
                             ScrollView {
-                                LazyVStack(alignment: .leading, spacing: 4) {
+                                LazyVStack(alignment: .leading, spacing: 2) {
                                     ForEach(chapterVerses) { verse in
                                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                                             Text("\(verse.verse)")
                                                 .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                                .foregroundColor(selectedVerseIndex == verse.verse ? BroadcastColors.cueCyan : BroadcastColors.textMuted)
-                                                .frame(width: 20, alignment: .trailing)
+                                                .foregroundColor(selectedVerseIndex == verse.verse ? .white : BroadcastColors.textMuted)
+                                                .frame(width: 24, alignment: .trailing)
                                             
                                             Text(verse.text)
                                                 .font(.system(size: 12))
                                                 .foregroundColor(selectedVerseIndex == verse.verse ? .white : BroadcastColors.textPrimary)
                                                 .lineSpacing(2)
                                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                            
-                                            HStack(spacing: 4) {
-                                                Button(action: {
-                                                    selectedVerseIndex = verse.verse
-                                                    appState.projectScripturePreview(verse)
-                                                }) {
-                                                    Text("PREV")
-                                                        .font(.system(size: 7, weight: .bold, design: .monospaced))
-                                                        .padding(.horizontal, 4)
-                                                        .padding(.vertical, 2)
-                                                        .background(BroadcastColors.previewGreen.opacity(0.2))
-                                                        .foregroundColor(BroadcastColors.previewGreen)
-                                                        .clipShape(RoundedRectangle(cornerRadius: 2))
-                                                }
-                                                .buttonStyle(.plain)
-                                                .help("Send verse to Preview")
-                                                
-                                                Button(action: {
-                                                    selectedVerseIndex = verse.verse
-                                                    appState.projectScriptureLowerThird(verse)
-                                                }) {
-                                                    Text("DSK")
-                                                        .font(.system(size: 7, weight: .bold, design: .monospaced))
-                                                        .padding(.horizontal, 4)
-                                                        .padding(.vertical, 2)
-                                                        .background(BroadcastColors.overlayAmber)
-                                                        .foregroundColor(.black)
-                                                        .clipShape(RoundedRectangle(cornerRadius: 2))
-                                                }
-                                                .buttonStyle(.plain)
-                                                .help("Take to Lower Third overlay")
-                                                
-                                                Button(action: {
-                                                    selectedVerseIndex = verse.verse
-                                                    appState.projectScriptureFullScreen(verse)
-                                                }) {
-                                                    Text("LIVE")
-                                                        .font(.system(size: 7, weight: .bold, design: .monospaced))
-                                                        .padding(.horizontal, 5)
-                                                        .padding(.vertical, 2)
-                                                        .background(BroadcastColors.programRed)
-                                                        .foregroundColor(.white)
-                                                        .clipShape(RoundedRectangle(cornerRadius: 2))
-                                                }
-                                                .buttonStyle(.plain)
-                                                .help("Take to Program Live")
-                                            }
                                         }
                                         .id(verse.verse)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 6)
-                                        .background(selectedVerseIndex == verse.verse ? BroadcastColors.cardHover : BroadcastColors.surfaceBg)
+                                        .background(selectedVerseIndex == verse.verse ? BroadcastColors.cardHover : Color.clear)
                                         .clipShape(RoundedRectangle(cornerRadius: 3))
                                         .overlay(
                                             RoundedRectangle(cornerRadius: 3)
-                                                .stroke(selectedVerseIndex == verse.verse ? BroadcastColors.cueCyan : BroadcastColors.borderSubtle, lineWidth: 1)
+                                                .stroke(selectedVerseIndex == verse.verse ? BroadcastColors.borderBright : Color.clear, lineWidth: 1)
                                         )
+                                        .contentShape(Rectangle())
                                         .onTapGesture {
                                             selectedVerseIndex = verse.verse
                                         }
@@ -265,6 +219,78 @@ public struct ScripturesWorkspaceView: View {
                                 }
                                 .padding(.vertical, 2)
                             }
+                        }
+                        
+                        // Single Clean Master Broadcast Action Bar for Selected Verse
+                        if let activeVerse = chapterVerses.first(where: { $0.verse == selectedVerseIndex }) {
+                            HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("\(selectedBook.name) \(selectedChapter):\(activeVerse.verse)")
+                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                        .foregroundColor(.white)
+                                }
+                                
+                                Spacer()
+                                
+                                Button(action: {
+                                    appState.projectScripturePreview(activeVerse)
+                                }) {
+                                    HStack(spacing: 4) {
+                                        Circle().fill(BroadcastColors.previewGreen).frame(width: 5, height: 5)
+                                        Text("PREVIEW")
+                                            .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                    }
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 4)
+                                    .background(BroadcastColors.cardBg)
+                                    .foregroundColor(BroadcastColors.textPrimary)
+                                    .clipShape(RoundedRectangle(cornerRadius: 2))
+                                    .overlay(RoundedRectangle(cornerRadius: 2).stroke(BroadcastColors.borderMedium, lineWidth: 1))
+                                }
+                                .buttonStyle(.plain)
+                                .help("Send verse to Standby Preview")
+                                
+                                Button(action: {
+                                    appState.projectScriptureLowerThird(activeVerse)
+                                }) {
+                                    HStack(spacing: 4) {
+                                        Circle().fill(BroadcastColors.overlayAmber).frame(width: 5, height: 5)
+                                        Text("DSK")
+                                            .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                    }
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 4)
+                                    .background(BroadcastColors.cardBg)
+                                    .foregroundColor(BroadcastColors.textPrimary)
+                                    .clipShape(RoundedRectangle(cornerRadius: 2))
+                                    .overlay(RoundedRectangle(cornerRadius: 2).stroke(BroadcastColors.borderMedium, lineWidth: 1))
+                                }
+                                .buttonStyle(.plain)
+                                .help("Arm Lower Third overlay on Program")
+                                
+                                Button(action: {
+                                    appState.projectScriptureFullScreen(activeVerse)
+                                }) {
+                                    HStack(spacing: 4) {
+                                        Circle().fill(BroadcastColors.programRed).frame(width: 5, height: 5)
+                                        Text("LIVE")
+                                            .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                    }
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                                    .background(BroadcastColors.cardHover)
+                                    .foregroundColor(.white)
+                                    .clipShape(RoundedRectangle(cornerRadius: 2))
+                                    .overlay(RoundedRectangle(cornerRadius: 2).stroke(BroadcastColors.borderBright, lineWidth: 1))
+                                }
+                                .buttonStyle(.plain)
+                                .help("Take verse live full screen")
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(BroadcastColors.surfaceBg)
+                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                            .overlay(RoundedRectangle(cornerRadius: 3).stroke(BroadcastColors.borderMedium, lineWidth: 1))
                         }
                     }
                     .frame(maxWidth: .infinity)

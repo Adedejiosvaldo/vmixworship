@@ -86,11 +86,11 @@ public struct HighSpeedScriptureBar: View {
         HStack(spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: "book.pages.fill")
-                    .foregroundColor(BroadcastColors.cueCyan)
+                    .foregroundColor(BroadcastColors.textSecondary)
                     .font(.system(size: 13))
                 
                 Text("SCRIPTURE ENGINE")
-                    .font(.system(size: 11, weight: .black, design: .monospaced))
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .foregroundColor(.white)
             }
             
@@ -103,13 +103,13 @@ public struct HighSpeedScriptureBar: View {
                     HStack(spacing: 4) {
                         Image(systemName: "bolt.fill")
                             .font(.system(size: 8))
-                        Text("STEPPER (gen 9 1)")
+                        Text("STEPPER")
                             .font(.system(size: 8, weight: .bold, design: .monospaced))
                     }
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(!useOmniSearch ? BroadcastColors.surfaceBg : Color.clear)
-                    .foregroundColor(!useOmniSearch ? BroadcastColors.cueCyan : BroadcastColors.textMuted)
+                    .foregroundColor(!useOmniSearch ? .white : BroadcastColors.textMuted)
                     .clipShape(RoundedRectangle(cornerRadius: 3))
                 }
                 .buttonStyle(.plain)
@@ -121,13 +121,13 @@ public struct HighSpeedScriptureBar: View {
                     HStack(spacing: 4) {
                         Image(systemName: "magnifyingglass")
                             .font(.system(size: 8))
-                        Text("SEARCH / TEXT")
+                        Text("SEARCH")
                             .font(.system(size: 8, weight: .bold, design: .monospaced))
                     }
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(useOmniSearch ? BroadcastColors.surfaceBg : Color.clear)
-                    .foregroundColor(useOmniSearch ? BroadcastColors.cueCyan : BroadcastColors.textMuted)
+                    .foregroundColor(useOmniSearch ? .white : BroadcastColors.textMuted)
                     .clipShape(RoundedRectangle(cornerRadius: 3))
                 }
                 .buttonStyle(.plain)
@@ -146,15 +146,15 @@ public struct HighSpeedScriptureBar: View {
                     Image(systemName: "books.vertical.fill")
                     Text("Browse 66 Books")
                 }
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: 9, weight: .medium))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(BroadcastColors.cardBg)
-                .foregroundColor(BroadcastColors.cueCyan)
+                .foregroundColor(BroadcastColors.textPrimary)
                 .clipShape(RoundedRectangle(cornerRadius: 3))
                 .overlay(
                     RoundedRectangle(cornerRadius: 3)
-                        .stroke(BroadcastColors.cueCyan.opacity(0.7), lineWidth: 1)
+                        .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                 )
             }
             .buttonStyle(.plain)
@@ -186,13 +186,13 @@ public struct HighSpeedScriptureBar: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
                         Text("1. BOOK")
-                            .font(.system(size: 8, weight: .black, design: .monospaced))
-                            .foregroundColor(focusedField == .book ? BroadcastColors.cueCyan : BroadcastColors.textMuted)
+                            .font(.system(size: 8, weight: .bold, design: .monospaced))
+                            .foregroundColor(focusedField == .book ? .white : BroadcastColors.textMuted)
                         Spacer()
                         if let resolved = resolvedBookBadge, resolved.lowercased() != bookInput.lowercased() {
-                            Text("→ \(resolved)")
+                            Text("-> \(resolved)")
                                 .font(.system(size: 8, weight: .bold, design: .monospaced))
-                                .foregroundColor(BroadcastColors.previewGreen)
+                                .foregroundColor(BroadcastColors.textSecondary)
                         }
                     }
                     
@@ -233,7 +233,7 @@ public struct HighSpeedScriptureBar: View {
                     .clipShape(RoundedRectangle(cornerRadius: 3))
                     .overlay(
                         RoundedRectangle(cornerRadius: 3)
-                            .stroke(focusedField == .book ? BroadcastColors.cueCyan : BroadcastColors.borderMedium, lineWidth: 1.5)
+                            .stroke(focusedField == .book ? BroadcastColors.borderBright : BroadcastColors.borderMedium, lineWidth: 1)
                     )
                 }
                 .frame(maxWidth: .infinity)
@@ -241,8 +241,8 @@ public struct HighSpeedScriptureBar: View {
                 // FIELD 2: CHAPTER
                 VStack(alignment: .leading, spacing: 2) {
                     Text("2. CHAPTER")
-                        .font(.system(size: 8, weight: .black, design: .monospaced))
-                        .foregroundColor(focusedField == .chapter ? BroadcastColors.cueCyan : BroadcastColors.textMuted)
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .foregroundColor(focusedField == .chapter ? .white : BroadcastColors.textMuted)
                     
                     HStack(spacing: 4) {
                         Image(systemName: "number")
@@ -290,7 +290,7 @@ public struct HighSpeedScriptureBar: View {
                     .clipShape(RoundedRectangle(cornerRadius: 3))
                     .overlay(
                         RoundedRectangle(cornerRadius: 3)
-                            .stroke(focusedField == .chapter ? BroadcastColors.cueCyan : BroadcastColors.borderMedium, lineWidth: 1.5)
+                            .stroke(focusedField == .chapter ? BroadcastColors.borderBright : BroadcastColors.borderMedium, lineWidth: 1)
                     )
                 }
                 .frame(width: 90)
@@ -298,8 +298,8 @@ public struct HighSpeedScriptureBar: View {
                 // FIELD 3: VERSE / RANGE
                 VStack(alignment: .leading, spacing: 2) {
                     Text("3. VERSE")
-                        .font(.system(size: 8, weight: .black, design: .monospaced))
-                        .foregroundColor(focusedField == .verse ? BroadcastColors.cueCyan : BroadcastColors.textMuted)
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .foregroundColor(focusedField == .verse ? .white : BroadcastColors.textMuted)
                     
                     HStack(spacing: 4) {
                         Image(systemName: "text.quote")
@@ -340,7 +340,7 @@ public struct HighSpeedScriptureBar: View {
                     .clipShape(RoundedRectangle(cornerRadius: 3))
                     .overlay(
                         RoundedRectangle(cornerRadius: 3)
-                            .stroke(focusedField == .verse ? BroadcastColors.cueCyan : BroadcastColors.borderMedium, lineWidth: 1.5)
+                            .stroke(focusedField == .verse ? BroadcastColors.borderBright : BroadcastColors.borderMedium, lineWidth: 1)
                     )
                 }
                 .frame(width: 100)
@@ -496,7 +496,7 @@ public struct HighSpeedScriptureBar: View {
                             .clipShape(RoundedRectangle(cornerRadius: 3))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 3)
-                                    .stroke(isChipActive(chip) ? BroadcastColors.cueCyan : BroadcastColors.borderSubtle, lineWidth: 1)
+                                    .stroke(isChipActive(chip) ? BroadcastColors.borderBright : BroadcastColors.borderSubtle, lineWidth: 1)
                             )
                     }
                     .buttonStyle(.plain)
@@ -570,7 +570,7 @@ public struct HighSpeedScriptureBar: View {
                                 .padding(.horizontal, 4)
                                 .padding(.vertical, 2)
                                 .background(BroadcastColors.cardBg)
-                                .foregroundColor(appState.fusion.isTextCleared ? BroadcastColors.cueCyan : BroadcastColors.textMuted)
+                                .foregroundColor(appState.fusion.isTextCleared ? .white : BroadcastColors.textMuted)
                                 .clipShape(RoundedRectangle(cornerRadius: 2))
                         }
                         .buttonStyle(.plain)
@@ -589,7 +589,7 @@ public struct HighSpeedScriptureBar: View {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text("\(verse.verse)")
                                 .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .foregroundColor(BroadcastColors.cueCyan)
+                                .foregroundColor(BroadcastColors.textMuted)
                                 .frame(width: 22, alignment: .trailing)
                             
                             Text(verse.text)
@@ -712,7 +712,7 @@ public struct HighSpeedScriptureBar: View {
             HStack {
                 Text("\(searchResults.count) Concordance Results for \"\(omniQueryText)\"")
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundColor(BroadcastColors.cueCyan)
+                    .foregroundColor(BroadcastColors.textSecondary)
                 Spacer()
             }
             
@@ -723,7 +723,7 @@ public struct HighSpeedScriptureBar: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(verse.referenceDisplay)
                                     .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                    .foregroundColor(BroadcastColors.cueCyan)
+                                    .foregroundColor(BroadcastColors.textPrimary)
                                 
                                 Text(verse.text)
                                     .font(.system(size: 11))

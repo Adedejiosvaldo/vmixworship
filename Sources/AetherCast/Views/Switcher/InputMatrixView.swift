@@ -128,17 +128,17 @@ public struct InputMatrixView: View {
                     .font(.system(size: 9, weight: .bold))
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
-                    .background(appState.showQuickPresentationBar ? BroadcastColors.surfaceBg : BroadcastColors.cardBg)
-                    .foregroundColor(appState.showQuickPresentationBar ? BroadcastColors.cueCyan : BroadcastColors.textMuted)
+                    .background(appState.showQuickPresentationBar ? BroadcastColors.cardHover : BroadcastColors.cardBg)
+                    .foregroundColor(appState.showQuickPresentationBar ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
                     .clipShape(RoundedRectangle(cornerRadius: 3))
                     .overlay(
                         RoundedRectangle(cornerRadius: 3)
-                            .stroke(appState.showQuickPresentationBar ? BroadcastColors.cueCyan : BroadcastColors.borderMedium, lineWidth: 1)
+                            .stroke(appState.showQuickPresentationBar ? BroadcastColors.borderBright : BroadcastColors.borderMedium, lineWidth: 1)
                     )
                 }
                 .buttonStyle(.plain)
                 
-                // Famous vMix-style "+ Add Input" button
+                // Add Input button
                 Button(action: {
                     isAddInputSheetOpen = true
                 }) {
@@ -149,12 +149,12 @@ public struct InputMatrixView: View {
                     .font(.system(size: 10, weight: .bold))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
-                    .background(Color(red: 0.12, green: 0.28, blue: 0.45))
-                    .foregroundColor(.white)
+                    .background(BroadcastColors.cardHover)
+                    .foregroundColor(BroadcastColors.textPrimary)
                     .clipShape(RoundedRectangle(cornerRadius: 3))
                     .overlay(
                         RoundedRectangle(cornerRadius: 3)
-                            .stroke(BroadcastColors.cueCyan.opacity(0.8), lineWidth: 1)
+                            .stroke(BroadcastColors.borderBright, lineWidth: 1)
                     )
                 }
                 .buttonStyle(.plain)
@@ -189,12 +189,12 @@ public struct InputMatrixView: View {
                             .font(.system(size: 11, weight: .bold))
                             .padding(.horizontal, 14)
                             .padding(.vertical, 7)
-                            .background(Color(red: 0.12, green: 0.28, blue: 0.45))
-                            .foregroundColor(.white)
+                            .background(BroadcastColors.cardHover)
+                            .foregroundColor(BroadcastColors.textPrimary)
                             .clipShape(RoundedRectangle(cornerRadius: 3))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 3)
-                                    .stroke(BroadcastColors.cueCyan, lineWidth: 1)
+                                    .stroke(BroadcastColors.borderBright, lineWidth: 1)
                             )
                         }
                         .buttonStyle(.plain)
@@ -389,59 +389,6 @@ public struct VMixVerticalStripView: View {
             )
             .help("Click to Preview • Double-click for Program (Live)")
             
-            // Action Buttons: PRV (Green), PGM (Red), CUT
-            HStack(spacing: 3) {
-                Button(action: {
-                    appState.selectPreviewInput(input.channelIndex)
-                }) {
-                    Text("PRV")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .frame(maxWidth: .infinity, minHeight: 20)
-                        .background(isPreview ? BroadcastColors.previewGreen : BroadcastColors.cardBg)
-                        .foregroundColor(isPreview ? .white : BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 2))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 2)
-                                .stroke(isPreview ? BroadcastColors.previewGreen : BroadcastColors.borderMedium, lineWidth: 1)
-                        )
-                }
-                .buttonStyle(.plain)
-                
-                Button(action: {
-                    appState.selectProgramInput(input.channelIndex)
-                }) {
-                    Text("PGM")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .frame(maxWidth: .infinity, minHeight: 20)
-                        .background(isProgram ? BroadcastColors.programRed : BroadcastColors.cardBg)
-                        .foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 2))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 2)
-                                .stroke(isProgram ? BroadcastColors.programRed : BroadcastColors.borderMedium, lineWidth: 1)
-                        )
-                }
-                .buttonStyle(.plain)
-                
-                Button(action: {
-                    appState.selectPreviewInput(input.channelIndex)
-                    appState.performCut()
-                }) {
-                    Text("CUT")
-                        .font(.system(size: 8, weight: .bold, design: .monospaced))
-                        .padding(.horizontal, 5)
-                        .frame(minHeight: 20)
-                        .background(BroadcastColors.cardBg)
-                        .foregroundColor(BroadcastColors.textMuted)
-                        .clipShape(RoundedRectangle(cornerRadius: 2))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 2)
-                                .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
-                        )
-                }
-                .buttonStyle(.plain)
-            }
-            
             // Audio Indicator Bar & Status
             HStack(spacing: 4) {
                 // Mini LED VU Level Bar
@@ -460,7 +407,7 @@ public struct VMixVerticalStripView: View {
                 if input.audioFollowVideo {
                     Text("AFV")
                         .font(.system(size: 7, weight: .black, design: .monospaced))
-                        .foregroundColor(BroadcastColors.cueCyan)
+                        .foregroundColor(BroadcastColors.textSecondary)
                 }
                 
                 if input.isLooping && input.type == .videoFile {
@@ -575,24 +522,15 @@ public struct InputCardView: View {
                     .foregroundColor(BroadcastColors.textPrimary)
                     .lineLimit(1)
                 Spacer()
-            }
-            
-            HStack(spacing: 2) {
-                Button("PRV") { appState.selectPreviewInput(input.channelIndex) }
-                    .font(.system(size: 8, weight: .bold))
-                    .frame(maxWidth: .infinity, minHeight: 18)
-                    .background(isPreview ? BroadcastColors.previewGreen : BroadcastColors.cardBg)
-                    .foregroundColor(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 2))
-                    .buttonStyle(.plain)
-                
-                Button("PGM") { appState.selectProgramInput(input.channelIndex) }
-                    .font(.system(size: 8, weight: .bold))
-                    .frame(maxWidth: .infinity, minHeight: 18)
-                    .background(isProgram ? BroadcastColors.programRed : BroadcastColors.cardBg)
-                    .foregroundColor(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 2))
-                    .buttonStyle(.plain)
+                if tallyState != .off {
+                    Text(tallyState.label)
+                        .font(.system(size: 7, weight: .black, design: .monospaced))
+                        .padding(.horizontal, 3)
+                        .padding(.vertical, 1)
+                        .background(tallyState.color)
+                        .foregroundColor(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 2))
+                }
             }
         }
         .frame(maxWidth: .infinity)

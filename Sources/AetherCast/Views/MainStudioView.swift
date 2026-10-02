@@ -223,7 +223,7 @@ public struct TopStudioToolbar: View {
                 HStack(spacing: 5) {
                     Image(systemName: "arrow.up.right.video.fill")
                         .font(.system(size: 9))
-                        .foregroundColor(routing.isFOHFullscreenActive || routing.isVirtualCameraActive ? BroadcastColors.previewGreen : BroadcastColors.cueCyan)
+                        .foregroundColor(routing.isFOHFullscreenActive || routing.isVirtualCameraActive ? BroadcastColors.previewGreen : BroadcastColors.textSecondary)
                     
                     Text("OUTPUTS")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -233,7 +233,7 @@ public struct TopStudioToolbar: View {
                         Circle().fill(BroadcastColors.previewGreen).frame(width: 5, height: 5)
                     }
                     if routing.isVirtualCameraActive {
-                        Circle().fill(BroadcastColors.cueCyan).frame(width: 5, height: 5)
+                        Circle().fill(BroadcastColors.textSecondary).frame(width: 5, height: 5)
                     }
                 }
                 .padding(.horizontal, 8)
@@ -297,35 +297,6 @@ public struct TopStudioToolbar: View {
                 )
             }
             .buttonStyle(.plain)
-            
-            // QUICK BIBLE SHORTCUT BUTTON
-            Button(action: {
-                if appState.activeStudioTab == 2 {
-                    appState.activeStudioTab = 0
-                } else {
-                    appState.activeStudioTab = 2
-                }
-            }) {
-                HStack(spacing: 4) {
-                    Image(systemName: "book.pages.fill")
-                        .font(.system(size: 9))
-                        .foregroundColor(appState.activeStudioTab == 2 ? BroadcastColors.cueCyan : BroadcastColors.textSecondary)
-                    Text("BIBLE")
-                        .font(.system(size: 10, weight: .black, design: .monospaced))
-                        .foregroundColor(appState.activeStudioTab == 2 ? .white : BroadcastColors.textPrimary)
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .background(appState.activeStudioTab == 2 ? BroadcastColors.surfaceBg : BroadcastColors.cardBg)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 3)
-                        .stroke(appState.activeStudioTab == 2 ? BroadcastColors.cueCyan : BroadcastColors.borderMedium, lineWidth: 1)
-                )
-            }
-            .buttonStyle(.plain)
-            .help("Open dedicated Scriptures & Bible Studio (Cmd+B)")
-            .keyboardShortcut("b", modifiers: [.command])
             
             Spacer()
             
@@ -449,7 +420,7 @@ public struct BottomStatusBar: View {
                     Circle()
                         .fill(BroadcastColors.borderBright)
                         .frame(width: 5, height: 5)
-                    Text("ACTIVE: \(item.title) — \(slide.title)")
+                    Text("ACTIVE: \(item.title) - \(slide.title)")
                         .font(.system(size: 8, weight: .semibold))
                         .foregroundColor(BroadcastColors.textSecondary)
                 }

@@ -107,13 +107,13 @@ struct AetherCastApp: App {
         }
         
         // Front of House Sanctuary Projector Window
-        Window("AetherCast — FOH Projector Display", id: "foh-window") {
+        Window("AetherCast - FOH Projector Display", id: "foh-window") {
             FOHProjectorView(appState: appState)
                 .preferredColorScheme(.dark)
         }
         
         // Stage Display / Foldback Confidence Monitor Window
-        Window("AetherCast — Stage Display", id: "stage-window") {
+        Window("AetherCast - Stage Display", id: "stage-window") {
             StageDisplayView(appState: appState)
                 .padding(16)
                 .background(BroadcastColors.canvasBg)
@@ -121,7 +121,7 @@ struct AetherCastApp: App {
         }
         
         // 9-Grid Multiviewer Window
-        Window("AetherCast — Broadcast Multiviewer", id: "multiview-window") {
+        Window("AetherCast - Broadcast Multiviewer", id: "multiview-window") {
             MultiviewView(appState: appState)
                 .preferredColorScheme(.dark)
         }

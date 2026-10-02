@@ -40,7 +40,7 @@ public struct AddInputSheet: View {
                 HStack(spacing: 6) {
                     Image(systemName: "plus.square.fill")
                         .foregroundColor(BroadcastColors.cueCyan)
-                    Text("ADD INPUT — MEDIA & DEVICE INGESTION")
+                    Text("ADD INPUT: MEDIA & DEVICE INGESTION")
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
                         .foregroundColor(.white)
                 }
@@ -127,7 +127,7 @@ public struct AddInputSheet: View {
                         }) {
                             HStack(spacing: 5) {
                                 Image(systemName: "plus.circle.fill")
-                                Text("OK — Add Input")
+                                Text("OK: Add Input")
                             }
                             .font(.system(size: 11, weight: .bold))
                             .padding(.horizontal, 16)
@@ -275,8 +275,8 @@ public struct AddInputSheet: View {
                 .foregroundColor(BroadcastColors.textPrimary)
             
             Picker("Target Screen", selection: $screenTitle) {
-                Text("Screen 1 — Main Desktop (1920x1080)").tag("Screen 1 — Main Desktop")
-                Text("Screen 2 — Secondary Display / PowerPoint").tag("Screen 2 — Secondary Display")
+                Text("Screen 1 - Main Desktop (1920x1080)").tag("Screen 1 - Main Desktop")
+                Text("Screen 2 - Secondary Display / PowerPoint").tag("Screen 2 - Secondary Display")
                 Text("Keynote / Presentation App Window").tag("Keynote App Window")
             }
             .pickerStyle(.menu)

@@ -19,7 +19,7 @@ public struct InputSettingsSheet: View {
                 HStack(spacing: 6) {
                     Image(systemName: "gearshape.2.fill")
                         .foregroundColor(BroadcastColors.textSecondary)
-                    Text("INPUT SETTINGS — [CH \(input.channelIndex)] \(input.name.uppercased())")
+                    Text("INPUT SETTINGS: [CH \(input.channelIndex)] \(input.name.uppercased())")
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
                         .foregroundColor(.white)
                 }

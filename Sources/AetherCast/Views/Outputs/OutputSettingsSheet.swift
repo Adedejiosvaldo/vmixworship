@@ -281,7 +281,7 @@ public struct OutputSettingsSheet: View {
                 }
                 .buttonStyle(.plain)
                 
-                Text(routing.isVirtualCameraActive ? "VIRTUAL CAMERA ACTIVE — Streaming Program to system apps" : "INACTIVE")
+                Text(routing.isVirtualCameraActive ? "VIRTUAL CAMERA ACTIVE: Streaming Program to system apps" : "INACTIVE")
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .foregroundColor(routing.isVirtualCameraActive ? BroadcastColors.previewGreen : BroadcastColors.textMuted)
             }

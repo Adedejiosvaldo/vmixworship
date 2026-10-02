@@ -48,16 +48,16 @@ public struct DualBusView: View {
                     appState.performCut()
                 }) {
                     Text("CUT")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .font(.system(size: 12, weight: .black, design: .monospaced))
                         .frame(width: 76, height: 34)
                         .background(
                             RoundedRectangle(cornerRadius: 3)
-                                .fill(BroadcastColors.programRed)
+                                .fill(BroadcastColors.cardHover)
                         )
                         .foregroundColor(.white)
                         .overlay(
                             RoundedRectangle(cornerRadius: 3)
-                                .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                                .stroke(BroadcastColors.borderBright, lineWidth: 1)
                         )
                 }
                 .buttonStyle(.plain)
