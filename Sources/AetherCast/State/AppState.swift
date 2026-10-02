@@ -344,6 +344,25 @@ public final class AppState: ObservableObject {
         }
     }
     
+    public func projectScripturePreview(_ verse: ScriptureVerse) {
+        projectScripturePreview([verse])
+    }
+    
+    public func projectScripturePreview(_ verses: [ScriptureVerse]) {
+        fusion.presentQuickScripture(verses: verses)
+        if let pIndex = inputs.firstIndex(where: { $0.type == .presentation }) {
+            selectPreviewInput(pIndex + 1)
+        } else {
+            let presInput = VideoInput(
+                channelIndex: inputs.count + 1,
+                name: "EasyWorship Slide",
+                type: .presentation
+            )
+            addInput(presInput)
+            selectPreviewInput(inputs.count)
+        }
+    }
+    
     public func projectSlideFullScreen(item: ScheduleItem, slideIndex: Int) {
         fusion.selectSlide(item: item, slideIndex: slideIndex)
         if let pIndex = inputs.firstIndex(where: { $0.type == .presentation }) {

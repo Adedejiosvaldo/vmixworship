@@ -24,14 +24,17 @@ public struct MainStudioView: View {
                     // EASYWORSHIP PRESENTATION MANAGER
                     presentationWorkspace
                 case 2:
+                    // EASYWORSHIP SCRIPTURES STUDIO (Complete Offline Bible Workstation)
+                    ScripturesWorkspaceView(appState: appState)
+                case 3:
                     // STAGE DISPLAY / CONFIDENCE MONITOR
                     StageDisplayView(appState: appState)
                         .padding(10)
-                case 3:
+                case 4:
                     // AUDIO CONSOLE
                     AudioConsoleView(audio: appState.audio)
                         .padding(10)
-                case 4:
+                case 5:
                     // BROADCAST & HARDWARE ENCODERS & SWITCHER BEHAVIOR
                     BroadcastSettingsView(broadcast: appState.broadcast, compositor: appState.compositor, appState: appState)
                 default:
@@ -65,9 +68,9 @@ public struct MainStudioView: View {
                 if appState.showQuickPresentationBar {
                     VStack(spacing: 6) {
                         SlideSelectorView(appState: appState)
-                        ScriptureQuickBar(appState: appState)
+                        HighSpeedScriptureBar(appState: appState)
                     }
-                    .frame(width: 340)
+                    .frame(width: 360)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
@@ -84,7 +87,7 @@ public struct MainStudioView: View {
             
             VStack(spacing: 8) {
                 SlideSelectorView(appState: appState)
-                ScriptureQuickBar(appState: appState)
+                HighSpeedScriptureBar(appState: appState)
             }
             .frame(maxWidth: .infinity)
             
@@ -295,6 +298,35 @@ public struct TopStudioToolbar: View {
             }
             .buttonStyle(.plain)
             
+            // QUICK BIBLE SHORTCUT BUTTON
+            Button(action: {
+                if appState.activeStudioTab == 2 {
+                    appState.activeStudioTab = 0
+                } else {
+                    appState.activeStudioTab = 2
+                }
+            }) {
+                HStack(spacing: 4) {
+                    Image(systemName: "book.pages.fill")
+                        .font(.system(size: 9))
+                        .foregroundColor(appState.activeStudioTab == 2 ? BroadcastColors.cueCyan : BroadcastColors.textSecondary)
+                    Text("BIBLE")
+                        .font(.system(size: 10, weight: .black, design: .monospaced))
+                        .foregroundColor(appState.activeStudioTab == 2 ? .white : BroadcastColors.textPrimary)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(appState.activeStudioTab == 2 ? BroadcastColors.surfaceBg : BroadcastColors.cardBg)
+                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 3)
+                        .stroke(appState.activeStudioTab == 2 ? BroadcastColors.cueCyan : BroadcastColors.borderMedium, lineWidth: 1)
+                )
+            }
+            .buttonStyle(.plain)
+            .help("Open dedicated Scriptures & Bible Studio (Cmd+B)")
+            .keyboardShortcut("b", modifiers: [.command])
+            
             Spacer()
             
             // WORKSPACE TAB PICKER
@@ -305,14 +337,17 @@ public struct TopStudioToolbar: View {
                 TabButton(title: "Worship Schedule", icon: "book.closed.fill", isSelected: appState.activeStudioTab == 1) {
                     appState.activeStudioTab = 1
                 }
-                TabButton(title: "Stage Display", icon: "tv.fill", isSelected: appState.activeStudioTab == 2) {
+                TabButton(title: "Scriptures", icon: "book.pages.fill", isSelected: appState.activeStudioTab == 2) {
                     appState.activeStudioTab = 2
                 }
-                TabButton(title: "Audio Mixer", icon: "speaker.wave.3.fill", isSelected: appState.activeStudioTab == 3) {
+                TabButton(title: "Stage Display", icon: "tv.fill", isSelected: appState.activeStudioTab == 3) {
                     appState.activeStudioTab = 3
                 }
-                TabButton(title: "Settings", icon: "gearshape.fill", isSelected: appState.activeStudioTab == 4) {
+                TabButton(title: "Audio Mixer", icon: "speaker.wave.3.fill", isSelected: appState.activeStudioTab == 4) {
                     appState.activeStudioTab = 4
+                }
+                TabButton(title: "Settings", icon: "gearshape.fill", isSelected: appState.activeStudioTab == 5) {
+                    appState.activeStudioTab = 5
                 }
             }
             .padding(2)

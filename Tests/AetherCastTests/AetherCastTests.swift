@@ -42,6 +42,57 @@ struct AetherCastTests {
         #expect(verses3.first?.text == "The LORD is my shepherd; I shall not want.")
     }
     
+    @Test("High-Speed Scripture Stepper shortcuts: gen auto-resolves to Genesis and spacebar parses chapter and verse")
+    func testHighSpeedScriptureStepper() {
+        let engine = BibleEngine.shared
+        
+        // 1. Prefix and alias resolution
+        #expect(engine.resolveCanonicalBook("gen") == "Genesis")
+        #expect(engine.resolveCanonicalBook("ge") == "Genesis")
+        #expect(engine.resolveCanonicalBook("gene") == "Genesis")
+        #expect(engine.resolveCanonicalBook("exo") == "Exodus")
+        #expect(engine.resolveCanonicalBook("ex") == "Exodus")
+        #expect(engine.resolveCanonicalBook("ps") == "Psalms")
+        #expect(engine.resolveCanonicalBook("psa") == "Psalms")
+        #expect(engine.resolveCanonicalBook("rom") == "Romans")
+        #expect(engine.resolveCanonicalBook("mat") == "Matthew")
+        #expect(engine.resolveCanonicalBook("1cor") == "1 Corinthians")
+        #expect(engine.resolveCanonicalBook("rev") == "Revelation")
+        
+        // 2. Space-separated query matching "gen 9 1"
+        let q1 = engine.parseReference("gen 9 1")
+        #expect(q1 != nil)
+        #expect(q1?.book == "Genesis")
+        #expect(q1?.chapter == 9)
+        #expect(q1?.startVerse == 1)
+        #expect(q1?.endVerse == 1)
+        
+        let verses1 = engine.fetchVerses(query: q1!)
+        #expect(!verses1.isEmpty)
+        #expect(verses1.first?.book == "Genesis")
+        #expect(verses1.first?.chapter == 9)
+        #expect(verses1.first?.verse == 1)
+        #expect(verses1.first?.text.contains("God blessed Noah") == true)
+        
+        // 3. Multi-verse space syntax: "gen 9 1-5"
+        let q2 = engine.parseReference("gen 9 1-5")
+        #expect(q2 != nil)
+        #expect(q2?.book == "Genesis")
+        #expect(q2?.chapter == 9)
+        #expect(q2?.startVerse == 1)
+        #expect(q2?.endVerse == 5)
+        
+        let verses2 = engine.fetchVerses(query: q2!)
+        #expect(verses2.count == 5)
+        
+        // 4. "gen 9:1" colon syntax
+        let q3 = engine.parseReference("gen 9:1")
+        #expect(q3 != nil)
+        #expect(q3?.book == "Genesis")
+        #expect(q3?.chapter == 9)
+        #expect(q3?.startVerse == 1)
+    }
+    
     @Test("Bible Engine supports multiple translations (KJV, ASV, WEB)")
     func testBibleTranslations() {
         let engine = BibleEngine.shared

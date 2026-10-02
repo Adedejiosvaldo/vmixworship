@@ -121,12 +121,12 @@ public struct InputMatrixView: View {
                         appState.showQuickPresentationBar.toggle()
                     }
                 }) {
-                    HStack(spacing: 3) {
-                        Image(systemName: appState.showQuickPresentationBar ? "book.closed.fill" : "book.closed")
-                        Text(appState.showQuickPresentationBar ? "Hide Lyrics" : "Quick Lyrics")
+                    HStack(spacing: 4) {
+                        Image(systemName: "book.pages.fill")
+                        Text(appState.showQuickPresentationBar ? "Hide Scripture / Lyrics" : "Quick Scripture & Lyrics")
                     }
-                    .font(.system(size: 9, weight: .semibold))
-                    .padding(.horizontal, 6)
+                    .font(.system(size: 9, weight: .bold))
+                    .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(appState.showQuickPresentationBar ? BroadcastColors.surfaceBg : BroadcastColors.cardBg)
                     .foregroundColor(appState.showQuickPresentationBar ? BroadcastColors.cueCyan : BroadcastColors.textMuted)

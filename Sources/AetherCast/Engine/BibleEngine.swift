@@ -185,8 +185,8 @@ public final class BibleEngine: @unchecked Sendable {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return nil }
         
-        // Regex pattern: ([0-9]?\s*[A-Za-z]+)\s+([0-9]+)(?:[:\s]([0-9]+)(?:-([0-9]+))?)?
-        let pattern = #"^([0-9]?\s*[A-Za-z]+(?:\s+[A-Za-z]+)?)\s+([0-9]+)(?:[:\s]([0-9]+)(?:-([0-9]+))?)?$"#
+        // Regex pattern supporting 1-3 word book titles with chapter and optional verse/range (separated by : or space)
+        let pattern = #"^([0-9]?\s*[A-Za-z]+(?:\s+[A-Za-z]+)*)\s+([0-9]+)(?:[:\s]([0-9]+)(?:-([0-9]+))?)?$"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return fallbackParse(trimmed, translation: translation) }
         let nsString = trimmed as NSString
         let results = regex.matches(in: trimmed, range: NSRange(location: 0, length: nsString.length))
@@ -229,17 +229,58 @@ public final class BibleEngine: @unchecked Sendable {
     
     public func resolveCanonicalBook(_ rawInput: String) -> String {
         let cleaned = rawInput.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if cleaned.isEmpty { return "" }
+        
+        // 1. Direct alias match (e.g. "gen" -> "Genesis", "ex" -> "Exodus")
         if let canonical = bookAliases[cleaned] {
             return canonical
         }
+        
+        // 2. Stripped whitespace alias match (e.g. "1 sam" vs "1sam")
         let stripped = cleaned.replacingOccurrences(of: " ", with: "")
         if let canonical = bookAliases[stripped] {
             return canonical
         }
+        
+        // 3. Exact full book name match
         if let matched = books.first(where: { $0.name.lowercased() == cleaned }) {
             return matched.name
         }
+        
+        // 4. Exact full book name with spaces stripped
+        if let matched = books.first(where: { $0.name.lowercased().replacingOccurrences(of: " ", with: "") == stripped }) {
+            return matched.name
+        }
+        
+        // 5. Prefix match against full canonical book names (e.g. "gene" -> "Genesis", "matth" -> "Matthew")
+        if let matched = books.first(where: { $0.name.lowercased().hasPrefix(cleaned) }) {
+            return matched.name
+        }
+        
+        // 6. Prefix match with spaces stripped on full book names (e.g. "1corin" -> "1 Corinthians")
+        if let matched = books.first(where: { $0.name.lowercased().replacingOccurrences(of: " ", with: "").hasPrefix(stripped) }) {
+            return matched.name
+        }
+        
+        // 7. Check if any alias starts with cleaned prefix (e.g. "ge" -> "gen" -> "Genesis")
+        let aliasCandidates = bookAliases.filter { $0.key.hasPrefix(cleaned) || $0.key.hasPrefix(stripped) }
+        if let bestAlias = aliasCandidates.sorted(by: { $0.key.count < $1.key.count }).first {
+            return bestAlias.value
+        }
+        
         return rawInput.capitalized
+    }
+    
+    public func canonicalBookOrNil(_ rawInput: String) -> String? {
+        let resolved = resolveCanonicalBook(rawInput)
+        if books.contains(where: { $0.name.caseInsensitiveCompare(resolved) == .orderedSame }) {
+            return resolved
+        }
+        return nil
+    }
+    
+    public func isCanonicalBook(_ name: String) -> Bool {
+        return canonicalBookOrNil(name) != nil
     }
     
     public func fetchVerses(query: ScriptureQuery) -> [ScriptureVerse] {
