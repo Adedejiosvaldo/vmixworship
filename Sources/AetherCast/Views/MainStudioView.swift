@@ -18,23 +18,16 @@ public struct MainStudioView: View {
             Group {
                 switch appState.activeStudioTab {
                 case 0:
-                    // LIVE STUDIO (vMix Switcher + EasyWorship Intertwined)
+                    // LIVE STUDIO (vMix Switcher + Docked Audio Mixer)
                     liveStudioWorkspace
                 case 1:
-                    // EASYWORSHIP PRESENTATION MANAGER
-                    presentationWorkspace
+                    // EASYWORSHIP PRESENTATION MANAGER (Full 3-Column + Resource Dock)
+                    EasyWorshipWorkspaceView(appState: appState)
                 case 2:
-                    // EASYWORSHIP SCRIPTURES STUDIO (Complete Offline Bible Workstation)
-                    ScripturesWorkspaceView(appState: appState)
-                case 3:
                     // STAGE DISPLAY / CONFIDENCE MONITOR
                     StageDisplayView(appState: appState)
                         .padding(10)
-                case 4:
-                    // AUDIO CONSOLE
-                    AudioConsoleView(audio: appState.audio)
-                        .padding(10)
-                case 5:
+                case 3:
                     // BROADCAST & HARDWARE ENCODERS & SWITCHER BEHAVIOR
                     BroadcastSettingsView(broadcast: appState.broadcast, compositor: appState.compositor, appState: appState)
                 default:
@@ -51,50 +44,26 @@ public struct MainStudioView: View {
         .background(BroadcastColors.canvasBg)
     }
     
-    // TAB 0: LIVE STUDIO INTERTWINED WORKSPACE
+    // TAB 0: LIVE STUDIO (AUTHENTIC VMIX ARCHITECTURE)
     private var liveStudioWorkspace: some View {
         VStack(spacing: 8) {
             // Upper: Dual Bus Preview & Program Monitors
             DualBusView(appState: appState)
             
-            // Middle: DSK 1-4 Overlays & EasyWorship Modifiers Bar
+            // Middle: DSK 1-4 Overlays Bar
             DSKOverlayBar(appState: appState)
             
-            // Lower: Live Input Matrix (Full width by default) + Optional Quick Lyrics Drawer
+            // Lower: Authentic vMix Deck (Input Matrix + Docked Audio Mixer side by side)
             HStack(alignment: .top, spacing: 8) {
                 InputMatrixView(appState: appState)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 
-                if appState.showQuickPresentationBar {
-                    VStack(spacing: 6) {
-                        SlideSelectorView(appState: appState)
-                        HighSpeedScriptureBar(appState: appState)
-                    }
-                    .frame(width: 360)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-                }
+                VMixDockedAudioMixerView(audio: appState.audio)
+                    .frame(maxHeight: .infinity)
             }
             .frame(maxHeight: .infinity)
         }
         .padding(8)
-    }
-    
-    // TAB 1: EASYWORSHIP SCHEDULE WORKSPACE
-    private var presentationWorkspace: some View {
-        HStack(spacing: 10) {
-            ScheduleListView(fusion: appState.fusion)
-                .frame(width: 270)
-            
-            VStack(spacing: 8) {
-                SlideSelectorView(appState: appState)
-                HighSpeedScriptureBar(appState: appState)
-            }
-            .frame(maxWidth: .infinity)
-            
-            SongManagerView(fusion: appState.fusion)
-                .frame(width: 360)
-        }
-        .padding(10)
     }
 }
 
@@ -302,23 +271,17 @@ public struct TopStudioToolbar: View {
             
             // WORKSPACE TAB PICKER
             HStack(spacing: 2) {
-                TabButton(title: "Studio", icon: "slider.horizontal.3", isSelected: appState.activeStudioTab == 0) {
+                TabButton(title: "vMix Studio", icon: "slider.horizontal.3", isSelected: appState.activeStudioTab == 0) {
                     appState.activeStudioTab = 0
                 }
-                TabButton(title: "Worship Schedule", icon: "book.closed.fill", isSelected: appState.activeStudioTab == 1) {
+                TabButton(title: "EasyWorship", icon: "book.closed.fill", isSelected: appState.activeStudioTab == 1) {
                     appState.activeStudioTab = 1
                 }
-                TabButton(title: "Scriptures", icon: "book.pages.fill", isSelected: appState.activeStudioTab == 2) {
+                TabButton(title: "Stage Display", icon: "tv.fill", isSelected: appState.activeStudioTab == 2) {
                     appState.activeStudioTab = 2
                 }
-                TabButton(title: "Stage Display", icon: "tv.fill", isSelected: appState.activeStudioTab == 3) {
+                TabButton(title: "Settings", icon: "gearshape.fill", isSelected: appState.activeStudioTab == 3) {
                     appState.activeStudioTab = 3
-                }
-                TabButton(title: "Audio Mixer", icon: "speaker.wave.3.fill", isSelected: appState.activeStudioTab == 4) {
-                    appState.activeStudioTab = 4
-                }
-                TabButton(title: "Settings", icon: "gearshape.fill", isSelected: appState.activeStudioTab == 5) {
-                    appState.activeStudioTab = 5
                 }
             }
             .padding(2)

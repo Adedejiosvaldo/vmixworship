@@ -28,14 +28,20 @@ public final class FusionEngine: ObservableObject {
     @Published public var schedule: [ScheduleItem] = []
     @Published public var selectedScheduleItemId: UUID?
     
-    // Active Presentation State
+    // Active Presentation State (On-Air Program)
     @Published public var activeItem: ScheduleItem?
     @Published public var activeSlide: PresentationSlide?
     @Published public var projectionMode: PresentationProjectionMode = .both
     
+    // Cued Presentation State (Standby Preview Deck)
+    @Published public var cuedItem: ScheduleItem?
+    @Published public var cuedSlide: PresentationSlide?
+    @Published public var cuedSlideIndex: Int = 0
+    
     // Instant Live Modifiers
     @Published public var isBlackout: Bool = false
     @Published public var isTextCleared: Bool = false
+    @Published public var isLogoActive: Bool = false
     @Published public var isLowerThirdArmedOnDSK1: Bool = true
     
     // Lower Third Styling
@@ -149,9 +155,26 @@ public final class FusionEngine: ObservableObject {
         
         self.schedule = items
         self.selectedScheduleItemId = items.first?.id
-        self.activeItem = items[1] // Start cued on Way Maker
+        self.activeItem = items[1] // Start live on Way Maker
         self.activeSlide = items[1].slides.first
+        self.cuedItem = items[2]   // Start cued on Goodness of God
+        self.cuedSlide = items[2].slides.first
+        self.cuedSlideIndex = 0
         updateLowerThirdFormatted()
+    }
+    
+    public func cueSlide(item: ScheduleItem, slideIndex: Int) {
+        guard slideIndex >= 0 && slideIndex < item.slides.count else { return }
+        self.cuedItem = item
+        self.cuedSlideIndex = slideIndex
+        self.cuedSlide = item.slides[slideIndex]
+        self.selectedScheduleItemId = item.id
+    }
+    
+    public func goLive() {
+        if let item = cuedItem {
+            selectSlide(item: item, slideIndex: cuedSlideIndex)
+        }
     }
     
     public func selectSlide(item: ScheduleItem, slideIndex: Int) {

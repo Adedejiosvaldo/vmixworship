@@ -31,8 +31,21 @@ public struct SlideRendererView: View {
                         endRadius: max(geo.size.width, geo.size.height) * 0.75
                     )
                     
-                    // Foreground Slide Content
-                    if !fusion.isTextCleared, let slide = fusion.activeSlide {
+                    // Foreground Slide Content or Logo
+                    if fusion.isLogoActive {
+                        VStack(spacing: 8) {
+                            Spacer()
+                            Image(systemName: "cross.fill")
+                                .font(.system(size: geo.size.height * 0.22))
+                                .foregroundColor(.white.opacity(0.90))
+                                .shadow(color: .black.opacity(0.8), radius: 8)
+                            Text("GRACE SANCTUARY")
+                                .font(.system(size: max(10, geo.size.height * 0.05), weight: .bold, design: .serif))
+                                .tracking(3)
+                                .foregroundColor(.white)
+                            Spacer()
+                        }
+                    } else if !fusion.isTextCleared, let slide = fusion.activeSlide {
                         let bodyFontSize: CGFloat = max(11, min(62, geo.size.height * 0.095))
                         let headerFontSize: CGFloat = max(9, min(22, geo.size.height * 0.045))
                         let footerFontSize: CGFloat = max(8, min(16, geo.size.height * 0.035))
