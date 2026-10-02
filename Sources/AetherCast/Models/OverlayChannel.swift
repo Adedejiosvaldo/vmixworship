@@ -35,7 +35,7 @@ public enum OverlayAnimation: String, CaseIterable, Identifiable, Codable, Senda
 
 public struct OverlayChannel: Identifiable, Hashable, Sendable, Codable {
     public let id: Int // 1, 2, 3, 4
-    public var name: String { "DSK \(id)" }
+    public var name: String { customTitle ?? placement.rawValue }
     public var assignedInputId: UUID?
     public var placement: OverlayPlacement
     public var animation: OverlayAnimation

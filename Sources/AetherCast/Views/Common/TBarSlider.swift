@@ -16,11 +16,11 @@ public struct TBarSlider: View {
             
             ZStack(alignment: .top) {
                 // T-Bar Track
-                RoundedRectangle(cornerRadius: 3)
+                RoundedRectangle(cornerRadius: 4)
                     .fill(Color.black.opacity(0.8))
                     .frame(width: 8)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 3)
+                        RoundedRectangle(cornerRadius: 4)
                             .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                     )
                 
@@ -39,7 +39,7 @@ public struct TBarSlider: View {
                     }
                     .frame(width: 44, height: 28)
                     .background(
-                        RoundedRectangle(cornerRadius: 5)
+                        RoundedRectangle(cornerRadius: 4)
                             .fill(
                                 LinearGradient(
                                     colors: [Color(white: 0.35), Color(white: 0.18)],
@@ -49,9 +49,9 @@ public struct TBarSlider: View {
                             )
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 5)
+                        RoundedRectangle(cornerRadius: 4)
                             .stroke(
-                                progress > 0.0 ? BroadcastColors.cueCyan : Color.white.opacity(0.4),
+                                progress > 0.0 ? BroadcastColors.accent : Color.white.opacity(0.4),
                                 lineWidth: progress > 0.0 ? 1.5 : 1
                             )
                     )

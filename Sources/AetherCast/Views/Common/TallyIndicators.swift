@@ -18,11 +18,11 @@ public struct TallyBadge: View {
             
             if let idx = channelIndex {
                 Text("\(idx): \(state.label)")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundColor(state != .off ? .white : BroadcastColors.textMuted)
             } else {
                 Text(state.label)
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundColor(state != .off ? .white : BroadcastColors.textMuted)
             }
         }

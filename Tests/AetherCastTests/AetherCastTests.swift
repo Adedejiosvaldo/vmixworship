@@ -168,11 +168,17 @@ struct AetherCastTests {
     @Test("Fusion Engine builds default service schedule and arms lower thirds")
     @MainActor
     func testFusionEngine() {
-        let fusion = FusionEngine.shared
-        #expect(!fusion.schedule.isEmpty)
+        // Schedules come from setup files: a new engine starts empty
+        let fusion = FusionEngine()
+        #expect(fusion.schedule.isEmpty)
+        
+        // The Sunday template builds a sample service on request
+        fusion.buildDefaultSchedule()
+        #expect(fusion.schedule.count >= 3)
         
         // Select first song item
         let songItem = fusion.schedule[1]
+        #expect(songItem.type == .song)
         fusion.selectSlide(item: songItem, slideIndex: 0)
         
         #expect(fusion.activeSlide != nil)
@@ -189,6 +195,30 @@ struct AetherCastTests {
         #expect(fusion.isTextCleared)
         fusion.isBlackout = true
         #expect(fusion.isBlackout)
+    }
+    
+    @Test("Schedules round-trip through setup files; older files without one open empty")
+    @MainActor
+    func testSchedulePersistence() throws {
+        let item = ScheduleItem(
+            title: "Announcements", subtitle: "", type: .media,
+            slides: [PresentationSlide(title: "Slide 1", bodyText: "Welcome",
+                                       background: .color("#112233"),
+                                       textStyle: SlideTextStyle(fontName: "Helvetica", sizeScale: 1.2, isBold: false))]
+        )
+        let data = try JSONEncoder().encode(StudioPreset(name: "With Schedule", schedule: [item]))
+        let decoded = try JSONDecoder().decode(StudioPreset.self, from: data)
+        #expect(decoded.schedule == [item])
+        
+        // A file saved before schedules were stored has no "schedule" key
+        var json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+        json.removeValue(forKey: "schedule")
+        let legacy = try JSONDecoder().decode(StudioPreset.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(legacy.schedule == nil)
+        
+        let fusion = FusionEngine()
+        fusion.loadSchedule(legacy.schedule ?? [])
+        #expect(fusion.schedule.isEmpty)
     }
     
     @Test("Multi-verse scripture passage builds paginated slides and arms lower third")
@@ -232,18 +262,18 @@ struct AetherCastTests {
         state.clearAllOverlays()
         #expect(state.overlays.allSatisfy { !$0.isActive })
         
-        // Test mutually exclusive overlays: only one can be active at a time
+        // Overlays are independent: the lower third and picture-in-picture can be on air together
+        #expect(state.overlays.map(\.placement) == [.lowerThird, .pictureInPicture])
         state.toggleOverlay(1)
+        state.toggleOverlay(2)
+        #expect(state.overlays.allSatisfy { $0.isActive })
+        
+        // Toggling one off leaves the other on
+        state.toggleOverlay(2)
         #expect(state.overlays[0].isActive == true)
         #expect(state.overlays[1].isActive == false)
         
-        // Activating DSK 2 must automatically deactivate DSK 1
-        state.toggleOverlay(2)
-        #expect(state.overlays[0].isActive == false)
-        #expect(state.overlays[1].isActive == true)
-        
-        // Toggling DSK 2 again turns it off
-        state.toggleOverlay(2)
+        state.clearAllOverlays()
         #expect(state.overlays.allSatisfy { !$0.isActive })
         
         // Test double-click setting

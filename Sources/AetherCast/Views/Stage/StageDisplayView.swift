@@ -2,6 +2,7 @@ import SwiftUI
 
 public struct StageDisplayView: View {
     @ObservedObject public var appState: AppState
+    @Environment(\.openWindow) private var openWindow
     @State private var alertInputText: String = "Parent of Baby #104 needed in nursery"
     
     public init(appState: AppState) {
@@ -22,7 +23,8 @@ public struct StageDisplayView: View {
                             Image(systemName: "clock")
                                 .foregroundColor(BroadcastColors.textMuted)
                             Text(appState.liveClock)
-                                .font(.system(size: 26, weight: .bold, design: .monospaced))
+                                .monospacedDigit()
+                                .font(.system(size: 26, weight: .bold))
                                 .foregroundColor(.white)
                         }
                         
@@ -40,7 +42,7 @@ public struct StageDisplayView: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 5)
                             .background(BroadcastColors.programRed)
-                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
                         }
                         
                         Spacer()
@@ -48,11 +50,12 @@ public struct StageDisplayView: View {
                         // Countdown Timer
                         HStack(spacing: 8) {
                             Text(appState.stageTimer.title.uppercased())
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .font(.system(size: 11, weight: .bold))
                                 .foregroundColor(BroadcastColors.textMuted)
                             
                             Text(appState.stageTimer.formattedTime)
-                                .font(.system(size: 26, weight: .bold, design: .monospaced))
+                                .monospacedDigit()
+                                .font(.system(size: 26, weight: .bold))
                                 .foregroundColor(
                                     appState.stageTimer.isOvertime ? BroadcastColors.programRed :
                                     appState.stageTimer.remainingSeconds < appState.stageTimer.warningThresholdSeconds ? BroadcastColors.overlayAmber :
@@ -73,12 +76,12 @@ public struct StageDisplayView: View {
                             VStack(spacing: 6) {
                                 HStack {
                                     Text("CURRENT SLIDE")
-                                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                        .font(.system(size: 11, weight: .bold))
                                         .foregroundColor(BroadcastColors.textMuted)
                                     Spacer()
                                     if let badge = appState.fusion.activeSlide?.title {
                                         Text(badge.uppercased())
-                                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                            .font(.system(size: 11, weight: .bold))
                                             .foregroundColor(BroadcastColors.textSecondary)
                                     }
                                 }
@@ -104,12 +107,12 @@ public struct StageDisplayView: View {
                             VStack(spacing: 4) {
                                 HStack {
                                     Text("NEXT SLIDE PREVIEW")
-                                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                        .font(.system(size: 11, weight: .bold))
                                         .foregroundColor(BroadcastColors.textMuted)
                                     Spacer()
                                     if let nextSlide = appState.fusion.activeItem?.nextSlide {
                                         Text(nextSlide.title.uppercased())
-                                            .font(.system(size: 9, weight: .semibold))
+                                            .font(.system(size: 11, weight: .semibold))
                                             .foregroundColor(BroadcastColors.textMuted)
                                     }
                                 }
@@ -143,15 +146,15 @@ public struct StageDisplayView: View {
             HStack(spacing: 12) {
                 // Timer controls
                 HStack(spacing: 6) {
-                    Text("TIMER:")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    Text("Timer")
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(BroadcastColors.textMuted)
                     
                     Button(action: {
                         appState.stageTimer.isRunning.toggle()
                     }) {
                         Label(appState.stageTimer.isRunning ? "Pause" : "Start", systemImage: appState.stageTimer.isRunning ? "pause.fill" : "play.fill")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.system(size: 11, weight: .bold))
                     }
                     .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.cardHover, isActive: appState.stageTimer.isRunning))
                     
@@ -170,19 +173,19 @@ public struct StageDisplayView: View {
                 
                 // Stage Alert Dispatcher
                 HStack(spacing: 6) {
-                    Text("ALERT:")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    Text("Alert")
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(BroadcastColors.textMuted)
                     
                     TextField("Nursery / Stage message", text: $alertInputText)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 10))
+                        .font(.system(size: 11))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(BroadcastColors.surfaceBg)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 3)
+                            RoundedRectangle(cornerRadius: 4)
                                 .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                         )
                         .frame(width: 220)
@@ -191,8 +194,8 @@ public struct StageDisplayView: View {
                         appState.stageAlert.message = alertInputText
                         appState.stageAlert.isActive.toggle()
                     }) {
-                        Text(appState.stageAlert.isActive ? "DISMISS ALERT" : "SEND ALERT")
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        Text(appState.stageAlert.isActive ? "Clear Alert" : "Send Alert")
+                            .font(.system(size: 11, weight: .bold))
                     }
                     .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.programRed, isActive: appState.stageAlert.isActive))
                 }
@@ -201,13 +204,13 @@ public struct StageDisplayView: View {
                 
                 // Popout Stage Window Button
                 Button(action: {
-                    appState.isStageWindowOpen = true
+                    openWindow(id: "stage-window")
                 }) {
                     HStack(spacing: 4) {
                         Image(systemName: "macwindow.on.rectangle")
                         Text("Popout Window")
                     }
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                 }
                 .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.cardBg))
             }

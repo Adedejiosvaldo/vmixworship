@@ -11,14 +11,16 @@ public enum BroadcastColors {
     // Strict Broadcast Tally Convention
     public static let programRed = Color(red: 0.86, green: 0.15, blue: 0.15)        // #DC2626 - Professional On-Air Crimson
     public static let previewGreen = Color(red: 0.12, green: 0.65, blue: 0.30)      // #1F8736 - Broadcast Standby Emerald
-    public static let overlayAmber = Color(red: 0.85, green: 0.45, blue: 0.05)      // #D9730D - Tungsten / DSK Keyer Active
+    public static let overlayAmber = Color(red: 0.85, green: 0.45, blue: 0.05)      // #D9730D - Overlay active
     
-    // Clean Muted Functional Accents (Subtle, non-garish)
-    public static let neutralAccent = Color(white: 0.85)                             // Clean studio silver
-    public static let cueActive = Color(white: 0.95)                                 // Crisp studio white
-    public static let cueCyan = Color(white: 0.80)                                   // Clean silver accent
-    public static let worshipPurple = Color(white: 0.70)                             // Clean slate accent
-    public static let scriptureGold = Color(white: 0.85)                             // Clean muted highlight
+    // Colour semantics (do not mix):
+    //   programRed   = on air / live only
+    //   previewGreen = cued / standby only
+    //   overlayAmber = overlays only
+    //   accent       = UI selection, focus, and active control values only
+    // Everything else is a neutral grey.
+    public static let accent = Color(red: 0.25, green: 0.50, blue: 0.88)             // #4080E0 - Selection / focus blue
+    public static let neutralAccent = Color(white: 0.85)                             // Silver (decorative graphics)
     
     // Precision Dividers & Borders
     public static let borderSubtle = Color.white.opacity(0.06)

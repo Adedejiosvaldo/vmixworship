@@ -16,11 +16,21 @@ public struct DiscoveredScreen: Identifiable, Hashable, Sendable {
 }
 
 public enum FOHSourceType: String, CaseIterable, Identifiable, Codable, Sendable {
+    // Raw values are saved in setup files; change `title` for display, not these.
     case cleanSlides = "Clean Presentation (EasyWorship)"
     case programBus = "Master Program Mix (vMix + Lyrics)"
     case previewBus = "Preview Standby"
     
     public var id: String { rawValue }
+    
+    /// Label shown in the UI. The raw value is stored in setup files, so it stays unchanged.
+    public var title: String {
+        switch self {
+        case .cleanSlides: return "Slides only"
+        case .programBus: return "Program (switcher output)"
+        case .previewBus: return "Preview"
+        }
+    }
     
     public var shortDescription: String {
         switch self {

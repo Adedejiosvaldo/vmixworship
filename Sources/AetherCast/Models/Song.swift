@@ -24,7 +24,7 @@ public enum SongSectionType: String, CaseIterable, Identifiable, Codable, Sendab
     }
 }
 
-public struct SongSection: Identifiable, Hashable, Sendable {
+public struct SongSection: Identifiable, Hashable, Sendable, Codable {
     public let id: UUID
     public var type: SongSectionType
     public var number: Int
@@ -39,7 +39,7 @@ public struct SongSection: Identifiable, Hashable, Sendable {
     }
 }
 
-public struct Song: Identifiable, Hashable, Sendable {
+public struct Song: Identifiable, Hashable, Sendable, Codable {
     public let id: UUID
     public var title: String
     public var author: String

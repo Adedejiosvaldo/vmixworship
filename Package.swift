@@ -12,11 +12,17 @@ let package = Package(
             targets: ["AetherCast"]
         )
     ],
-    dependencies: [],
+    dependencies: [
+        // RTMP/SRT live streaming (H.264/AAC transport to YouTube, Facebook, Twitch, custom servers)
+        .package(url: "https://github.com/HaishinKit/HaishinKit.swift", exact: "2.2.5")
+    ],
     targets: [
         .executableTarget(
             name: "AetherCast",
-            dependencies: [],
+            dependencies: [
+                .product(name: "HaishinKit", package: "HaishinKit.swift"),
+                .product(name: "RTMPHaishinKit", package: "HaishinKit.swift")
+            ],
             path: "Sources/AetherCast",
             resources: [
                 .copy("Resources/bible.sqlite")

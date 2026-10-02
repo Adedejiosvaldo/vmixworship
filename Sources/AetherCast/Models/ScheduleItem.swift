@@ -8,9 +8,23 @@ public enum ScheduleItemType: String, CaseIterable, Identifiable, Codable, Senda
     case media = "Video / Announcement"
     case sermon = "Sermon Presentation"
     case switcherCue = "Switcher Action Cue"
-    
+
     public var id: String { rawValue }
-    
+
+    /// Types offered when creating an item by hand.
+    public static let creatable: [ScheduleItemType] = [.song, .sermon, .media, .scripture]
+
+    public var shortName: String {
+        switch self {
+        case .song: return "Song"
+        case .scripture: return "Scripture"
+        case .countdown: return "Countdown"
+        case .media: return "Announcement"
+        case .sermon: return "Sermon"
+        case .switcherCue: return "Cue"
+        }
+    }
+
     public var iconName: String {
         switch self {
         case .song: return "music.note"
@@ -23,41 +37,86 @@ public enum ScheduleItemType: String, CaseIterable, Identifiable, Codable, Senda
     }
 }
 
-public struct PresentationSlide: Identifiable, Hashable, Sendable {
-    public let id: UUID
+/// What fills the slide behind the text.
+public enum SlideBackground: Codable, Hashable, Sendable {
+    case motion(Int)            // SyntheticPatternType raw value
+    case image(URL)
+    case video(URL)
+    case color(String)          // "#RRGGBB"
+
+    public var label: String {
+        switch self {
+        case .motion(let index): return SyntheticPatternType(rawValue: index)?.title ?? "Motion"
+        case .image(let url), .video(let url): return url.deletingPathExtension().lastPathComponent
+        case .color(let hex): return hex
+        }
+    }
+}
+
+/// Text appearance for a slide. Unset values fall back to the theme.
+public struct SlideTextStyle: Codable, Hashable, Sendable {
+    /// Font family name; nil uses the system rounded font.
+    public var fontName: String?
+    /// Multiplier on the automatic text size (1 = default).
+    public var sizeScale: Double
+    public var isBold: Bool
+
+    public init(fontName: String? = nil, sizeScale: Double = 1, isBold: Bool = true) {
+        self.fontName = fontName
+        self.sizeScale = sizeScale
+        self.isBold = isBold
+    }
+
+    public static let standard = SlideTextStyle()
+}
+
+public struct PresentationSlide: Identifiable, Hashable, Sendable, Codable {
+    public var id: UUID
     public var title: String // e.g. "Verse 1" or "John 3:16"
     public var bodyText: String
     public var headerText: String?
     public var footerText: String?
-    public var backgroundMotionIndex: Int
-    
+    /// nil = use the theme background.
+    public var background: SlideBackground?
+    /// nil = use the theme text style.
+    public var textStyle: SlideTextStyle?
+
     public init(
         id: UUID = UUID(),
         title: String,
         bodyText: String,
         headerText: String? = nil,
         footerText: String? = nil,
-        backgroundMotionIndex: Int = 0
+        background: SlideBackground? = nil,
+        textStyle: SlideTextStyle? = nil
     ) {
         self.id = id
         self.title = title
         self.bodyText = bodyText
         self.headerText = headerText
         self.footerText = footerText
-        self.backgroundMotionIndex = backgroundMotionIndex
+        self.background = background
+        self.textStyle = textStyle
+    }
+
+    /// A copy with a new identity, for "Duplicate slide".
+    public func duplicated() -> PresentationSlide {
+        var copy = self
+        copy.id = UUID()
+        return copy
     }
 }
 
-public struct ScheduleItem: Identifiable, Hashable, Sendable {
-    public let id: UUID
+public struct ScheduleItem: Identifiable, Hashable, Sendable, Codable {
+    public var id: UUID
     public var title: String
     public var subtitle: String
     public var type: ScheduleItemType
     public var slides: [PresentationSlide]
     public var activeSlideIndex: Int
     public var isLiveFOH: Bool // Active on physical sanctuary projector
-    public var isLiveStreamOverlay: Bool // Active as lower third on DSK 1
-    
+    public var isLiveStreamOverlay: Bool // Active as the lower third overlay
+
     public init(
         id: UUID = UUID(),
         title: String,
@@ -77,15 +136,76 @@ public struct ScheduleItem: Identifiable, Hashable, Sendable {
         self.isLiveFOH = isLiveFOH
         self.isLiveStreamOverlay = isLiveStreamOverlay
     }
-    
+
     public var currentSlide: PresentationSlide? {
         guard activeSlideIndex >= 0 && activeSlideIndex < slides.count else { return nil }
         return slides[activeSlideIndex]
     }
-    
+
     public var nextSlide: PresentationSlide? {
         let nextIdx = activeSlideIndex + 1
         guard nextIdx >= 0 && nextIdx < slides.count else { return nil }
         return slides[nextIdx]
+    }
+
+    /// A copy with new identities for the item and its slides, for "Duplicate".
+    public func duplicated() -> ScheduleItem {
+        var copy = self
+        copy.id = UUID()
+        copy.title = "\(title) (copy)"
+        copy.slides = slides.map { $0.duplicated() }
+        copy.activeSlideIndex = 0
+        return copy
+    }
+
+    /// Splits text into slides: a blank line starts a new slide.
+    public static func slides(fromText text: String, titlePrefix: String) -> [PresentationSlide] {
+        let blocks = text
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: "\n\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return blocks.enumerated().map { index, block in
+            PresentationSlide(title: "\(titlePrefix) \(index + 1)", bodyText: block)
+        }
+    }
+}
+
+public extension ScheduleItem {
+    /// One slide per song section.
+    static func song(_ song: Song) -> ScheduleItem {
+        ScheduleItem(
+            title: song.title,
+            subtitle: song.author,
+            type: .song,
+            slides: song.sections.map { section in
+                PresentationSlide(
+                    title: section.label,
+                    bodyText: section.lyrics,
+                    footerText: song.ccliNumber.isEmpty ? song.author : "\(song.author) • CCLI \(song.ccliNumber)"
+                )
+            }
+        )
+    }
+    
+    /// One slide per verse.
+    static func scripture(_ verses: [ScriptureVerse]) -> ScheduleItem? {
+        guard let first = verses.first, let last = verses.last else { return nil }
+        let citation = verses.count == 1
+            ? "\(first.book) \(first.chapter):\(first.verse)"
+            : "\(first.book) \(first.chapter):\(first.verse)-\(last.verse)"
+        return ScheduleItem(
+            title: citation,
+            subtitle: "\(verses.count) verse\(verses.count == 1 ? "" : "s") (\(first.translation.code))",
+            type: .scripture,
+            slides: verses.map { v in
+                PresentationSlide(
+                    title: "\(v.book) \(v.chapter):\(v.verse)",
+                    bodyText: v.text,
+                    headerText: "\(v.book) \(v.chapter):\(v.verse)",
+                    footerText: v.translation.code
+                )
+            }
+        )
     }
 }

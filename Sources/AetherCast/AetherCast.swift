@@ -1,10 +1,57 @@
 import SwiftUI
 import AppKit
 
+/// Owns app activation and the bare-key operator hotkeys (Space, Return, Esc, arrows).
+/// Bare keys are handled here instead of via `.keyboardShortcut` so they never
+/// steal keystrokes from a focused text field (e.g. the scripture search bar).
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var keyMonitor: Any?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Launched as a bare executable (`swift run`) the process is not a foreground
+        // app by default, so text fields never receive keyboard input.
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            Self.handleHotkey(event) ? nil : event
+        }
+    }
+
+    @MainActor
+    private static func handleHotkey(_ event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option])
+        guard modifiers.isEmpty, let window = event.window else { return false }
+        // Typing in any text field, or interacting with a sheet, always wins.
+        if window.firstResponder is NSText || window.isSheet || window.attachedSheet != nil {
+            return false
+        }
+
+        let appState = AppState.shared
+        switch event.keyCode {
+        case 49: // Space
+            appState.performCut()
+        case 36, 76: // Return / Enter
+            guard appState.activeStudioTab == 1 else { return false }
+            appState.fusion.goLive()
+        case 53: // Escape
+            appState.clearAllOverlays()
+        case 124: // Right arrow
+            appState.fusion.nextSlide()
+        case 123: // Left arrow
+            appState.fusion.previousSlide()
+        default:
+            return false
+        }
+        return true
+    }
+}
+
 @main
 struct AetherCastApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var appState = AppState.shared
-    
+
     var body: some Scene {
         WindowGroup {
             MainStudioView(appState: appState)
@@ -45,12 +92,13 @@ struct AetherCastApp: App {
                 }
             }
             
+            // Bare-key hotkeys (Space, Return, Esc, arrows) are handled by AppDelegate
+            // so they never fire while a text field has focus.
             CommandMenu("Switcher") {
                 Button("Cut (Space)") {
                     appState.performCut()
                 }
-                .keyboardShortcut(.space, modifiers: [])
-                
+
                 Button("Auto Transition (Fade)") {
                     appState.performAutoTransition()
                 }
@@ -63,29 +111,31 @@ struct AetherCastApp: App {
                 }
                 .keyboardShortcut("b", modifiers: [.command, .shift])
                 
-                Button("Clear All Overlays") {
+                Button("Clear All Overlays (Esc)") {
                     appState.clearAllOverlays()
                 }
-                .keyboardShortcut(.escape, modifiers: [])
             }
-            
+
             CommandMenu("Presentation") {
-                Button("Next Slide") {
+                Button("Go Live (Return)") {
+                    appState.fusion.goLive()
+                }
+
+                Button("Next Slide (→)") {
                     appState.fusion.nextSlide()
                 }
-                .keyboardShortcut(.rightArrow, modifiers: [])
-                
-                Button("Previous Slide") {
+
+                Button("Previous Slide (←)") {
                     appState.fusion.previousSlide()
                 }
-                .keyboardShortcut(.leftArrow, modifiers: [])
-                
+
                 Divider()
-                
+
+                // ⌘C stays Copy; ⇧⌘C hides slide text.
                 Button("Toggle Text Clear") {
                     appState.fusion.isTextCleared.toggle()
                 }
-                .keyboardShortcut("c", modifiers: [.command])
+                .keyboardShortcut("c", modifiers: [.command, .shift])
                 
                 Button("Toggle Blackout") {
                     appState.fusion.isBlackout.toggle()
@@ -97,8 +147,8 @@ struct AetherCastApp: App {
                 Button(appState.broadcast.isStreaming ? "Stop Live Stream" : "Start Live Stream") {
                     appState.broadcast.toggleStreaming()
                 }
-                .keyboardShortcut("s", modifiers: [.command, .shift])
-                
+                .keyboardShortcut("l", modifiers: [.command, .shift]) // ⇧⌘S is Save As
+
                 Button(appState.broadcast.isRecording ? "Stop Master Recording" : "Start Master Recording") {
                     appState.broadcast.toggleRecording()
                 }

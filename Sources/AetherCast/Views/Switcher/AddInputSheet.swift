@@ -39,9 +39,9 @@ public struct AddInputSheet: View {
             HStack {
                 HStack(spacing: 6) {
                     Image(systemName: "plus.square.fill")
-                        .foregroundColor(BroadcastColors.cueCyan)
-                    Text("ADD INPUT: MEDIA & DEVICE INGESTION")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundColor(BroadcastColors.textSecondary)
+                    Text("ADD INPUT")
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(.white)
                 }
                 
@@ -55,7 +55,7 @@ public struct AddInputSheet: View {
                 .padding(.vertical, 4)
                 .background(BroadcastColors.cardBg)
                 .foregroundColor(BroadcastColors.textPrimary)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 14)
@@ -66,7 +66,7 @@ public struct AddInputSheet: View {
             
             // Tab sidebar + Detail layout
             HStack(spacing: 0) {
-                // Sidebar Tabs (vMix Style)
+                // Sidebar tabs
                 VStack(spacing: 2) {
                     SidebarTabItem(title: "Video File", icon: "film.fill", isSelected: selectedTab == 0) { selectedTab = 0 }
                     SidebarTabItem(title: "Camera / USB Capture", icon: "video.fill", isSelected: selectedTab == 1) { selectedTab = 1 }
@@ -119,7 +119,7 @@ public struct AddInputSheet: View {
                         .padding(.vertical, 6)
                         .background(BroadcastColors.cardBg)
                         .foregroundColor(BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                         .buttonStyle(.plain)
                         
                         Button(action: {
@@ -134,7 +134,7 @@ public struct AddInputSheet: View {
                             .padding(.vertical, 6)
                             .background(BroadcastColors.programRed)
                             .foregroundColor(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
                         }
                         .buttonStyle(.plain)
                     }
@@ -156,7 +156,7 @@ public struct AddInputSheet: View {
     // TAB 0: VIDEO FILE
     private var videoFileTabContent: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Select Video File (MP4, MOV, ProRes, WebM)")
+            Text("Select a video (MP4, MOV, ProRes) or image (JPG, PNG, HEIC)")
                 .font(.system(size: 11, weight: .bold))
                 .foregroundColor(BroadcastColors.textPrimary)
             
@@ -176,9 +176,9 @@ public struct AddInputSheet: View {
                     .padding(.vertical, 6)
                     .background(BroadcastColors.cardBg)
                     .foregroundColor(BroadcastColors.textPrimary)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 3)
+                        RoundedRectangle(cornerRadius: 4)
                             .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                     )
                 }
@@ -186,7 +186,7 @@ public struct AddInputSheet: View {
                 
                 if let url = selectedVideoURL {
                     Text(url.lastPathComponent)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundColor(BroadcastColors.textPrimary)
                         .lineLimit(1)
                 } else {
@@ -199,16 +199,16 @@ public struct AddInputSheet: View {
             if selectedVideoURL != nil {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Input Title")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(BroadcastColors.textSecondary)
                     TextField("Title", text: $videoName)
                         .textFieldStyle(.plain)
                         .font(.system(size: 11))
                         .padding(6)
                         .background(BroadcastColors.surfaceBg)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 3)
+                            RoundedRectangle(cornerRadius: 4)
                                 .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                         )
                 }
@@ -232,7 +232,7 @@ public struct AddInputSheet: View {
             
             VStack(alignment: .leading, spacing: 4) {
                 Text("Capture Device:")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundColor(BroadcastColors.textSecondary)
                 
                 Picker("Device", selection: $selectedCameraId) {
@@ -249,7 +249,7 @@ public struct AddInputSheet: View {
             
             VStack(alignment: .leading, spacing: 4) {
                 Text("Resolution & Frame Rate:")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundColor(BroadcastColors.textSecondary)
                 
                 Picker("Resolution", selection: $selectedResolution) {
@@ -262,7 +262,7 @@ public struct AddInputSheet: View {
             }
             
             Text("Supports all UVC Compliant USB dongles, Elgato CamLink 4K, Blackmagic UltraStudio, and Mac webcams.")
-                .font(.system(size: 9))
+                .font(.system(size: 11))
                 .foregroundColor(BroadcastColors.textMuted)
         }
     }
@@ -286,12 +286,12 @@ public struct AddInputSheet: View {
     // TAB 3: PRESENTATION
     private var presentationTabContent: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("EasyWorship Presentation Engine Feed")
+            Text("Presentation Slides")
                 .font(.system(size: 11, weight: .bold))
                 .foregroundColor(BroadcastColors.textPrimary)
             
-            Text("Connects the internal EasyWorship slide generator as a zero-latency dedicated video input layer. Allows using full-screen sermon slides or worship lyrics directly on the Program/Preview buses.")
-                .font(.system(size: 10))
+            Text("Adds the live slides from the Presentation tab (songs, scripture, announcements) as an input you can cut to.")
+                .font(.system(size: 11))
                 .foregroundColor(BroadcastColors.textSecondary)
         }
     }
@@ -305,25 +305,25 @@ public struct AddInputSheet: View {
             
             VStack(alignment: .leading, spacing: 4) {
                 Text("Stream Label")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundColor(BroadcastColors.textSecondary)
                 TextField("Label", text: $streamName)
                     .textFieldStyle(.plain)
                     .padding(6)
                     .background(BroadcastColors.surfaceBg)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
             }
             
             VStack(alignment: .leading, spacing: 4) {
                 Text("Stream URL")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundColor(BroadcastColors.textSecondary)
                 TextField("rtsp:// or http://", text: $streamURL)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.system(size: 11))
                     .padding(6)
                     .background(BroadcastColors.surfaceBg)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
             }
         }
     }
@@ -346,7 +346,7 @@ public struct AddInputSheet: View {
             if generatorType == 0 {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Select Theme:")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(BroadcastColors.textSecondary)
                     
                     Picker("Theme", selection: $selectedMotionSeed) {
@@ -374,10 +374,11 @@ public struct AddInputSheet: View {
         case 0:
             // Video File
             let name = videoName.isEmpty ? "Video \(newIndex)" : videoName
+            let isImage = selectedVideoURL.flatMap(MediaLibrary.kind(of:)) == .image
             newInput = VideoInput(
                 channelIndex: newIndex,
                 name: name,
-                type: .videoFile,
+                type: isImage ? .image : .videoFile,
                 isLooping: isVideoLooping,
                 fileURL: selectedVideoURL
             )
@@ -407,7 +408,7 @@ public struct AddInputSheet: View {
             // Presentation
             newInput = VideoInput(
                 channelIndex: newIndex,
-                name: "EasyWorship Slides",
+                name: "Slides",
                 type: .presentation
             )
             
@@ -479,9 +480,9 @@ public struct SidebarTabItem: View {
             .padding(.vertical, 8)
             .background(isSelected ? BroadcastColors.surfaceBg : Color.clear)
             .foregroundColor(isSelected ? .white : BroadcastColors.textSecondary)
-            .clipShape(RoundedRectangle(cornerRadius: 3))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
             .overlay(
-                RoundedRectangle(cornerRadius: 3)
+                RoundedRectangle(cornerRadius: 4)
                     .stroke(isSelected ? BroadcastColors.borderMedium : Color.clear, lineWidth: 1)
             )
         }

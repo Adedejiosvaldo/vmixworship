@@ -23,34 +23,43 @@ public final class AppState: ObservableObject {
     @Published public var tBarPosition: Double = 0.0 // 0.0 (Preview) to 1.0 (Program)
     @Published public var isFTB: Bool = false // Fade to Black
     
-    // Downstream Keyers (DSK 1-4) - All inactive by default
-    @Published public var overlays: [OverlayChannel] = [
-        OverlayChannel(id: 1, assignedInputId: nil, placement: .lowerThird, animation: .flyFromBottom, durationMs: 350, isActive: false, customTitle: "Auto Lyric / Scripture Lower Third"),
-        OverlayChannel(id: 2, assignedInputId: nil, placement: .pictureInPicture, animation: .zoom, durationMs: 300, isActive: false, customTitle: "Sign Language / ASL PiP"),
-        OverlayChannel(id: 3, assignedInputId: nil, placement: .topBanner, animation: .flyFromLeft, durationMs: 400, isActive: false, customTitle: "Welcome Banner Ticker"),
-        OverlayChannel(id: 4, assignedInputId: nil, placement: .lowerThirdSide, animation: .fade, durationMs: 250, isActive: false, customTitle: "Church Logo Bug")
+    // Overlays drawn over Program: the live lyric/scripture lower third and a picture-in-picture input.
+    @Published public var overlays: [OverlayChannel] = AppState.defaultOverlays
+    
+    public static let defaultOverlays = [
+        OverlayChannel(id: 1, assignedInputId: nil, placement: .lowerThird, animation: .flyFromBottom, durationMs: 350, isActive: false, customTitle: "Lower Third"),
+        OverlayChannel(id: 2, assignedInputId: nil, placement: .pictureInPicture, animation: .zoom, durationMs: 300, isActive: false, customTitle: "Picture-in-Picture")
     ]
     
     // Stage Display & Timer State
     @Published public var stageTimer = StageCountdownTimer(title: "Sermon Countdown", targetSeconds: 1800, elapsedSeconds: 0, isRunning: true)
-    @Published public var stageAlert = StageAlert(message: "Baby #104 needed in nursery", isActive: false, isUrgent: true)
+    @Published public var stageAlert = StageAlert(message: "", isActive: false, isUrgent: true)
     @Published public var liveClock: String = "10:30:00 AM"
     
     // Navigation / Workspace View Mode & Switcher Behavior
-    @Published public var activeStudioTab: Int = 0 // 0: Live Studio, 1: EasyWorship Presentation, 2: Stage Display, 3: Audio Console, 4: Settings
-    @Published public var showQuickPresentationBar: Bool = false // Collapsed by default for clean vMix switcher view
+    @Published public var activeStudioTab: Int = StudioTab.switcher.rawValue
+    @Published public var settingsSection: SettingsSection = .general
+    // Only read by the unused OutputSettingsSheet; delete together with that file.
+    @Published public var isFOHWindowOpen: Bool = false
+    @Published public var isStageWindowOpen: Bool = false
+    /// The stage confidence monitor is opt-in (app-wide preference, off by default).
+    @Published public var isStageDisplayEnabled: Bool = UserDefaults.standard.bool(forKey: "stageDisplayEnabled") {
+        didSet {
+            UserDefaults.standard.set(isStageDisplayEnabled, forKey: "stageDisplayEnabled")
+            if !isStageDisplayEnabled && activeStudioTab == StudioTab.stage.rawValue {
+                activeStudioTab = StudioTab.switcher.rawValue
+            }
+        }
+    }
+    @Published public var showQuickPresentationBar: Bool = false
     @Published public var doubleClickSendsToLive: Bool = true // When true, double clicking input sends to Program immediately
     
     // Detachable Window Popups
-    @Published public var isFOHWindowOpen: Bool = false
-    @Published public var isStageWindowOpen: Bool = false
-    @Published public var isMultiviewWindowOpen: Bool = false
     
     // Services reference
     public let fusion = FusionEngine.shared
     public let audio = AudioMixerEngine.shared
-    public let broadcast = VideoToolboxEngine.shared
-    public let compositor = MetalCompositor.shared
+    public let broadcast = BroadcastEngine.shared
     
     private var clockTask: Task<Void, Never>?
     private var transitionTask: Task<Void, Never>?
@@ -62,14 +71,21 @@ public final class AppState: ObservableObject {
         if let savedPreset = persistence.loadAutoSave() {
             applyPreset(savedPreset, isAutoSave: true)
         } else {
-            // First time clean boot: 0 inputs, vMix default
+            // First launch: start with no inputs
             self.inputs = []
             self.programInputIndex = 1
             self.previewInputIndex = 1
         }
         
         OutputRoutingManager.shared.refreshScreens()
+        
+        // Schedule edits are part of the setup, so save them like any other change.
+        scheduleObserver = fusion.$schedule
+            .dropFirst()
+            .sink { [weak self] _ in self?.triggerAutoSave() }
     }
+    
+    private var scheduleObserver: AnyCancellable?
     
     // MARK: - Auto-Save & Preset Management
     
@@ -106,7 +122,8 @@ public final class AppState: ObservableObject {
             selectedStageScreenIndex: routing.selectedStageScreenIndex,
             isVirtualCameraActive: routing.isVirtualCameraActive,
             isNDIOutputActive: routing.isNDIOutputActive,
-            ndiChannelName: routing.ndiChannelName
+            ndiChannelName: routing.ndiChannelName,
+            schedule: fusion.schedule
         )
     }
     
@@ -117,12 +134,18 @@ public final class AppState: ObservableObject {
         self.transition = preset.transition
         self.tBarPosition = preset.tBarPosition
         self.isFTB = preset.isFTB
-        if !preset.overlays.isEmpty {
-            self.overlays = preset.overlays
+        // Keep saved input assignments, but only for the overlay kinds that still exist.
+        self.overlays = AppState.defaultOverlays.map { overlay in
+            var merged = overlay
+            if let saved = preset.overlays.first(where: { $0.placement == overlay.placement }) {
+                merged.assignedInputId = saved.assignedInputId
+            }
+            return merged
         }
         self.doubleClickSendsToLive = preset.doubleClickSendsToLive
         self.showQuickPresentationBar = preset.showQuickPresentationBar
         self.activeStudioTab = preset.activeStudioTab
+        fusion.loadSchedule(preset.schedule ?? [])
         
         let routing = OutputRoutingManager.shared
         routing.fohSource = preset.fohSource
@@ -147,6 +170,7 @@ public final class AppState: ObservableObject {
         self.currentProjectURL = nil
         self.isFTB = false
         self.tBarPosition = 0.0
+        fusion.loadSchedule([])
         self.triggerAutoSave()
     }
     
@@ -196,7 +220,7 @@ public final class AppState: ObservableObject {
             VideoInput(channelIndex: 1, name: "Cam 1 (Pulpit)", type: .camera, resolution: CGSize(width: 1920, height: 1080), fps: 60.0),
             VideoInput(channelIndex: 2, name: "Cam 2 (Worship)", type: .camera, resolution: CGSize(width: 1920, height: 1080), fps: 60.0),
             VideoInput(channelIndex: 3, name: "Screen / Keynote", type: .screen, resolution: CGSize(width: 1920, height: 1080), fps: 60.0),
-            VideoInput(channelIndex: 4, name: "EasyWorship Slide", type: .presentation, resolution: CGSize(width: 1920, height: 1080), fps: 60.0),
+            VideoInput(channelIndex: 4, name: "Slides", type: .presentation, resolution: CGSize(width: 1920, height: 1080), fps: 60.0),
             VideoInput(channelIndex: 5, name: "Celestial Nebula", type: .motionLoop, resolution: CGSize(width: 1920, height: 1080), fps: 60.0, motionSeed: 0),
             VideoInput(channelIndex: 6, name: "Countdown Timer", type: .countdown, resolution: CGSize(width: 1920, height: 1080), fps: 60.0, motionSeed: 5),
             VideoInput(channelIndex: 7, name: "SMPTE Color Bars", type: .colorBars, resolution: CGSize(width: 1920, height: 1080), fps: 60.0),
@@ -205,6 +229,7 @@ public final class AppState: ObservableObject {
         self.programInputIndex = 1
         self.previewInputIndex = 2
         self.currentProjectName = "Church Sunday Preset"
+        fusion.buildDefaultSchedule()
         triggerAutoSave()
     }
     
@@ -223,6 +248,39 @@ public final class AppState: ObservableObject {
         } else {
             selectPreviewInput(newInput.channelIndex)
         }
+        triggerAutoSave()
+    }
+    
+    /// Adds dropped video and image files as inputs. Returns how many were added.
+    @discardableResult
+    public func addInputs(fromFiles urls: [URL]) -> Int {
+        var added = 0
+        for url in urls {
+            guard let kind = MediaLibrary.kind(of: url) else { continue }
+            addInput(VideoInput(
+                channelIndex: inputs.count + 1,
+                name: url.deletingPathExtension().lastPathComponent,
+                type: kind == .image ? .image : .videoFile,
+                isLooping: true,
+                fileURL: url
+            ))
+            added += 1
+        }
+        return added
+    }
+    
+    /// Moves an input to another input's position, keeping Program/Preview on the same inputs.
+    public func moveInput(id: UUID, to targetId: UUID) {
+        guard id != targetId,
+              let from = inputs.firstIndex(where: { $0.id == id }),
+              let to = inputs.firstIndex(where: { $0.id == targetId }) else { return }
+        let programId = programInput?.id
+        let previewId = previewInput?.id
+        let moved = inputs.remove(at: from)
+        inputs.insert(moved, at: to)
+        for i in inputs.indices { inputs[i].channelIndex = i + 1 }
+        if let idx = inputs.firstIndex(where: { $0.id == programId }) { programInputIndex = idx + 1 }
+        if let idx = inputs.firstIndex(where: { $0.id == previewId }) { previewInputIndex = idx + 1 }
         triggerAutoSave()
     }
     
@@ -288,18 +346,34 @@ public final class AppState: ObservableObject {
         }
     }
     
+    public func openSettings(_ section: SettingsSection) {
+        settingsSection = section
+        activeStudioTab = StudioTab.settings.rawValue
+    }
+    
     // MARK: - Overlays
     
     public func toggleOverlay(_ channelId: Int) {
         if let idx = overlays.firstIndex(where: { $0.id == channelId }) {
-            let willBeActive = !overlays[idx].isActive
-            // Mutually exclusive: only one overlay can be applied at a time
-            for i in 0..<overlays.count {
-                overlays[i].isActive = false
-            }
-            overlays[idx].isActive = willBeActive
+            overlays[idx].isActive.toggle()
             triggerAutoSave()
         }
+    }
+    
+    public func isPictureInPicture(_ inputId: UUID) -> Bool {
+        overlays.contains { $0.placement == .pictureInPicture && $0.isActive && $0.assignedInputId == inputId }
+    }
+    
+    /// Puts an input in the picture-in-picture overlay, or takes it out if it's already there.
+    public func togglePictureInPicture(inputId: UUID?) {
+        guard let idx = overlays.firstIndex(where: { $0.placement == .pictureInPicture }) else { return }
+        if let inputId, overlays[idx].assignedInputId != inputId || !overlays[idx].isActive {
+            overlays[idx].assignedInputId = inputId
+            overlays[idx].isActive = true
+        } else {
+            overlays[idx].isActive = false
+        }
+        triggerAutoSave()
     }
     
     public func clearAllOverlays() {
@@ -315,12 +389,8 @@ public final class AppState: ObservableObject {
     
     public func projectScriptureLowerThird(_ verses: [ScriptureVerse]) {
         fusion.presentQuickScripture(verses: verses)
-        // Mutually exclusive: turn off other overlays
-        for i in 0..<overlays.count {
-            overlays[i].isActive = false
-        }
-        if !overlays.isEmpty {
-            overlays[0].isActive = true
+        if let idx = overlays.firstIndex(where: { $0.placement == .lowerThird }) {
+            overlays[idx].isActive = true
         }
     }
     
@@ -328,38 +398,30 @@ public final class AppState: ObservableObject {
         projectScriptureFullScreen([verse])
     }
     
-    public func projectScriptureFullScreen(_ verses: [ScriptureVerse]) {
-        fusion.presentQuickScripture(verses: verses)
-        if let pIndex = inputs.firstIndex(where: { $0.type == .presentation }) {
-            selectProgramInput(pIndex + 1)
-        } else {
-            // Auto-provision EasyWorship Slide input if none exists
-            let presInput = VideoInput(
-                channelIndex: inputs.count + 1,
-                name: "EasyWorship Slide",
-                type: .presentation
-            )
-            addInput(presInput)
-            selectProgramInput(inputs.count)
-        }
+    /// Puts scripture live on the slides input, starting at `startIndex`; the arrow keys
+    /// then step through the remaining verses.
+    public func projectScriptureFullScreen(_ verses: [ScriptureVerse], startIndex: Int = 0) {
+        fusion.presentQuickScripture(verses: verses, startIndex: startIndex)
+        showSlidesOnProgram()
     }
     
     public func projectScripturePreview(_ verse: ScriptureVerse) {
         projectScripturePreview([verse])
     }
     
-    public func projectScripturePreview(_ verses: [ScriptureVerse]) {
-        fusion.presentQuickScripture(verses: verses)
+    /// Cues scripture in the presentation Preview without changing what is live.
+    public func projectScripturePreview(_ verses: [ScriptureVerse], startIndex: Int = 0) {
+        guard let item = ScheduleItem.scripture(verses) else { return }
+        fusion.cueSlide(item: item, slideIndex: max(0, min(startIndex, item.slides.count - 1)))
+    }
+    
+    /// Cuts the slides input to Program, adding one if the setup doesn't have it yet.
+    private func showSlidesOnProgram() {
         if let pIndex = inputs.firstIndex(where: { $0.type == .presentation }) {
-            selectPreviewInput(pIndex + 1)
+            selectProgramInput(pIndex + 1)
         } else {
-            let presInput = VideoInput(
-                channelIndex: inputs.count + 1,
-                name: "EasyWorship Slide",
-                type: .presentation
-            )
-            addInput(presInput)
-            selectPreviewInput(inputs.count)
+            addInput(VideoInput(channelIndex: inputs.count + 1, name: "Slides", type: .presentation))
+            selectProgramInput(inputs.count)
         }
     }
     
@@ -372,12 +434,8 @@ public final class AppState: ObservableObject {
     
     public func projectSlideLowerThird(item: ScheduleItem, slideIndex: Int) {
         fusion.selectSlide(item: item, slideIndex: slideIndex)
-        // Mutually exclusive: turn off other overlays
-        for i in 0..<overlays.count {
-            overlays[i].isActive = false
-        }
-        if !overlays.isEmpty {
-            overlays[0].isActive = true
+        if let idx = overlays.firstIndex(where: { $0.placement == .lowerThird }) {
+            overlays[idx].isActive = true
         }
     }
     
@@ -418,5 +476,36 @@ public final class AppState: ObservableObject {
     public var previewInput: VideoInput? {
         guard previewInputIndex >= 1 && previewInputIndex <= inputs.count else { return nil }
         return inputs[previewInputIndex - 1]
+    }
+}
+
+public enum StudioTab: Int {
+    case switcher = 0
+    case presentation = 1
+    case stage = 2
+    case settings = 3
+}
+
+public enum SettingsSection: String, CaseIterable, Identifiable {
+    case general = "General"
+    case video = "Video"
+    case audio = "Audio"
+    case streaming = "Streaming"
+    case recording = "Recording"
+    case displays = "Displays"
+    case themes = "Themes"
+    
+    public var id: String { rawValue }
+    
+    public var icon: String {
+        switch self {
+        case .general: return "gearshape"
+        case .video: return "film"
+        case .audio: return "speaker.wave.2"
+        case .streaming: return "antenna.radiowaves.left.and.right"
+        case .recording: return "record.circle"
+        case .displays: return "display.2"
+        case .themes: return "paintpalette"
+        }
     }
 }

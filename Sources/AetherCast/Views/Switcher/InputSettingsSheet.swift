@@ -20,7 +20,7 @@ public struct InputSettingsSheet: View {
                     Image(systemName: "gearshape.2.fill")
                         .foregroundColor(BroadcastColors.textSecondary)
                     Text("INPUT SETTINGS: [CH \(input.channelIndex)] \(input.name.uppercased())")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(.white)
                 }
                 
@@ -34,9 +34,9 @@ public struct InputSettingsSheet: View {
                 .padding(.vertical, 4)
                 .background(BroadcastColors.cardBg)
                 .foregroundColor(BroadcastColors.textPrimary)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 3)
+                    RoundedRectangle(cornerRadius: 4)
                         .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                 )
                 .buttonStyle(.plain)
@@ -66,8 +66,8 @@ public struct InputSettingsSheet: View {
             HStack(alignment: .top, spacing: 14) {
                 // Left 40%: Real-Time Live Inspector Preview
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("LIVE INSPECTOR MONITOR")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    Text("PREVIEW")
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(BroadcastColors.textMuted)
                     
                     ZStack {
@@ -84,32 +84,33 @@ public struct InputSettingsSheet: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack {
                             Text("Resolution:")
-                                .font(.system(size: 10, weight: .medium))
+                                .font(.system(size: 11, weight: .medium))
                                 .foregroundColor(BroadcastColors.textMuted)
                             Spacer()
                             Text("\(Int(input.resolution.width)) x \(Int(input.resolution.height))")
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .font(.system(size: 11, weight: .bold))
                                 .foregroundColor(BroadcastColors.textPrimary)
                         }
                         
                         HStack {
                             Text("Frame Rate:")
-                                .font(.system(size: 10, weight: .medium))
+                                .font(.system(size: 11, weight: .medium))
                                 .foregroundColor(BroadcastColors.textMuted)
                             Spacer()
                             Text(String(format: "%.1f FPS", input.fps))
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .monospacedDigit()
+                                .font(.system(size: 11, weight: .bold))
                                 .foregroundColor(BroadcastColors.textSecondary)
                         }
                         
                         HStack {
                             Text("Type:")
-                                .font(.system(size: 10, weight: .medium))
+                                .font(.system(size: 11, weight: .medium))
                                 .foregroundColor(BroadcastColors.textMuted)
                             Spacer()
-                            Text(input.type.rawValue)
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(BroadcastColors.cueCyan)
+                            Text(input.type.title)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(BroadcastColors.textSecondary)
                         }
                     }
                     .padding(8)
@@ -163,9 +164,9 @@ public struct InputSettingsSheet: View {
                     .font(.system(size: 12))
                     .padding(6)
                     .background(BroadcastColors.surfaceBg)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 3)
+                        RoundedRectangle(cornerRadius: 4)
                             .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                     )
             }
@@ -176,7 +177,7 @@ public struct InputSettingsSheet: View {
                     .foregroundColor(BroadcastColors.textSecondary)
                 
                 Text("Assigned to Key [\(input.channelIndex)]")
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(BroadcastColors.textMuted)
             }
             
@@ -187,12 +188,12 @@ public struct InputSettingsSheet: View {
                         .foregroundColor(BroadcastColors.textSecondary)
                     
                     Text(url.path)
-                        .font(.system(size: 10, design: .monospaced))
+                        .font(.system(size: 11))
                         .foregroundColor(BroadcastColors.textMuted)
                         .lineLimit(2)
                         .padding(6)
                         .background(BroadcastColors.surfaceBg)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
             }
             
@@ -213,7 +214,7 @@ public struct InputSettingsSheet: View {
                 .padding(.vertical, 6)
                 .background(BroadcastColors.programRed)
                 .foregroundColor(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
             }
             .buttonStyle(.plain)
         }
@@ -230,15 +231,16 @@ public struct InputSettingsSheet: View {
                         .foregroundColor(BroadcastColors.textSecondary)
                     Spacer()
                     Text(String(format: "%.2f", input.brightness))
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .monospacedDigit()
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(BroadcastColors.textPrimary)
                     Button("Reset") { input.brightness = 0.0 }
-                        .font(.system(size: 9))
+                        .font(.system(size: 11))
                         .buttonStyle(.plain)
-                        .foregroundColor(BroadcastColors.cueCyan)
+                        .foregroundColor(BroadcastColors.textSecondary)
                 }
                 Slider(value: $input.brightness, in: -0.5...0.5, step: 0.02)
-                    .accentColor(BroadcastColors.cueCyan)
+                    .accentColor(BroadcastColors.accent)
             }
             
             // Contrast
@@ -249,15 +251,16 @@ public struct InputSettingsSheet: View {
                         .foregroundColor(BroadcastColors.textSecondary)
                     Spacer()
                     Text(String(format: "%.2f", input.contrast))
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .monospacedDigit()
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(BroadcastColors.textPrimary)
                     Button("Reset") { input.contrast = 1.0 }
-                        .font(.system(size: 9))
+                        .font(.system(size: 11))
                         .buttonStyle(.plain)
-                        .foregroundColor(BroadcastColors.cueCyan)
+                        .foregroundColor(BroadcastColors.textSecondary)
                 }
                 Slider(value: $input.contrast, in: 0.5...2.0, step: 0.05)
-                    .accentColor(BroadcastColors.cueCyan)
+                    .accentColor(BroadcastColors.accent)
             }
             
             // Saturation
@@ -268,15 +271,16 @@ public struct InputSettingsSheet: View {
                         .foregroundColor(BroadcastColors.textSecondary)
                     Spacer()
                     Text(String(format: "%.2f", input.saturation))
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .monospacedDigit()
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(BroadcastColors.textPrimary)
                     Button("Reset") { input.saturation = 1.0 }
-                        .font(.system(size: 9))
+                        .font(.system(size: 11))
                         .buttonStyle(.plain)
-                        .foregroundColor(BroadcastColors.cueCyan)
+                        .foregroundColor(BroadcastColors.textSecondary)
                 }
                 Slider(value: $input.saturation, in: 0.0...2.0, step: 0.05)
-                    .accentColor(BroadcastColors.cueCyan)
+                    .accentColor(BroadcastColors.accent)
             }
             
             Divider().background(BroadcastColors.borderSubtle)
@@ -286,12 +290,12 @@ public struct InputSettingsSheet: View {
                 input.contrast = 1.0
                 input.saturation = 1.0
             }
-            .font(.system(size: 10, weight: .semibold))
+            .font(.system(size: 11, weight: .semibold))
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background(BroadcastColors.cardBg)
             .foregroundColor(BroadcastColors.textSecondary)
-            .clipShape(RoundedRectangle(cornerRadius: 3))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
             .buttonStyle(.plain)
         }
     }
@@ -321,15 +325,16 @@ public struct InputSettingsSheet: View {
                         .foregroundColor(BroadcastColors.textSecondary)
                     Spacer()
                     Text(String(format: "%.1f%%", input.zoom * 100))
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .monospacedDigit()
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(BroadcastColors.textPrimary)
                     Button("100%") { input.zoom = 1.0 }
-                        .font(.system(size: 9))
+                        .font(.system(size: 11))
                         .buttonStyle(.plain)
-                        .foregroundColor(BroadcastColors.cueCyan)
+                        .foregroundColor(BroadcastColors.textSecondary)
                 }
                 Slider(value: $input.zoom, in: 1.0...2.5, step: 0.05)
-                    .accentColor(BroadcastColors.cueCyan)
+                    .accentColor(BroadcastColors.accent)
             }
             
             // Pan X & Y
@@ -353,12 +358,12 @@ public struct InputSettingsSheet: View {
                 input.panY = 0
                 input.zoom = 1.0
             }
-            .font(.system(size: 10, weight: .semibold))
+            .font(.system(size: 11, weight: .semibold))
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background(BroadcastColors.cardBg)
             .foregroundColor(BroadcastColors.textSecondary)
-            .clipShape(RoundedRectangle(cornerRadius: 3))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
             .buttonStyle(.plain)
         }
     }
@@ -379,7 +384,7 @@ public struct InputSettingsSheet: View {
                         .font(.system(size: 11, weight: .bold))
                         .foregroundColor(BroadcastColors.textPrimary)
                     Text("Automatically unmute when switched to Program and mute when taken off air")
-                        .font(.system(size: 9))
+                        .font(.system(size: 11))
                         .foregroundColor(BroadcastColors.textMuted)
                 }
             }
@@ -392,11 +397,12 @@ public struct InputSettingsSheet: View {
                         .foregroundColor(BroadcastColors.textSecondary)
                     Spacer()
                     Text(String(format: "%.1f dB", input.audioGain))
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .monospacedDigit()
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(BroadcastColors.textPrimary)
                 }
                 Slider(value: $input.audioGain, in: -30.0...12.0, step: 0.5)
-                    .accentColor(BroadcastColors.cueCyan)
+                    .accentColor(BroadcastColors.accent)
             }
         }
     }
@@ -410,7 +416,7 @@ public struct InputSettingsSheet: View {
                         .font(.system(size: 11, weight: .bold))
                         .foregroundColor(BroadcastColors.textPrimary)
                     Text("Removes solid green or blue backdrop for transparent overlays")
-                        .font(.system(size: 9))
+                        .font(.system(size: 11))
                         .foregroundColor(BroadcastColors.textMuted)
                 }
             }
@@ -425,23 +431,23 @@ public struct InputSettingsSheet: View {
                     Button("Green Screen") {
                         // Preset green
                     }
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(Color.green.opacity(0.8))
                     .foregroundColor(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
                     .buttonStyle(.plain)
                     
                     Button("Blue Screen") {
                         // Preset blue
                     }
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(Color.blue.opacity(0.8))
                     .foregroundColor(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
                     .buttonStyle(.plain)
                 }
             }
@@ -460,17 +466,17 @@ public struct TabPill: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.system(size: 9))
+                    .font(.system(size: 11))
                 Text(title)
-                    .font(.system(size: 10, weight: isSelected ? .bold : .medium))
+                    .font(.system(size: 11, weight: isSelected ? .bold : .medium))
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(isSelected ? BroadcastColors.surfaceBg : Color.clear)
             .foregroundColor(isSelected ? .white : BroadcastColors.textMuted)
-            .clipShape(RoundedRectangle(cornerRadius: 3))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
             .overlay(
-                RoundedRectangle(cornerRadius: 3)
+                RoundedRectangle(cornerRadius: 4)
                     .stroke(isSelected ? BroadcastColors.borderMedium : Color.clear, lineWidth: 1)
             )
         }

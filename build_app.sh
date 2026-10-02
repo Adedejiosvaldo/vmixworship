@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-echo "=== Building AetherCast Studio (vMix + EasyWorship Unified) ==="
+echo "=== Building AetherCast Studio ==="
 swift build -c release
 
 echo "=== Packaging AetherCast.app ==="

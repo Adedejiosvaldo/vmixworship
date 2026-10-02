@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Authentic vMix-style Docked Audio Mixer
+/// Audio mixer docked beside the inputs on the Switcher
 /// Sits directly to the right of the Video Input Matrix on the main switcher deck.
-public struct VMixDockedAudioMixerView: View {
+public struct AudioMixerPanel: View {
     @ObservedObject public var audio: AudioMixerEngine
     @State private var isCollapsed: Bool = false
     
@@ -19,7 +19,7 @@ public struct VMixDockedAudioMixerView: View {
                     .frame(width: 6, height: 6)
                 
                 Text("AUDIO MIXER")
-                    .font(.system(size: 10, weight: .black, design: .monospaced))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundColor(BroadcastColors.textPrimary)
                 
                 Spacer()
@@ -31,11 +31,11 @@ public struct VMixDockedAudioMixerView: View {
                     }
                 }) {
                     Image(systemName: "speaker.slash.fill")
-                        .font(.system(size: 8))
+                        .font(.system(size: 11))
                         .foregroundColor(BroadcastColors.textMuted)
                         .padding(3)
                         .background(BroadcastColors.surfaceBg)
-                        .clipShape(RoundedRectangle(cornerRadius: 2))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
                 .buttonStyle(.plain)
                 .help("Mute all audio channels")
@@ -48,13 +48,13 @@ public struct VMixDockedAudioMixerView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     // 1. MASTER STRIP (Green Accent)
-                    VMixMasterStrip(audio: audio)
+                    MasterStrip(audio: audio)
                     
                     Divider().background(BroadcastColors.borderMedium)
                     
                     // 2. INPUT CHANNELS STRIPS
                     ForEach(Array(audio.channels.enumerated()), id: \.element.id) { index, channel in
-                        VMixChannelStrip(
+                        ChannelStrip(
                             channel: Binding(
                                 get: { audio.channels[index] },
                                 set: { audio.channels[index] = $0 }
@@ -77,30 +77,30 @@ public struct VMixDockedAudioMixerView: View {
 }
 
 /// Compact Master Output Fader & Peak Meter
-private struct VMixMasterStrip: View {
+private struct MasterStrip: View {
     @ObservedObject var audio: AudioMixerEngine
     
     var body: some View {
         VStack(spacing: 4) {
             // Strip Title
             Text("MASTER")
-                .font(.system(size: 8, weight: .black, design: .monospaced))
+                .font(.system(size: 11, weight: .bold))
                 .foregroundColor(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 2)
                 .background(BroadcastColors.previewGreen.opacity(0.85))
-                .clipShape(RoundedRectangle(cornerRadius: 2))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
             
             // Meters + Fader
             HStack(spacing: 3) {
                 // Dual LED Peak Meters
                 let isMasterClipping = audio.masterPeakLeft > 0.98 || audio.masterPeakRight > 0.98
-                VMixLEDMeter(level: audio.masterPeakLeft, isClipping: isMasterClipping)
-                VMixLEDMeter(level: audio.masterPeakRight, isClipping: isMasterClipping)
+                LEDMeter(level: audio.masterPeakLeft, isClipping: isMasterClipping)
+                LEDMeter(level: audio.masterPeakRight, isClipping: isMasterClipping)
                 
                 // Vertical Fader
                 Slider(value: $audio.masterVolume, in: 0.0...1.25)
-                    .accentColor(BroadcastColors.previewGreen)
+                    .accentColor(BroadcastColors.textPrimary)
                     .rotationEffect(.degrees(-90))
                     .frame(width: 80, height: 18)
             }
@@ -108,36 +108,38 @@ private struct VMixMasterStrip: View {
             
             // Gain Readout
             Text("\(Int(audio.masterVolume * 100))%")
-                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                .monospacedDigit()
+                .font(.system(size: 11, weight: .bold))
                 .foregroundColor(BroadcastColors.textSecondary)
         }
         .frame(width: 52)
         .padding(4)
         .background(BroadcastColors.surfaceBg)
-        .clipShape(RoundedRectangle(cornerRadius: 3))
+        .clipShape(RoundedRectangle(cornerRadius: 4))
     }
 }
 
 /// Compact Channel Strip for Video & Audio Inputs
-private struct VMixChannelStrip: View {
+private struct ChannelStrip: View {
     @Binding var channel: AudioChannel
     
     var body: some View {
         VStack(spacing: 4) {
             // Header: Channel Name
-            Text(channel.name.uppercased())
-                .font(.system(size: 8, weight: .bold, design: .monospaced))
+            Text(channel.name)
+                .font(.system(size: 11, weight: .medium))
+                .help(channel.name)
                 .foregroundColor(channel.isMuted ? BroadcastColors.textMuted : BroadcastColors.textPrimary)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 2)
                 .background(channel.isMuted ? BroadcastColors.cardBg : BroadcastColors.cardHover)
-                .clipShape(RoundedRectangle(cornerRadius: 2))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
             
             // Meters + Fader
             HStack(spacing: 3) {
                 // Peak Meter
-                VMixLEDMeter(level: channel.peakLevelLeft, isClipping: channel.isClipping)
+                LEDMeter(level: channel.peakLevelLeft, isClipping: channel.isClipping)
                 
                 // Vertical Slider
                 Slider(value: $channel.volume, in: 0.0...1.25)
@@ -153,11 +155,11 @@ private struct VMixChannelStrip: View {
                     channel.isMuted.toggle()
                 }) {
                     Text("M")
-                        .font(.system(size: 7, weight: .black, design: .monospaced))
-                        .frame(maxWidth: .infinity, minHeight: 14)
+                        .font(.system(size: 11, weight: .bold))
+                        .frame(maxWidth: .infinity, minHeight: 18)
                         .background(channel.isMuted ? BroadcastColors.programRed : BroadcastColors.cardBg)
                         .foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 2))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
                 .buttonStyle(.plain)
                 .help("Mute Channel")
@@ -166,25 +168,25 @@ private struct VMixChannelStrip: View {
                     channel.isSolo.toggle()
                 }) {
                     Text("S")
-                        .font(.system(size: 7, weight: .black, design: .monospaced))
-                        .frame(maxWidth: .infinity, minHeight: 14)
+                        .font(.system(size: 11, weight: .bold))
+                        .frame(maxWidth: .infinity, minHeight: 18)
                         .background(channel.isSolo ? BroadcastColors.overlayAmber : BroadcastColors.cardBg)
                         .foregroundColor(channel.isSolo ? .black : BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 2))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
                 .buttonStyle(.plain)
                 .help("Solo Channel")
             }
         }
-        .frame(width: 48)
+        .frame(width: 60)
         .padding(4)
         .background(BroadcastColors.surfaceBg)
-        .clipShape(RoundedRectangle(cornerRadius: 3))
+        .clipShape(RoundedRectangle(cornerRadius: 4))
     }
 }
 
 /// Broadcast 16-Segment LED Ladder Peak Meter
-private struct VMixLEDMeter: View {
+private struct LEDMeter: View {
     var level: Float
     var isClipping: Bool
     

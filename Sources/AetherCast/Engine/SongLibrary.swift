@@ -91,3 +91,133 @@ public final class SongLibrary: Sendable {
         self.defaultSongs = songs
     }
 }
+
+/// The user's song library: saved to disk, seeded with the sample songs on first launch.
+@MainActor
+public final class SongStore: ObservableObject {
+    public static let shared = SongStore()
+    
+    @Published public private(set) var songs: [Song] = []
+    
+    private var fileURL: URL {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("AetherCast", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("songs.json")
+    }
+    
+    public init() {
+        if let data = try? Data(contentsOf: fileURL), let saved = try? JSONDecoder().decode([Song].self, from: data) {
+            songs = saved
+        } else {
+            songs = SongLibrary.shared.defaultSongs
+        }
+    }
+    
+    public func contains(title: String, author: String) -> Bool {
+        songs.contains { $0.title.caseInsensitiveCompare(title) == .orderedSame && $0.author.caseInsensitiveCompare(author) == .orderedSame }
+    }
+    
+    @discardableResult
+    public func save(_ song: Song) -> Song {
+        if let idx = songs.firstIndex(where: { $0.id == song.id }) {
+            songs[idx] = song
+        } else {
+            songs.append(song)
+        }
+        songs.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        persist()
+        return song
+    }
+    
+    public func delete(_ song: Song) {
+        songs.removeAll { $0.id == song.id }
+        persist()
+    }
+    
+    private func persist() {
+        if let data = try? JSONEncoder().encode(songs) {
+            try? data.write(to: fileURL)
+        }
+    }
+}
+
+/// A song found online, before it is saved to the library.
+public struct OnlineSongResult: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let title: String
+    public let artist: String
+    public let album: String
+    public let lyrics: String
+    
+    /// Splits lyrics into slides on blank lines. Stanzas that repeat are labelled Chorus.
+    public func makeSong() -> Song {
+        let stanzas = lyrics
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: "\n\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let repeated = Set(stanzas.filter { stanza in stanzas.filter { $0 == stanza }.count > 1 })
+        var verseNumber = 0
+        let sections = stanzas.map { stanza -> SongSection in
+            if repeated.contains(stanza) {
+                return SongSection(type: .chorus, number: 0, lyrics: stanza)
+            }
+            verseNumber += 1
+            return SongSection(type: .verse, number: verseNumber, lyrics: stanza)
+        }
+        return Song(title: title, author: artist, key: "", tempo: 0, sections: sections)
+    }
+}
+
+/// Looks up song lyrics on LRCLIB (lrclib.net), a free public lyrics database. No account needed.
+public enum LyricsService {
+    private struct Record: Decodable {
+        let id: Int
+        let trackName: String
+        let artistName: String
+        let albumName: String?
+        let instrumental: Bool?
+        let plainLyrics: String?
+    }
+    
+    public enum LookupError: LocalizedError {
+        case offline
+        case server(Int)
+        
+        public var errorDescription: String? {
+            switch self {
+            case .offline: return "Couldn't reach the lyrics service. Check your internet connection."
+            case .server(let code): return "The lyrics service returned an error (\(code)). Try again shortly."
+            }
+        }
+    }
+    
+    public static func search(_ query: String) async throws -> [OnlineSongResult] {
+        var components = URLComponents(string: "https://lrclib.net/api/search")!
+        components.queryItems = [URLQueryItem(name: "q", value: query)]
+        var request = URLRequest(url: components.url!, timeoutInterval: 15)
+        request.setValue("AetherCast/1.0 (worship presentation app)", forHTTPHeaderField: "User-Agent")
+        
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            throw LookupError.offline
+        }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw LookupError.server(http.statusCode)
+        }
+        let records = try JSONDecoder().decode([Record].self, from: data)
+        var seen = Set<String>()
+        return records.compactMap { record in
+            guard record.instrumental != true, let lyrics = record.plainLyrics, !lyrics.isEmpty else { return nil }
+            // The same recording often appears on several albums; keep the first.
+            let key = "\(record.trackName.lowercased())|\(record.artistName.lowercased())"
+            guard seen.insert(key).inserted else { return nil }
+            return OnlineSongResult(id: record.id, title: record.trackName, artist: record.artistName,
+                                    album: record.albumName ?? "", lyrics: lyrics)
+        }
+    }
+}

@@ -21,7 +21,7 @@ public struct DualBusView: View {
                     }
                     Spacer()
                     Text("STANDBY")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(BroadcastColors.previewGreen)
                 }
                 
@@ -33,9 +33,9 @@ public struct DualBusView: View {
                     }
                 }
                 .aspectRatio(16/9, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 3)
+                    RoundedRectangle(cornerRadius: 4)
                         .stroke(BroadcastColors.previewGreen, lineWidth: 2)
                 )
             }
@@ -48,20 +48,19 @@ public struct DualBusView: View {
                     appState.performCut()
                 }) {
                     Text("CUT")
-                        .font(.system(size: 12, weight: .black, design: .monospaced))
+                        .font(.system(size: 12, weight: .bold))
                         .frame(width: 76, height: 34)
                         .background(
-                            RoundedRectangle(cornerRadius: 3)
+                            RoundedRectangle(cornerRadius: 4)
                                 .fill(BroadcastColors.cardHover)
                         )
                         .foregroundColor(.white)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 3)
+                            RoundedRectangle(cornerRadius: 4)
                                 .stroke(BroadcastColors.borderBright, lineWidth: 1)
                         )
                 }
                 .buttonStyle(.plain)
-                .keyboardShortcut(.space, modifiers: [])
                 
                 // AUTO Button
                 Button(action: {
@@ -69,18 +68,19 @@ public struct DualBusView: View {
                 }) {
                     VStack(spacing: 1) {
                         Text("AUTO")
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .font(.system(size: 11, weight: .bold))
                         Text("\(Int(appState.transition.durationMs))ms")
-                            .font(.system(size: 8, weight: .medium))
+                            .monospacedDigit()
+                            .font(.system(size: 11, weight: .medium))
                     }
                     .frame(width: 76, height: 34)
                     .background(
-                        RoundedRectangle(cornerRadius: 3)
+                        RoundedRectangle(cornerRadius: 4)
                             .fill(BroadcastColors.cardBg)
                     )
                     .foregroundColor(BroadcastColors.textPrimary)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 3)
+                        RoundedRectangle(cornerRadius: 4)
                             .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                     )
                 }
@@ -94,7 +94,8 @@ public struct DualBusView: View {
                     .frame(height: 80)
                     
                     Text("\(Int(appState.tBarPosition * 100))%")
-                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .monospacedDigit()
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(BroadcastColors.textMuted)
                 }
                 
@@ -120,14 +121,14 @@ public struct DualBusView: View {
                 } label: {
                     HStack(spacing: 3) {
                         Text(appState.transition.type.shortName)
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                     }
                     .frame(width: 76, height: 22)
                     .background(BroadcastColors.cardBg)
                     .foregroundColor(BroadcastColors.textSecondary)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 3)
+                        RoundedRectangle(cornerRadius: 4)
                             .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                     )
                 }
@@ -140,13 +141,13 @@ public struct DualBusView: View {
                     }
                 }) {
                     Text("FTB")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold))
                         .frame(width: 56, height: 20)
                         .background(appState.isFTB ? BroadcastColors.programRed : Color.black.opacity(0.8))
                         .foregroundColor(appState.isFTB ? .white : BroadcastColors.textMuted)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 3)
+                            RoundedRectangle(cornerRadius: 4)
                                 .stroke(appState.isFTB ? BroadcastColors.programRed : BroadcastColors.borderSubtle, lineWidth: 1)
                         )
                 }
@@ -169,100 +170,114 @@ public struct DualBusView: View {
                             .fill(BroadcastColors.programRed)
                             .frame(width: 6, height: 6)
                         Text("ON AIR")
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundColor(BroadcastColors.programRed)
                     }
                 }
                 
-                // Program Screen Box with Dynamic Transitions & Overlays
-                ZStack {
-                    Color.black
-                    
-                    GeometryReader { geo in
-                        let p = appState.tBarPosition
-                        let transType = appState.transition.type
-                        
-                        ZStack {
-                            // Under: Current Program Feed
-                            if let pgm = appState.programInput {
-                                InputRendererView(input: pgm, appState: appState, isProgramBus: true)
-                                    .offset(x: transType == .slideLeft ? -geo.size.width * p : 0)
-                                    .scaleEffect(transType == .zoom ? max(0.7, 1.0 - 0.3 * p) : 1.0)
-                                    .opacity(transType == .fade ? (1.0 - p * 0.4) : 1.0)
-                            }
-                            
-                            // Over: Incoming Preview Feed with real broadcast transition shaders
-                            if p > 0.0, let prv = appState.previewInput {
-                                Group {
-                                    switch transType {
-                                    case .cut:
-                                        if p >= 0.5 {
-                                            InputRendererView(input: prv, appState: appState, isProgramBus: false)
-                                        }
-                                    case .fade:
-                                        InputRendererView(input: prv, appState: appState, isProgramBus: false)
-                                            .opacity(p)
-                                    case .wipeLeft:
-                                        InputRendererView(input: prv, appState: appState, isProgramBus: false)
-                                            .clipShape(WipeClipShape(progress: p, fromLeft: false))
-                                    case .wipeRight:
-                                        InputRendererView(input: prv, appState: appState, isProgramBus: false)
-                                            .clipShape(WipeClipShape(progress: p, fromLeft: true))
-                                    case .slideLeft:
-                                        InputRendererView(input: prv, appState: appState, isProgramBus: false)
-                                            .offset(x: geo.size.width * (1.0 - p))
-                                    case .zoom:
-                                        InputRendererView(input: prv, appState: appState, isProgramBus: false)
-                                            .scaleEffect(0.3 + 0.7 * p)
-                                            .opacity(p)
-                                    case .stinger:
-                                        ZStack {
-                                            InputRendererView(input: prv, appState: appState, isProgramBus: false)
-                                                .clipShape(WipeClipShape(progress: p, fromLeft: true))
-                                            
-                                            // Glowing broadcast slash chevron passing across screen
-                                            Rectangle()
-                                                .fill(
-                                                    LinearGradient(
-                                                        colors: [BroadcastColors.cueCyan, BroadcastColors.programRed, Color.white],
-                                                        startPoint: .top,
-                                                        endPoint: .bottom
-                                                    )
-                                                )
-                                                .frame(width: 8)
-                                                .offset(x: -geo.size.width * 0.5 + geo.size.width * p)
-                                                .shadow(color: BroadcastColors.cueCyan, radius: 8)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    
-                    // DSK Overlays rendering directly over Program
-                    ForEach(appState.overlays) { overlay in
-                        if overlay.isActive {
-                            OverlayRenderLayer(overlay: overlay, appState: appState)
-                        }
-                    }
-                    
-                    // FTB Blackout
-                    if appState.isFTB {
-                        Color.black
-                            .transition(.opacity)
-                    }
-                }
-                .aspectRatio(16/9, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 3)
-                        .stroke(BroadcastColors.programRed, lineWidth: 2)
-                )
+                ProgramOutputView(appState: appState)
+                    .aspectRatio(16/9, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4)
+                            .stroke(BroadcastColors.programRed, lineWidth: 2)
+                    )
             }
             .frame(maxWidth: .infinity)
         }
         .padding(10)
         .studioCard()
+    }
+}
+
+/// The program bus composition: program input, transition, overlays and FTB.
+/// Used by the on-screen Program monitor and by the recorder/streamer, so what is
+/// recorded and streamed is exactly what the operator sees.
+public struct ProgramOutputView: View {
+    @ObservedObject public var appState: AppState
+    
+    public init(appState: AppState) {
+        self.appState = appState
+    }
+    
+    public var body: some View {
+        ZStack {
+            Color.black
+            
+            GeometryReader { geo in
+                let p = appState.tBarPosition
+                let transType = appState.transition.type
+                
+                ZStack {
+                    // Under: Current Program Feed
+                    if let pgm = appState.programInput {
+                        InputRendererView(input: pgm, appState: appState, isProgramBus: true)
+                            .offset(x: transType == .slideLeft ? -geo.size.width * p : 0)
+                            .scaleEffect(transType == .zoom ? max(0.7, 1.0 - 0.3 * p) : 1.0)
+                            .opacity(transType == .fade ? (1.0 - p * 0.4) : 1.0)
+                    }
+                    
+                    // Over: Incoming Preview Feed with real broadcast transition shaders
+                    if p > 0.0, let prv = appState.previewInput {
+                        Group {
+                            switch transType {
+                            case .cut:
+                                if p >= 0.5 {
+                                    InputRendererView(input: prv, appState: appState, isProgramBus: false)
+                                }
+                            case .fade:
+                                InputRendererView(input: prv, appState: appState, isProgramBus: false)
+                                    .opacity(p)
+                            case .wipeLeft:
+                                InputRendererView(input: prv, appState: appState, isProgramBus: false)
+                                    .clipShape(WipeClipShape(progress: p, fromLeft: false))
+                            case .wipeRight:
+                                InputRendererView(input: prv, appState: appState, isProgramBus: false)
+                                    .clipShape(WipeClipShape(progress: p, fromLeft: true))
+                            case .slideLeft:
+                                InputRendererView(input: prv, appState: appState, isProgramBus: false)
+                                    .offset(x: geo.size.width * (1.0 - p))
+                            case .zoom:
+                                InputRendererView(input: prv, appState: appState, isProgramBus: false)
+                                    .scaleEffect(0.3 + 0.7 * p)
+                                    .opacity(p)
+                            case .stinger:
+                                ZStack {
+                                    InputRendererView(input: prv, appState: appState, isProgramBus: false)
+                                        .clipShape(WipeClipShape(progress: p, fromLeft: true))
+                                    
+                                    // Glowing broadcast slash chevron passing across screen
+                                    Rectangle()
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [Color.white, Color.white.opacity(0.6)],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            )
+                                        )
+                                        .frame(width: 8)
+                                        .offset(x: -geo.size.width * 0.5 + geo.size.width * p)
+                                        .shadow(color: Color.white.opacity(0.6), radius: 8)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // Overlays rendered directly over Program
+            ForEach(appState.overlays) { overlay in
+                if overlay.isActive {
+                    OverlayRenderLayer(overlay: overlay, appState: appState)
+                }
+            }
+            
+            // FTB Blackout
+            if appState.isFTB {
+                Color.black
+                    .transition(.opacity)
+            }
+        }
     }
 }
 
@@ -296,6 +311,7 @@ public struct InputRendererView: View {
     @ObservedObject public var appState: AppState
     @ObservedObject private var captureManager = CaptureManager.shared
     public var isProgramBus: Bool
+    @Environment(\.isOffscreenRender) private var isOffscreenRender
     
     public var body: some View {
         GeometryReader { geo in
@@ -315,7 +331,16 @@ public struct InputRendererView: View {
                     }
                     
                 case .videoFile:
-                    if let url = input.fileURL, let player = VideoPlayerEngine.shared.player(for: input.id, url: url) {
+                    if isOffscreenRender {
+                        // Player layers can't be captured off-screen; draw the current decoded frame instead.
+                        if let frame = VideoPlayerEngine.shared.currentFrame(for: input.id, url: input.fileURL) {
+                            Image(decorative: frame, scale: 1.0, orientation: .up)
+                                .resizable()
+                                .aspectRatio(contentMode: input.aspectRatioMode == .fill ? .fill : .fit)
+                        } else {
+                            Color.black
+                        }
+                    } else if let url = input.fileURL, let player = VideoPlayerEngine.shared.player(for: input.id, url: url) {
                         VideoFilePlayerRepresentable(player: player)
                     } else {
                         MotionBackgroundView(pattern: .celestialNebula, animated: true)
@@ -325,7 +350,7 @@ public struct InputRendererView: View {
                     MotionBackgroundView(pattern: .broadcastCameraSweep, animated: true)
                     
                 case .presentation:
-                    SlideRendererView(fusion: appState.fusion, isLowerThirdOnly: false)
+                    SlideRendererView(fusion: appState.fusion, destination: .stream)
                     
                 case .motionLoop:
                     let pattern = SyntheticPatternType(rawValue: input.motionSeed) ?? .celestialNebula
@@ -336,6 +361,15 @@ public struct InputRendererView: View {
                     
                 case .countdown:
                     MotionBackgroundView(pattern: .digitalCountdown, animated: true)
+                    
+                case .image:
+                    if let url = input.fileURL, let image = MediaImageCache.image(at: url) {
+                        Image(nsImage: image)
+                            .resizable()
+                            .aspectRatio(contentMode: input.aspectRatioMode == .fill ? .fill : .fit)
+                    } else {
+                        Color.black
+                    }
                     
                 case .solidColor:
                     Color(red: 0.05, green: 0.05, blue: 0.08)
@@ -351,7 +385,7 @@ public struct InputRendererView: View {
     }
 }
 
-// Overlay Render Layer for DSK 1-4
+// Overlay render layer (lower third, picture-in-picture)
 public struct OverlayRenderLayer: View {
     public var overlay: OverlayChannel
     @ObservedObject public var appState: AppState
@@ -361,25 +395,11 @@ public struct OverlayRenderLayer: View {
             Group {
                 switch overlay.placement {
                 case .lowerThird:
-                    VStack {
-                        Spacer()
+                    // When Program is already the full-screen slides, a lower third would just repeat them.
+                    if appState.programInput?.type != .presentation {
                         BroadcastLowerThirdView(fusion: appState.fusion)
-                            .padding(.horizontal, 24)
-                            .padding(.bottom, 16)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    
-                case .lowerThirdSide:
-                    VStack {
-                        Spacer()
-                        HStack {
-                            Spacer()
-                            BroadcastSideCardView(title: overlay.customTitle ?? "Church Announcement")
-                                .padding(.trailing, 20)
-                                .padding(.bottom, 16)
-                        }
-                    }
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
                     
                 case .pictureInPicture:
                     VStack {
@@ -387,14 +407,12 @@ public struct OverlayRenderLayer: View {
                             Spacer()
                             ZStack {
                                 Color.black
-                                MotionBackgroundView(pattern: .broadcastCameraSweep, animated: true)
-                                VStack {
-                                    Spacer()
-                                    Text("ASL SIGNER")
-                                        .font(.system(size: 8, weight: .bold))
-                                        .padding(.horizontal, 4)
-                                        .background(Color.black.opacity(0.7))
-                                        .foregroundColor(.white)
+                                if let input = appState.inputs.first(where: { $0.id == overlay.assignedInputId }) {
+                                    InputRendererView(input: input, appState: appState, isProgramBus: true)
+                                } else {
+                                    Text("Choose a picture-in-picture input")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(BroadcastColors.textSecondary)
                                 }
                             }
                             .frame(width: geo.size.width * 0.26, height: geo.size.height * 0.26)
@@ -409,30 +427,7 @@ public struct OverlayRenderLayer: View {
                     }
                     .transition(.scale.combined(with: .opacity))
                     
-                case .topBanner:
-                    VStack {
-                        HStack {
-                            Text("GRACE SANCTUARY • LIVE SERVICE")
-                                .font(.system(size: 9, weight: .bold))
-                                .tracking(1)
-                                .foregroundColor(.white)
-                            Spacer()
-                            Text(appState.liveClock)
-                                .font(.system(size: 9, weight: .medium, design: .monospaced))
-                                .foregroundColor(BroadcastColors.textSecondary)
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 5)
-                        .background(Color.black.opacity(0.9))
-                        .overlay(
-                            Rectangle().fill(BroadcastColors.borderMedium).frame(height: 1),
-                            alignment: .bottom
-                        )
-                        Spacer()
-                    }
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                    
-                case .splitScreen, .fullScreen:
+                case .lowerThirdSide, .topBanner, .splitScreen, .fullScreen:
                     EmptyView()
                 }
             }
@@ -441,75 +436,60 @@ public struct OverlayRenderLayer: View {
     }
 }
 
-// Sleek Professional Frosted Broadcast Lower Third
+/// Broadcast lower third for the live lyric or scripture. Every size is a fraction of the
+/// frame, so it looks the same on the Program monitor, in recordings and on the stream.
 public struct BroadcastLowerThirdView: View {
     @ObservedObject public var fusion: FusionEngine
     
     public var body: some View {
-        if !fusion.isTextCleared && !fusion.isBlackout && !fusion.lowerThirdTitle.isEmpty {
-            HStack(alignment: .center, spacing: 12) {
-                // Subtle accent bar
-                RoundedRectangle(cornerRadius: 1)
-                    .fill(BroadcastColors.borderBright)
-                    .frame(width: 3)
-                
-                VStack(alignment: .leading, spacing: 3) {
-                    if !fusion.lowerThirdBadge.isEmpty {
-                        Text(fusion.lowerThirdBadge.uppercased())
-                            .font(.system(size: 9, weight: .bold))
-                            .tracking(1.2)
-                            .foregroundColor(BroadcastColors.textSecondary)
+        GeometryReader { geo in
+            let h = geo.size.height
+            if !fusion.isTextCleared && !fusion.isBlackout && !fusion.lowerThirdTitle.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Spacer(minLength: 0)
+                    HStack(spacing: 0) {
+                        Rectangle()
+                            .fill(Color.white)
+                            .frame(width: max(2, h * 0.007))
+                        
+                        VStack(alignment: .leading, spacing: h * 0.008) {
+                            if !fusion.lowerThirdBadge.isEmpty {
+                                Text(fusion.lowerThirdBadge.uppercased())
+                                    .font(.system(size: h * 0.026, weight: .bold))
+                                    .tracking(h * 0.002)
+                                    .foregroundColor(.white.opacity(0.75))
+                            }
+                            Text(fusion.lowerThirdTitle)
+                                .font(.system(size: h * 0.042, weight: .semibold))
+                                .foregroundColor(.white)
+                                .lineLimit(3)
+                                .minimumScaleFactor(0.6)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if !fusion.lowerThirdSubtitle.isEmpty {
+                                Text(fusion.lowerThirdSubtitle)
+                                    .font(.system(size: h * 0.024))
+                                    .foregroundColor(.white.opacity(0.65))
+                                    .lineLimit(1)
+                            }
+                        }
+                        .padding(.horizontal, h * 0.03)
+                        .padding(.vertical, h * 0.022)
                     }
-                    
-                    Text(fusion.lowerThirdTitle)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.white)
-                        .shadow(color: Color.black.opacity(0.8), radius: 2)
-                        .lineLimit(2)
-                    
-                    if !fusion.lowerThirdSubtitle.isEmpty {
-                        Text(fusion.lowerThirdSubtitle)
-                            .font(.system(size: 10, weight: .regular))
-                            .foregroundColor(BroadcastColors.textMuted)
-                    }
+                    .fixedSize(horizontal: false, vertical: true) // hug the text; the bar must not stretch the box
+                    .frame(maxWidth: geo.size.width * 0.72, alignment: .leading)
+                    .background(
+                        LinearGradient(
+                            colors: [Color.black.opacity(0.85), Color.black.opacity(0.6)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .shadow(color: .black.opacity(0.4), radius: h * 0.01)
+                    .padding(.leading, geo.size.width * 0.05)
+                    .padding(.bottom, h * 0.08)
                 }
-                
-                Spacer()
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .bottomLeading)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(Color(red: 0.10, green: 0.11, blue: 0.13).opacity(0.92))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 4)
-                    .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-            )
         }
-    }
-}
-
-// Broadcast Side Card for DSK
-public struct BroadcastSideCardView: View {
-    public var title: String
-    
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text("NOTICE")
-                .font(.system(size: 8, weight: .bold))
-                .tracking(1)
-                .foregroundColor(BroadcastColors.textMuted)
-            Text(title)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(.white)
-        }
-        .padding(8)
-        .background(Color.black.opacity(0.88))
-        .clipShape(RoundedRectangle(cornerRadius: 3))
-        .overlay(
-            RoundedRectangle(cornerRadius: 3)
-                .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-        )
     }
 }

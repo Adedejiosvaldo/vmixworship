@@ -15,7 +15,7 @@ public struct FOHProjectorView: View {
             switch routing.fohSource {
             case .cleanSlides:
                 // Traditional Church Sanctuary Projector (Clean full-screen lyrics & scripture)
-                SlideRendererView(fusion: appState.fusion, isLowerThirdOnly: false)
+                SlideRendererView(fusion: appState.fusion, destination: .projector)
                     .ignoresSafeArea()
                 
             case .programBus:

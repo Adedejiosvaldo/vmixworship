@@ -18,8 +18,8 @@ public struct OutputSettingsSheet: View {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.up.right.video.fill")
                         .foregroundColor(BroadcastColors.programRed)
-                    Text("OUTPUT & BROADCAST ROUTING MANAGER")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    Text("OUTPUTS")
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(.white)
                 }
                 
@@ -33,7 +33,7 @@ public struct OutputSettingsSheet: View {
                 .padding(.vertical, 4)
                 .background(BroadcastColors.cardBg)
                 .foregroundColor(BroadcastColors.textPrimary)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 14)
@@ -90,7 +90,7 @@ public struct OutputSettingsSheet: View {
                 .foregroundColor(BroadcastColors.textPrimary)
             
             Text("Route live video, slides, or camera feeds to external projectors, TVs, or video walls connected to your Mac.")
-                .font(.system(size: 10))
+                .font(.system(size: 11))
                 .foregroundColor(BroadcastColors.textMuted)
             
             // Target Physical Screen Picker
@@ -105,8 +105,8 @@ public struct OutputSettingsSheet: View {
                     Button("Refresh Displays") {
                         routing.refreshScreens()
                     }
-                    .font(.system(size: 9))
-                    .foregroundColor(BroadcastColors.cueCyan)
+                    .font(.system(size: 11))
+                    .foregroundColor(BroadcastColors.textSecondary)
                     .buttonStyle(.plain)
                 }
                 
@@ -134,8 +134,8 @@ public struct OutputSettingsSheet: View {
                 .pickerStyle(.segmented)
                 
                 Text(routing.fohSource.shortDescription)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundColor(BroadcastColors.cueCyan)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(BroadcastColors.textSecondary)
             }
             .padding(10)
             .studioCard()
@@ -152,7 +152,7 @@ public struct OutputSettingsSheet: View {
                     .font(.system(size: 11, weight: .bold))
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
-                    .background(routing.isFOHFullscreenActive ? BroadcastColors.programRed : Color(red: 0.12, green: 0.35, blue: 0.22))
+                    .background(routing.isFOHFullscreenActive ? BroadcastColors.programRed : BroadcastColors.accent)
                     .foregroundColor(.white)
                     .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
@@ -189,7 +189,7 @@ public struct OutputSettingsSheet: View {
                 .foregroundColor(BroadcastColors.textPrimary)
             
             Text("Dedicated stage monitor display showing singers and pastors: current lyrics, next slide preview, stage countdown timer, live clock, and nursery alerts.")
-                .font(.system(size: 10))
+                .font(.system(size: 11))
                 .foregroundColor(BroadcastColors.textMuted)
             
             VStack(alignment: .leading, spacing: 6) {
@@ -255,7 +255,7 @@ public struct OutputSettingsSheet: View {
                 .foregroundColor(BroadcastColors.textPrimary)
             
             Text("Exposes the 1080p60 Program mix as a virtual webcam driver on macOS. Any video calling app (Zoom, Teams, Google Meet) can select 'AetherCast Virtual Camera' as its video source.")
-                .font(.system(size: 10))
+                .font(.system(size: 11))
                 .foregroundColor(BroadcastColors.textMuted)
             
             HStack(spacing: 12) {
@@ -264,14 +264,14 @@ public struct OutputSettingsSheet: View {
                 }) {
                     HStack(spacing: 6) {
                         Circle()
-                            .fill(routing.isVirtualCameraActive ? BroadcastColors.previewGreen : Color.white.opacity(0.3))
+                            .fill(routing.isVirtualCameraActive ? BroadcastColors.accent : Color.white.opacity(0.3))
                             .frame(width: 8, height: 8)
                         Text(routing.isVirtualCameraActive ? "Stop Virtual Camera" : "Start Virtual Camera")
                     }
                     .font(.system(size: 11, weight: .bold))
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
-                    .background(routing.isVirtualCameraActive ? Color(red: 0.12, green: 0.35, blue: 0.22) : BroadcastColors.cardBg)
+                    .background(routing.isVirtualCameraActive ? BroadcastColors.accent : BroadcastColors.cardBg)
                     .foregroundColor(.white)
                     .clipShape(RoundedRectangle(cornerRadius: 4))
                     .overlay(
@@ -281,9 +281,9 @@ public struct OutputSettingsSheet: View {
                 }
                 .buttonStyle(.plain)
                 
-                Text(routing.isVirtualCameraActive ? "VIRTUAL CAMERA ACTIVE: Streaming Program to system apps" : "INACTIVE")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundColor(routing.isVirtualCameraActive ? BroadcastColors.previewGreen : BroadcastColors.textMuted)
+                Text(routing.isVirtualCameraActive ? "VIRTUAL CAMERA ACTIVE: Streaming Program to system apps" : "Off")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(routing.isVirtualCameraActive ? BroadcastColors.accent : BroadcastColors.textMuted)
             }
             .padding(12)
             .studioCard()
@@ -303,17 +303,17 @@ public struct OutputSettingsSheet: View {
                     HStack {
                         Image(systemName: "antenna.radiowaves.left.and.right")
                             .foregroundColor(BroadcastColors.programRed)
-                        Text("RTMP / SRT STREAM")
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        Text("STREAM")
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundColor(BroadcastColors.textPrimary)
                     }
                     
                     Text("Destination: \(appState.broadcast.streamPlatform.rawValue)")
-                        .font(.system(size: 10))
+                        .font(.system(size: 11))
                         .foregroundColor(BroadcastColors.textSecondary)
                     
                     Text("Bitrate: \(appState.broadcast.targetBitrateKbps) kbps • 60 FPS")
-                        .font(.system(size: 10, design: .monospaced))
+                        .font(.system(size: 11))
                         .foregroundColor(BroadcastColors.textMuted)
                     
                     Button(action: {
@@ -323,14 +323,14 @@ public struct OutputSettingsSheet: View {
                             Circle()
                                 .fill(appState.broadcast.isStreaming ? BroadcastColors.programRed : Color.white.opacity(0.3))
                                 .frame(width: 6, height: 6)
-                            Text(appState.broadcast.isStreaming ? "STOP STREAM" : "START STREAM")
+                            Text(appState.broadcast.isStreaming ? "Stop Stream" : "Start Stream")
                         }
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(appState.broadcast.isStreaming ? BroadcastColors.programRed : BroadcastColors.cardBg)
                         .foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                     }
                     .buttonStyle(.plain)
                 }
@@ -343,17 +343,18 @@ public struct OutputSettingsSheet: View {
                     HStack {
                         Image(systemName: "record.circle.fill")
                             .foregroundColor(BroadcastColors.programRed)
-                        Text("MASTER RECORDING")
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        Text("RECORDING")
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundColor(BroadcastColors.textPrimary)
                     }
                     
                     Text("Format: ProRes 422 / H.264 MP4")
-                        .font(.system(size: 10))
+                        .font(.system(size: 11))
                         .foregroundColor(BroadcastColors.textSecondary)
                     
-                    Text(appState.broadcast.isRecording ? "Duration: \(appState.broadcast.telemetry.formattedRecordTime)" : "Status: Ready")
-                        .font(.system(size: 10, design: .monospaced))
+                    Text(appState.broadcast.isRecording ? "Duration: \(appState.broadcast.formattedRecordTime)" : "Status: Ready")
+                        .monospacedDigit()
+                        .font(.system(size: 11))
                         .foregroundColor(BroadcastColors.textMuted)
                     
                     Button(action: {
@@ -363,14 +364,14 @@ public struct OutputSettingsSheet: View {
                             Circle()
                                 .fill(appState.broadcast.isRecording ? BroadcastColors.programRed : Color.white.opacity(0.3))
                                 .frame(width: 6, height: 6)
-                            Text(appState.broadcast.isRecording ? "STOP RECORDING" : "RECORD TO DISK")
+                            Text(appState.broadcast.isRecording ? "Stop Recording" : "Start Recording")
                         }
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(appState.broadcast.isRecording ? BroadcastColors.cardHover : BroadcastColors.cardBg)
                         .foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                     }
                     .buttonStyle(.plain)
                 }
@@ -393,17 +394,17 @@ public struct OutputTabItem: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.system(size: 9))
+                    .font(.system(size: 11))
                 Text(title)
-                    .font(.system(size: 10, weight: isSelected ? .bold : .medium))
+                    .font(.system(size: 11, weight: isSelected ? .bold : .medium))
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(isSelected ? BroadcastColors.surfaceBg : Color.clear)
             .foregroundColor(isSelected ? .white : BroadcastColors.textMuted)
-            .clipShape(RoundedRectangle(cornerRadius: 3))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
             .overlay(
-                RoundedRectangle(cornerRadius: 3)
+                RoundedRectangle(cornerRadius: 4)
                     .stroke(isSelected ? BroadcastColors.borderMedium : Color.clear, lineWidth: 1)
             )
         }

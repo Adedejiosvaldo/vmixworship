@@ -3,21 +3,17 @@ import SwiftUI
 import Combine
 
 public enum PresentationProjectionMode: String, CaseIterable, Identifiable, Sendable {
-    case both = "Both (FOH + Stream Lower-Third)"
-    case fohOnly = "FOH Projector Only"
-    case streamOnly = "Live Stream Only"
-    case off = "Display Blackout"
+    case both = "Projector + Stream"
+    case fohOnly = "Projector Only"
+    case streamOnly = "Stream Only"
     
     public var id: String { rawValue }
-    
-    public var badgeColor: Color {
-        switch self {
-        case .both: return BroadcastColors.cueCyan
-        case .fohOnly: return BroadcastColors.worshipPurple
-        case .streamOnly: return BroadcastColors.overlayAmber
-        case .off: return Color.gray
-        }
-    }
+}
+
+/// Where a slide render is going; used to honour `PresentationProjectionMode`.
+public enum SlideDestination: Sendable {
+    case projector
+    case stream
 }
 
 @MainActor
@@ -33,6 +29,13 @@ public final class FusionEngine: ObservableObject {
     @Published public var activeSlide: PresentationSlide?
     @Published public var projectionMode: PresentationProjectionMode = .both
     
+    public func showsSlides(on destination: SlideDestination) -> Bool {
+        switch (projectionMode, destination) {
+        case (.fohOnly, .stream), (.streamOnly, .projector): return false
+        default: return true
+        }
+    }
+    
     // Cued Presentation State (Standby Preview Deck)
     @Published public var cuedItem: ScheduleItem?
     @Published public var cuedSlide: PresentationSlide?
@@ -42,125 +45,110 @@ public final class FusionEngine: ObservableObject {
     @Published public var isBlackout: Bool = false
     @Published public var isTextCleared: Bool = false
     @Published public var isLogoActive: Bool = false
-    @Published public var isLowerThirdArmedOnDSK1: Bool = true
     
     // Lower Third Styling
     @Published public var lowerThirdTitle: String = ""
     @Published public var lowerThirdSubtitle: String = ""
     @Published public var lowerThirdBadge: String = ""
     
-    public init() {
-        buildDefaultSchedule()
+    /// Starts with an empty schedule; schedules come from the open setup file.
+    public init() {}
+    
+    // MARK: - Schedule editing
+    
+    /// Replaces the schedule (e.g. when a setup file is opened) and clears live/cued state.
+    public func loadSchedule(_ items: [ScheduleItem]) {
+        schedule = items
+        selectedScheduleItemId = items.first?.id
+        activeItem = nil
+        activeSlide = nil
+        cuedItem = items.first
+        cuedSlide = items.first?.slides.first
+        cuedSlideIndex = 0
+        updateLowerThirdFormatted()
     }
     
+    public func addItem(_ item: ScheduleItem, after afterId: UUID? = nil) {
+        if let afterId, let idx = schedule.firstIndex(where: { $0.id == afterId }) {
+            schedule.insert(item, at: idx + 1)
+        } else {
+            schedule.append(item)
+        }
+        cueSlide(item: item, slideIndex: 0)
+    }
+    
+    /// Saves edits to an item and refreshes it wherever it is cued or live.
+    public func updateItem(_ item: ScheduleItem) {
+        guard let idx = schedule.firstIndex(where: { $0.id == item.id }) else { return }
+        schedule[idx] = item
+        if cuedItem?.id == item.id {
+            cuedItem = item
+            cuedSlideIndex = min(cuedSlideIndex, max(0, item.slides.count - 1))
+            cuedSlide = item.slides.indices.contains(cuedSlideIndex) ? item.slides[cuedSlideIndex] : nil
+        }
+        if activeItem?.id == item.id {
+            var live = item
+            live.activeSlideIndex = min(activeItem?.activeSlideIndex ?? 0, max(0, item.slides.count - 1))
+            activeItem = live
+            activeSlide = live.currentSlide
+            updateLowerThirdFormatted()
+        }
+    }
+    
+    public func duplicateItem(_ id: UUID) {
+        guard let item = schedule.first(where: { $0.id == id }) else { return }
+        addItem(item.duplicated(), after: id)
+    }
+    
+    public func removeItem(_ id: UUID) {
+        schedule.removeAll { $0.id == id }
+        if cuedItem?.id == id {
+            cuedItem = schedule.first
+            cuedSlideIndex = 0
+            cuedSlide = schedule.first?.slides.first
+        }
+        if activeItem?.id == id {
+            activeItem = nil
+            activeSlide = nil
+            updateLowerThirdFormatted()
+        }
+    }
+    
+    public func moveItem(_ id: UUID, by offset: Int) {
+        guard let idx = schedule.firstIndex(where: { $0.id == id }) else { return }
+        let target = idx + offset
+        guard schedule.indices.contains(target) else { return }
+        schedule.swapAt(idx, target)
+    }
+    
+    /// Sample service used by "Restore Church Sunday Template".
     public func buildDefaultSchedule() {
         var items: [ScheduleItem] = []
         
-        // 1. Pre-Service Countdown
         items.append(ScheduleItem(
-            title: "Pre-Service Countdown",
-            subtitle: "5:00 Service Countdown Video Loop",
-            type: .countdown,
-            slides: [
-                PresentationSlide(
-                    title: "Countdown Loop",
-                    bodyText: "Service Starts in 5:00\nPlease find your seats",
-                    headerText: "SUNDAY MORNING WORSHIP",
-                    backgroundMotionIndex: 5
-                )
-            ]
+            title: "Welcome",
+            subtitle: "Pre-service",
+            type: .media,
+            slides: [PresentationSlide(title: "Welcome", bodyText: "Welcome\nThe service will begin shortly")]
         ))
         
-        // 2. Worship Song 1: Way Maker
-        let wayMaker = SongLibrary.shared.defaultSongs[0]
-        let wayMakerSlides = wayMaker.sections.map { sec in
-            PresentationSlide(
-                title: sec.label,
-                bodyText: sec.lyrics,
-                headerText: "\(wayMaker.title) • \(wayMaker.key)",
-                footerText: "CCLI Song # \(wayMaker.ccliNumber)",
-                backgroundMotionIndex: 0
-            )
+        for song in SongLibrary.shared.defaultSongs.prefix(2) {
+            items.append(ScheduleItem.song(song))
         }
-        items.append(ScheduleItem(
-            title: "Song: Way Maker",
-            subtitle: "\(wayMaker.author) (Key of \(wayMaker.key))",
-            type: .song,
-            slides: wayMakerSlides
-        ))
         
-        // 3. Worship Song 2: Goodness of God
-        let goodness = SongLibrary.shared.defaultSongs[2]
-        let goodnessSlides = goodness.sections.map { sec in
-            PresentationSlide(
-                title: sec.label,
-                bodyText: sec.lyrics,
-                headerText: "\(goodness.title) • \(goodness.key)",
-                footerText: "CCLI Song # \(goodness.ccliNumber)",
-                backgroundMotionIndex: 1
-            )
-        }
-        items.append(ScheduleItem(
-            title: "Song: Goodness of God",
-            subtitle: "\(goodness.author) (Key of \(goodness.key))",
-            type: .song,
-            slides: goodnessSlides
-        ))
-        
-        // 4. Scripture Reading: John 3:16-18
         let verses = BibleEngine.shared.fetchVerses(query: ScriptureQuery(book: "John", chapter: 3, startVerse: 16, endVerse: 18))
-        let scriptureSlides = verses.map { v in
-            PresentationSlide(
-                title: "\(v.book) \(v.chapter):\(v.verse)",
-                bodyText: v.text,
-                headerText: "SCRIPTURE READING",
-                footerText: "\(v.translation.rawValue)",
-                backgroundMotionIndex: 2
-            )
+        if let item = ScheduleItem.scripture(verses) {
+            items.append(item)
         }
-        items.append(ScheduleItem(
-            title: "Scripture: John 3:16-18",
-            subtitle: "Pastor Marcus Vance (KJV)",
-            type: .scripture,
-            slides: scriptureSlides
-        ))
         
-        // 5. Sermon Presentation
         items.append(ScheduleItem(
-            title: "Sermon: The Unstoppable Gospel",
-            subtitle: "Romans 8:28-39 • Pastor Marcus Vance",
+            title: "Sermon",
+            subtitle: "Main points",
             type: .sermon,
-            slides: [
-                PresentationSlide(
-                    title: "Sermon Title",
-                    bodyText: "THE UNSTOPPABLE GOSPEL\nGod is Working All Things Together",
-                    headerText: "PASTOR MARCUS VANCE",
-                    footerText: "Senior Pastor • Grace Sanctuary",
-                    backgroundMotionIndex: 3
-                ),
-                PresentationSlide(
-                    title: "Point 1",
-                    bodyText: "1. God's Purpose Cannot Be Thwarted\nHe is in control through every trial.",
-                    headerText: "ROMANS 8:28",
-                    backgroundMotionIndex: 3
-                ),
-                PresentationSlide(
-                    title: "Point 2",
-                    bodyText: "2. Nothing Can Separate Us\nNeither death, nor life, nor hardship.",
-                    headerText: "ROMANS 8:38-39",
-                    backgroundMotionIndex: 3
-                )
-            ]
+            slides: ScheduleItem.slides(fromText: "Sermon title\n\nPoint 1\n\nPoint 2", titlePrefix: "Slide")
         ))
         
-        self.schedule = items
-        self.selectedScheduleItemId = items.first?.id
-        self.activeItem = items[1] // Start live on Way Maker
-        self.activeSlide = items[1].slides.first
-        self.cuedItem = items[2]   // Start cued on Goodness of God
-        self.cuedSlide = items[2].slides.first
-        self.cuedSlideIndex = 0
-        updateLowerThirdFormatted()
+        loadSchedule(items)
     }
     
     public func cueSlide(item: ScheduleItem, slideIndex: Int) {
@@ -228,36 +216,16 @@ public final class FusionEngine: ObservableObject {
         presentQuickScripture(verses: [verse])
     }
     
-    public func presentQuickScripture(verses: [ScriptureVerse]) {
-        guard !verses.isEmpty else { return }
+    /// Puts scripture live. `startIndex` picks which verse shows first, so the arrow keys
+    /// can step through the rest of the passage.
+    public func presentQuickScripture(verses: [ScriptureVerse], startIndex: Int = 0) {
+        guard var item = ScheduleItem.scripture(verses) else { return }
+        item.activeSlideIndex = max(0, min(startIndex, item.slides.count - 1))
+        item.isLiveFOH = true
+        item.isLiveStreamOverlay = true
         
-        let first = verses[0]
-        let citation = verses.count == 1 ?
-            "\(first.book) \(first.chapter):\(first.verse)" :
-            "\(first.book) \(first.chapter):\(first.verse)-\(verses.last!.verse)"
-        
-        let slides = verses.map { v in
-            PresentationSlide(
-                title: "\(v.book) \(v.chapter):\(v.verse)",
-                bodyText: v.text,
-                headerText: "\(v.book.uppercased()) \(v.chapter):\(v.verse)",
-                footerText: "\(v.translation.code) • Holy Bible",
-                backgroundMotionIndex: 2
-            )
-        }
-        
-        let quickItem = ScheduleItem(
-            title: citation,
-            subtitle: "\(verses.count) Verse\(verses.count > 1 ? "s" : "") (\(first.translation.code))",
-            type: .scripture,
-            slides: slides,
-            activeSlideIndex: 0,
-            isLiveFOH: true,
-            isLiveStreamOverlay: true
-        )
-        
-        self.activeItem = quickItem
-        self.activeSlide = slides[0]
+        self.activeItem = item
+        self.activeSlide = item.currentSlide
         self.isBlackout = false
         self.isTextCleared = false
         

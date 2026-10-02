@@ -58,7 +58,7 @@ public struct BroadcastActionButtonStyle: ButtonStyle {
             .padding(.horizontal, 9)
             .padding(.vertical, 5)
             .background(
-                RoundedRectangle(cornerRadius: 3)
+                RoundedRectangle(cornerRadius: 4)
                     .fill(
                         isActive ? accentColor :
                         isDanger ? BroadcastColors.programRed.opacity(0.8) :
@@ -68,7 +68,7 @@ public struct BroadcastActionButtonStyle: ButtonStyle {
             )
             .foregroundColor(isActive ? .black : (isDanger ? .white : BroadcastColors.textPrimary))
             .overlay(
-                RoundedRectangle(cornerRadius: 3)
+                RoundedRectangle(cornerRadius: 4)
                     .stroke(
                         isActive ? accentColor :
                         isDanger ? BroadcastColors.programRed :

@@ -16,7 +16,7 @@ public struct MultiviewView: View {
                     HStack {
                         TallyBadge(state: .preview)
                         Text("PREVIEW")
-                            .font(.system(size: 11, weight: .black, design: .monospaced))
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundColor(BroadcastColors.previewGreen)
                         Spacer()
                     }
@@ -40,7 +40,7 @@ public struct MultiviewView: View {
                     HStack {
                         TallyBadge(state: .program)
                         Text("PROGRAM")
-                            .font(.system(size: 11, weight: .black, design: .monospaced))
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundColor(BroadcastColors.programRed)
                         Spacer()
                     }
@@ -96,9 +96,9 @@ public struct MultiviewInputTile: View {
                 // Label
                 HStack(spacing: 4) {
                     Text("\(input.channelIndex):")
-                        .font(.system(size: 9, weight: .black, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold))
                     Text(input.name)
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                 }
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
@@ -108,7 +108,7 @@ public struct MultiviewInputTile: View {
                     Color.black.opacity(0.75)
                 )
                 .foregroundColor(isProgram || isPreview ? .black : .white)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
                 .padding(4)
             }
             .aspectRatio(16/9, contentMode: .fit)

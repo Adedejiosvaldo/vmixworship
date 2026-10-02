@@ -1,7 +1,7 @@
 import SwiftUI
 
 public enum InputLayoutMode: String, CaseIterable, Identifiable {
-    case vertical = "vMix Strips"
+    case vertical = "Strips"
     case grid = "Compact Grid"
     
     public var id: String { rawValue }
@@ -14,6 +14,8 @@ public struct InputMatrixView: View {
     @State private var isAddInputSheetOpen: Bool = false
     @State private var inspectingInputId: UUID?
     @State private var selectedCategory: String = "All"
+    @State private var isDropTargeted = false
+    @State private var draggedInputId: UUID?
     private let categories = ["All", "Cameras", "Media", "Titles", "Worship"]
     
     private var filteredInputs: [VideoInput] {
@@ -21,7 +23,7 @@ public struct InputMatrixView: View {
         return appState.inputs.filter { input in
             switch selectedCategory {
             case "Cameras": return input.type == .camera || input.type == .screen
-            case "Media": return input.type == .videoFile || input.type == .motionLoop || input.type == .colorBars || input.type == .solidColor
+            case "Media": return input.type == .videoFile || input.type == .image || input.type == .motionLoop || input.type == .colorBars || input.type == .solidColor
             case "Titles": return input.type == .countdown
             case "Worship": return input.type == .presentation
             default: return true
@@ -49,6 +51,15 @@ public struct InputMatrixView: View {
         )
     }
     
+    private func loadDroppedFiles(_ providers: [NSItemProvider]) {
+        for provider in providers {
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                guard let url else { return }
+                Task { @MainActor in appState.addInputs(fromFiles: [url]) }
+            }
+        }
+    }
+    
     public var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             // Header bar: Title, Category Pills, Layout options
@@ -57,7 +68,7 @@ public struct InputMatrixView: View {
                     Image(systemName: "slider.vertical.3")
                         .foregroundColor(BroadcastColors.textSecondary)
                     Text("INPUTS")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(BroadcastColors.textPrimary)
                 }
                 
@@ -66,19 +77,19 @@ public struct InputMatrixView: View {
                     ForEach(categories, id: \.self) { cat in
                         Button(action: { selectedCategory = cat }) {
                             Text(cat)
-                                .font(.system(size: 9, weight: selectedCategory == cat ? .bold : .medium))
+                                .font(.system(size: 11, weight: selectedCategory == cat ? .bold : .medium))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 3)
                                 .background(selectedCategory == cat ? BroadcastColors.surfaceBg : Color.clear)
                                 .foregroundColor(selectedCategory == cat ? .white : BroadcastColors.textMuted)
-                                .clipShape(RoundedRectangle(cornerRadius: 2))
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
                         }
                         .buttonStyle(.plain)
                     }
                 }
                 .padding(2)
                 .background(BroadcastColors.cardBg)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
                 
                 Spacer()
                 
@@ -91,17 +102,17 @@ public struct InputMatrixView: View {
                 } label: {
                     HStack(spacing: 3) {
                         Image(systemName: "square.split.3x1.fill")
-                            .font(.system(size: 8))
+                            .font(.system(size: 11))
                         Text("\(inputsPerRow) / Row")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                     }
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
                     .background(BroadcastColors.surfaceBg)
                     .foregroundColor(BroadcastColors.textSecondary)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 3)
+                        RoundedRectangle(cornerRadius: 4)
                             .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                     )
                 }
@@ -114,12 +125,12 @@ public struct InputMatrixView: View {
                             Image(systemName: "rectangle.portrait.split.2x1")
                             Text("Strips")
                         }
-                        .font(.system(size: 9, weight: layoutMode == .vertical ? .bold : .medium))
+                        .font(.system(size: 11, weight: layoutMode == .vertical ? .bold : .medium))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3)
                         .background(layoutMode == .vertical ? BroadcastColors.surfaceBg : Color.clear)
                         .foregroundColor(layoutMode == .vertical ? .white : BroadcastColors.textMuted)
-                        .clipShape(RoundedRectangle(cornerRadius: 2))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                     }
                     .buttonStyle(.plain)
                     
@@ -128,20 +139,20 @@ public struct InputMatrixView: View {
                             Image(systemName: "square.grid.2x2")
                             Text("Grid")
                         }
-                        .font(.system(size: 9, weight: layoutMode == .grid ? .bold : .medium))
+                        .font(.system(size: 11, weight: layoutMode == .grid ? .bold : .medium))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3)
                         .background(layoutMode == .grid ? BroadcastColors.surfaceBg : Color.clear)
                         .foregroundColor(layoutMode == .grid ? .white : BroadcastColors.textMuted)
-                        .clipShape(RoundedRectangle(cornerRadius: 2))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                     }
                     .buttonStyle(.plain)
                 }
                 .padding(2)
                 .background(BroadcastColors.cardBg)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 3)
+                    RoundedRectangle(cornerRadius: 4)
                         .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                 )
             }
@@ -158,7 +169,7 @@ public struct InputMatrixView: View {
                         Text("No Video or Presentation Inputs")
                             .font(.system(size: 13, weight: .bold))
                             .foregroundColor(BroadcastColors.textPrimary)
-                        Text("Add live cameras, video files, screens, or worship slides.\nYour setup will auto-save automatically.")
+                        Text("Add cameras, screens or slides, or drop video and image files here.\nYour setup saves automatically.")
                             .font(.system(size: 11))
                             .foregroundColor(BroadcastColors.textMuted)
                             .multilineTextAlignment(.center)
@@ -177,9 +188,9 @@ public struct InputMatrixView: View {
                             .padding(.vertical, 7)
                             .background(BroadcastColors.cardHover)
                             .foregroundColor(BroadcastColors.textPrimary)
-                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 3)
+                                RoundedRectangle(cornerRadius: 4)
                                     .stroke(BroadcastColors.borderBright, lineWidth: 1)
                             )
                         }
@@ -197,9 +208,9 @@ public struct InputMatrixView: View {
                             .padding(.vertical, 7)
                             .background(BroadcastColors.cardBg)
                             .foregroundColor(BroadcastColors.textSecondary)
-                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 3)
+                                RoundedRectangle(cornerRadius: 4)
                                     .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                             )
                         }
@@ -216,8 +227,9 @@ public struct InputMatrixView: View {
                 ScrollView(.vertical, showsIndicators: true) {
                     LazyVGrid(columns: gridColumns, spacing: 8) {
                         ForEach(filteredInputs) { input in
+                            Group {
                             if layoutMode == .vertical {
-                                VMixVerticalStripView(
+                                InputStripView(
                                     input: input,
                                     appState: appState,
                                     onOpenSettings: {
@@ -239,6 +251,16 @@ public struct InputMatrixView: View {
                                     }
                                 )
                             }
+                            }
+                            // Drag a tile onto another to reorder.
+                            .opacity(draggedInputId == input.id ? 0.4 : 1)
+                            .onDrag {
+                                draggedInputId = input.id
+                                return NSItemProvider(object: input.id.uuidString as NSString)
+                            }
+                            .onDrop(of: [.text], delegate: InputReorderDropDelegate(
+                                targetId: input.id, draggedId: $draggedInputId, appState: appState
+                            ))
                         }
                     }
                     .padding(.vertical, 2)
@@ -246,71 +268,20 @@ public struct InputMatrixView: View {
                 }
                 .frame(maxHeight: .infinity)
                 
-                // vMix Bottom Hardware Dock
+                // Bottom bar
                 HStack(spacing: 8) {
                     Button(action: { isAddInputSheetOpen = true }) {
                         HStack(spacing: 4) {
                             Image(systemName: "plus.circle.fill")
                             Text("Add Input")
                         }
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(BroadcastColors.cardHover)
                         .foregroundColor(BroadcastColors.textPrimary)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
-                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(BroadcastColors.borderBright, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    
-                    Button(action: { appState.broadcast.toggleRecording() }) {
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(appState.broadcast.isRecording ? BroadcastColors.programRed : Color.white.opacity(0.3))
-                                .frame(width: 6, height: 6)
-                            Text(appState.broadcast.isRecording ? "REC \(appState.broadcast.telemetry.formattedRecordTime)" : "Record")
-                                .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(appState.broadcast.isRecording ? BroadcastColors.cardHover : BroadcastColors.cardBg)
-                        .foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
-                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(appState.broadcast.isRecording ? BroadcastColors.programRed : BroadcastColors.borderMedium, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    
-                    Button(action: { OutputRoutingManager.shared.toggleVirtualCamera() }) {
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(OutputRoutingManager.shared.isVirtualCameraActive ? BroadcastColors.previewGreen : Color.white.opacity(0.3))
-                                .frame(width: 5, height: 5)
-                            Text("External")
-                                .font(.system(size: 9, weight: .bold))
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(BroadcastColors.cardBg)
-                        .foregroundColor(BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
-                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(BroadcastColors.borderMedium, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    
-                    Button(action: { appState.broadcast.toggleStreaming() }) {
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(appState.broadcast.isStreaming ? BroadcastColors.programRed : Color.white.opacity(0.3))
-                                .frame(width: 6, height: 6)
-                            Text(appState.broadcast.isStreaming ? "LIVE" : "Stream")
-                                .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(appState.broadcast.isStreaming ? BroadcastColors.programRed : BroadcastColors.cardBg)
-                        .foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
-                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(appState.broadcast.isStreaming ? BroadcastColors.programRed : BroadcastColors.borderMedium, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(BroadcastColors.borderBright, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
                     
@@ -321,6 +292,32 @@ public struct InputMatrixView: View {
         }
         .padding(10)
         .studioCard()
+        .overlay(
+            RoundedRectangle(cornerRadius: 4)
+                .stroke(BroadcastColors.accent, lineWidth: 2)
+                .overlay(
+                    Text("Drop to add as inputs")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(8)
+                        .background(BroadcastColors.accent)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                )
+                .opacity(isDropTargeted ? 1 : 0)
+                .allowsHitTesting(false)
+        )
+        .onDrop(of: [.fileURL, .text], isTargeted: Binding(
+            get: { isDropTargeted },
+            set: { isDropTargeted = $0 && draggedInputId == nil } // only highlight for files
+        )) { providers in
+            // A tile released on empty space just ends the reorder.
+            if draggedInputId != nil {
+                draggedInputId = nil
+                return true
+            }
+            loadDroppedFiles(providers)
+            return true
+        }
         .sheet(isPresented: $isAddInputSheetOpen) {
             AddInputSheet(appState: appState)
         }
@@ -335,8 +332,8 @@ public struct InputMatrixView: View {
     }
 }
 
-// vMix-Style Vertical Channel Strip View (Responsive to Grid width)
-public struct VMixVerticalStripView: View {
+// Vertical input strip (responsive to grid width)
+public struct InputStripView: View {
     public var input: VideoInput
     @ObservedObject public var appState: AppState
     public var onOpenSettings: () -> Void
@@ -361,18 +358,18 @@ public struct VMixVerticalStripView: View {
             // Strip Header: Channel Index, Name, Settings Gear, Close X
             HStack(spacing: 4) {
                 Text("\(input.channelIndex)")
-                    .font(.system(size: 9, weight: .black, design: .monospaced))
-                    .frame(width: 16, height: 16)
+                    .font(.system(size: 11, weight: .bold))
+                    .frame(width: 20, height: 20)
                     .background(tallyState != .off ? tallyState.color : BroadcastColors.cardBg)
                     .foregroundColor(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 2))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
                 
                 Image(systemName: input.type.iconName)
-                    .font(.system(size: 8))
+                    .font(.system(size: 11))
                     .foregroundColor(BroadcastColors.textMuted)
                 
                 Text(input.name)
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundColor(BroadcastColors.textPrimary)
                     .lineLimit(1)
                 
@@ -381,7 +378,7 @@ public struct VMixVerticalStripView: View {
                 // Settings Gear Icon
                 Button(action: onOpenSettings) {
                     Image(systemName: "gearshape.fill")
-                        .font(.system(size: 8))
+                        .font(.system(size: 11))
                         .foregroundColor(BroadcastColors.textMuted)
                         .padding(2)
                 }
@@ -391,7 +388,7 @@ public struct VMixVerticalStripView: View {
                 // Delete Input (X)
                 Button(action: onDelete) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(BroadcastColors.textMuted)
                         .padding(2)
                 }
@@ -407,19 +404,19 @@ public struct VMixVerticalStripView: View {
                 // Live Tally Badge
                 if tallyState != .off {
                     Text(tallyState.label)
-                        .font(.system(size: 8, weight: .black, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold))
                         .padding(.horizontal, 4)
                         .padding(.vertical, 1)
                         .background(tallyState.color)
                         .foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 2))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                         .padding(3)
                 }
             }
             .aspectRatio(16/9, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 3))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
             .overlay(
-                RoundedRectangle(cornerRadius: 3)
+                RoundedRectangle(cornerRadius: 4)
                     .stroke(
                         isProgram ? BroadcastColors.programRed :
                         isPreview ? BroadcastColors.previewGreen :
@@ -449,51 +446,50 @@ public struct VMixVerticalStripView: View {
             
             // Audio Indicator Bar & Status
             HStack(spacing: 4) {
-                // Mini LED VU Level Bar
+                // Mini level bar driven by the input's real audio level
+                let level = CGFloat(max(0, min(1, input.audioLevel)))
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 1)
                         .fill(BroadcastColors.surfaceBg)
-                        .frame(height: 4)
-                    
                     RoundedRectangle(cornerRadius: 1)
-                        .fill(isProgram ? BroadcastColors.previewGreen : BroadcastColors.textMuted)
-                        .frame(width: isProgram ? 50 : (isPreview ? 30 : 8), height: 4)
+                        .fill(level > 0.9 ? BroadcastColors.vuRed : (level > 0.7 ? BroadcastColors.vuYellow : BroadcastColors.vuGreen))
+                        .frame(width: 60 * level)
                 }
+                .frame(width: 60, height: 4)
                 
                 Spacer()
                 
                 if input.audioFollowVideo {
                     Text("AFV")
-                        .font(.system(size: 7, weight: .black, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(BroadcastColors.textSecondary)
                 }
                 
                 if input.isLooping && input.type == .videoFile {
                     Image(systemName: "repeat")
-                        .font(.system(size: 7))
+                        .font(.system(size: 11))
                         .foregroundColor(BroadcastColors.textMuted)
                 }
             }
             .padding(.horizontal, 2)
             .padding(.top, 2)
             
-            // vMix Channel Quick Action Bar: 1 2 3 4 Overlays + Cut
+            // Quick actions: show this input picture-in-picture, or cut it straight to Program
             HStack(spacing: 2) {
-                ForEach(1...4, id: \.self) { dskNum in
-                    let isOverlayActive = appState.overlays.first(where: { $0.id == dskNum })?.isActive == true
-                    Button(action: {
-                        appState.toggleOverlay(dskNum)
-                    }) {
-                        Text("\(dskNum)")
-                            .font(.system(size: 7, weight: .bold, design: .monospaced))
-                            .frame(width: 14, height: 14)
-                            .background(isOverlayActive ? BroadcastColors.overlayAmber : BroadcastColors.cardBg)
-                            .foregroundColor(isOverlayActive ? .black : BroadcastColors.textSecondary)
-                            .clipShape(RoundedRectangle(cornerRadius: 2))
-                    }
-                    .buttonStyle(.plain)
-                    .help("Toggle DSK Overlay \(dskNum)")
+                let isPiP = appState.isPictureInPicture(input.id)
+                Button(action: {
+                    appState.togglePictureInPicture(inputId: input.id)
+                }) {
+                    Text("PiP")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 4)
+                        .frame(height: 18)
+                        .background(isPiP ? BroadcastColors.overlayAmber : BroadcastColors.cardBg)
+                        .foregroundColor(isPiP ? .black : BroadcastColors.textSecondary)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
+                .buttonStyle(.plain)
+                .help("Show this input picture-in-picture over Program")
                 
                 Spacer()
                 
@@ -501,12 +497,12 @@ public struct VMixVerticalStripView: View {
                     appState.selectProgramInput(input.channelIndex)
                 }) {
                     Text("Cut")
-                        .font(.system(size: 7, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .padding(.horizontal, 4)
-                        .frame(height: 14)
+                        .frame(height: 18)
                         .background(BroadcastColors.cardBg)
                         .foregroundColor(BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 2))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
                 .buttonStyle(.plain)
             }
@@ -556,19 +552,19 @@ public struct InputCardView: View {
                 InputRendererView(input: input, appState: appState, isProgramBus: isProgram)
                 
                 Text("\(input.channelIndex)")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .font(.system(size: 11, weight: .bold))
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1)
                     .background(tallyState != .off ? tallyState.color : Color.black.opacity(0.85))
                     .foregroundColor(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 2))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
                     .padding(3)
                 
                 HStack {
                     Spacer()
                     Button(action: onOpenSettings) {
                         Image(systemName: "gearshape.fill")
-                            .font(.system(size: 8))
+                            .font(.system(size: 11))
                             .foregroundColor(.white)
                             .padding(2)
                             .background(Color.black.opacity(0.7))
@@ -578,7 +574,7 @@ public struct InputCardView: View {
                     
                     Button(action: onDelete) {
                         Image(systemName: "xmark")
-                            .font(.system(size: 8, weight: .bold))
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundColor(.white)
                             .padding(2)
                             .background(Color.black.opacity(0.7))
@@ -589,9 +585,9 @@ public struct InputCardView: View {
                 .padding(3)
             }
             .aspectRatio(16/9, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 3))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
             .overlay(
-                RoundedRectangle(cornerRadius: 3)
+                RoundedRectangle(cornerRadius: 4)
                     .stroke(isProgram ? BroadcastColors.programRed : (isPreview ? BroadcastColors.previewGreen : BroadcastColors.borderMedium), lineWidth: 1.5)
             )
             .contentShape(Rectangle())
@@ -611,24 +607,49 @@ public struct InputCardView: View {
             
             HStack {
                 Text(input.name)
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(BroadcastColors.textPrimary)
                     .lineLimit(1)
                 Spacer()
                 if tallyState != .off {
                     Text(tallyState.label)
-                        .font(.system(size: 7, weight: .black, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold))
                         .padding(.horizontal, 3)
                         .padding(.vertical, 1)
                         .background(tallyState.color)
                         .foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 2))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
             }
         }
         .frame(maxWidth: .infinity)
         .padding(5)
         .background(BroadcastColors.surfaceBg)
-        .clipShape(RoundedRectangle(cornerRadius: 3))
+        .clipShape(RoundedRectangle(cornerRadius: 4))
+    }
+}
+
+/// Reorders inputs while a tile is dragged over another tile.
+private struct InputReorderDropDelegate: DropDelegate {
+    let targetId: UUID
+    @Binding var draggedId: UUID?
+    let appState: AppState
+    
+    func dropEntered(info: DropInfo) {
+        guard let draggedId, draggedId != targetId else { return }
+        MainActor.assumeIsolated {
+            withAnimation(.easeInOut(duration: 0.15)) {
+                appState.moveInput(id: draggedId, to: targetId)
+            }
+        }
+    }
+    
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+    
+    func performDrop(info: DropInfo) -> Bool {
+        draggedId = nil
+        return true
     }
 }

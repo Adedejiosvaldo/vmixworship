@@ -5,13 +5,23 @@ public enum InputType: String, CaseIterable, Identifiable, Codable, Sendable {
     case camera = "Camera / Capture Card"
     case videoFile = "Video File Player (MP4 / MOV)"
     case screen = "Screen / Window Share"
+    // Raw values are saved in setup files; change `title` for display, not these.
     case presentation = "Worship Presentation (EasyWorship)"
     case motionLoop = "Motion Background Generator"
     case colorBars = "SMPTE Color Bars & Tone"
     case countdown = "Service Countdown Timer"
     case solidColor = "Solid Color Matte"
+    case image = "Still Image"
     
     public var id: String { rawValue }
+    
+    /// Label shown in the UI. The raw value is stored in setup files, so it stays unchanged.
+    public var title: String {
+        switch self {
+        case .presentation: return "Presentation Slides"
+        default: return rawValue
+        }
+    }
     
     public var iconName: String {
         switch self {
@@ -23,6 +33,7 @@ public enum InputType: String, CaseIterable, Identifiable, Codable, Sendable {
         case .colorBars: return "paintpalette.fill"
         case .countdown: return "timer"
         case .solidColor: return "circle.fill"
+        case .image: return "photo"
         }
     }
 }
@@ -30,7 +41,7 @@ public enum InputType: String, CaseIterable, Identifiable, Codable, Sendable {
 public enum TallyState: String, CaseIterable, Codable, Sendable {
     case program // Red - On Air
     case preview // Green - Cued
-    case overlay // Amber - Active on DSK
+    case overlay // Amber - Active in an overlay
     case off     // Grey - Inactive
     
     public var color: Color {
@@ -46,7 +57,7 @@ public enum TallyState: String, CaseIterable, Codable, Sendable {
         switch self {
         case .program: return "PGM"
         case .preview: return "PRV"
-        case .overlay: return "DSK"
+        case .overlay: return "OVERLAY"
         case .off: return "IDLE"
         }
     }
