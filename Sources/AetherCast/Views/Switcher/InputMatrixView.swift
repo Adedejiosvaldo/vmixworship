@@ -84,12 +84,12 @@ public struct InputMatrixView: View {
                                 .foregroundColor(selectedCategory == cat ? .white : BroadcastColors.textMuted)
                                 .clipShape(RoundedRectangle(cornerRadius: 4))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.broadcastPress(scale: 0.97))
                     }
                 }
                 .padding(2)
                 .background(BroadcastColors.cardBg)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
                 
                 Spacer()
                 
@@ -283,7 +283,7 @@ public struct InputMatrixView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 4))
                         .overlay(RoundedRectangle(cornerRadius: 4).stroke(BroadcastColors.borderBright, lineWidth: 1))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.broadcastPress(scale: 0.96))
                     
                     Spacer()
                 }
@@ -355,14 +355,22 @@ public struct InputStripView: View {
     
     public var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            // Strip Header: Channel Index, Name, Settings Gear, Close X
-            HStack(spacing: 4) {
+            // Strip Header: Channel Index Plate, Name, Settings Gear, Close X
+            HStack(spacing: 5) {
                 Text("\(input.channelIndex)")
-                    .font(.system(size: 11, weight: .bold))
-                    .frame(width: 20, height: 20)
-                    .background(tallyState != .off ? tallyState.color : BroadcastColors.cardBg)
+                    .monospacedDigit()
+                    .font(.system(size: 11, weight: .black))
+                    .frame(width: 22, height: 20)
+                    .background(
+                        RoundedRectangle(cornerRadius: 3.5)
+                            .fill(tallyState != .off ? tallyState.color : Color(white: 0.16))
+                    )
                     .foregroundColor(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 3.5)
+                            .stroke(tallyState != .off ? Color.white.opacity(0.4) : BroadcastColors.borderMedium, lineWidth: 1)
+                    )
+                    .shadow(color: tallyState == .program ? BroadcastColors.tallyProgramGlow : (tallyState == .preview ? BroadcastColors.tallyPreviewGlow : Color.clear), radius: 3)
                 
                 Image(systemName: input.type.iconName)
                     .font(.system(size: 11))
@@ -378,21 +386,25 @@ public struct InputStripView: View {
                 // Settings Gear Icon
                 Button(action: onOpenSettings) {
                     Image(systemName: "gearshape.fill")
-                        .font(.system(size: 11))
+                        .font(.system(size: 10.5))
                         .foregroundColor(BroadcastColors.textMuted)
-                        .padding(2)
+                        .padding(3)
+                        .background(Color.white.opacity(0.04))
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.broadcastPress(scale: 0.94))
                 .help("Configure Input Settings")
                 
                 // Delete Input (X)
                 Button(action: onDelete) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 10.5, weight: .bold))
                         .foregroundColor(BroadcastColors.textMuted)
-                        .padding(2)
+                        .padding(3)
+                        .background(Color.white.opacity(0.04))
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.broadcastPress(scale: 0.94))
                 .help("Remove Input from Studio")
             }
             
@@ -404,19 +416,21 @@ public struct InputStripView: View {
                 // Live Tally Badge
                 if tallyState != .off {
                     Text(tallyState.label)
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
+                        .font(.system(size: 9.5, weight: .black))
+                        .tracking(0.5)
+                        .padding(.horizontal, 4.5)
+                        .padding(.vertical, 1.5)
                         .background(tallyState.color)
                         .foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                        .padding(3)
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .padding(4)
+                        .shadow(color: Color.black.opacity(0.6), radius: 2)
                 }
             }
             .aspectRatio(16/9, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .clipShape(RoundedRectangle(cornerRadius: 4.5))
             .overlay(
-                RoundedRectangle(cornerRadius: 4)
+                RoundedRectangle(cornerRadius: 4.5)
                     .stroke(
                         isProgram ? BroadcastColors.programRed :
                         isPreview ? BroadcastColors.previewGreen :
@@ -425,9 +439,9 @@ public struct InputStripView: View {
                     )
             )
             .shadow(
-                color: isProgram ? BroadcastColors.programRed.opacity(0.4) :
-                       isPreview ? BroadcastColors.previewGreen.opacity(0.4) : Color.clear,
-                radius: 4
+                color: isProgram ? BroadcastColors.tallyProgramGlow :
+                       isPreview ? BroadcastColors.tallyPreviewGlow : Color.clear,
+                radius: 5
             )
             .contentShape(Rectangle())
             .onTapGesture(count: 2) {
@@ -444,30 +458,42 @@ public struct InputStripView: View {
             )
             .help("Click to Preview • Double-click for Program (Live)")
             
-            // Audio Indicator Bar & Status
+            // Segmented 8-Bar Audio VU Meter & Status Tags
             HStack(spacing: 4) {
-                // Mini level bar driven by the input's real audio level
-                let level = CGFloat(max(0, min(1, input.audioLevel)))
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(BroadcastColors.surfaceBg)
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(level > 0.9 ? BroadcastColors.vuRed : (level > 0.7 ? BroadcastColors.vuYellow : BroadcastColors.vuGreen))
-                        .frame(width: 60 * level)
+                let lvl = Float(max(0, min(1, input.audioLevel)))
+                HStack(spacing: 1.5) {
+                    ForEach(0..<8, id: \.self) { i in
+                        let thresh = Float(i + 1) / 8.0
+                        let isLit = lvl >= thresh
+                        Rectangle()
+                            .fill(
+                                isLit ?
+                                    (i >= 7 ? BroadcastColors.vuRed : (i >= 5 ? BroadcastColors.vuYellow : BroadcastColors.vuGreen)) :
+                                    Color.white.opacity(0.06)
+                            )
+                            .frame(width: 5, height: 4)
+                    }
                 }
-                .frame(width: 60, height: 4)
+                .padding(.horizontal, 3)
+                .padding(.vertical, 2)
+                .background(Color.black.opacity(0.5))
+                .clipShape(RoundedRectangle(cornerRadius: 2.5))
                 
                 Spacer()
                 
                 if input.audioFollowVideo {
                     Text("AFV")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(BroadcastColors.textSecondary)
+                        .font(.system(size: 9.5, weight: .black))
+                        .foregroundColor(BroadcastColors.accent)
+                        .padding(.horizontal, 3.5)
+                        .padding(.vertical, 1)
+                        .background(BroadcastColors.accent.opacity(0.18))
+                        .clipShape(RoundedRectangle(cornerRadius: 2.5))
                 }
                 
                 if input.isLooping && input.type == .videoFile {
                     Image(systemName: "repeat")
-                        .font(.system(size: 11))
+                        .font(.system(size: 10))
                         .foregroundColor(BroadcastColors.textMuted)
                 }
             }
@@ -475,20 +501,24 @@ public struct InputStripView: View {
             .padding(.top, 2)
             
             // Quick actions: show this input picture-in-picture, or cut it straight to Program
-            HStack(spacing: 2) {
+            HStack(spacing: 3) {
                 let isPiP = appState.isPictureInPicture(input.id)
                 Button(action: {
                     appState.togglePictureInPicture(inputId: input.id)
                 }) {
                     Text("PiP")
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 4)
-                        .frame(height: 18)
-                        .background(isPiP ? BroadcastColors.overlayAmber : BroadcastColors.cardBg)
+                        .font(.system(size: 10.5, weight: .black))
+                        .padding(.horizontal, 6)
+                        .frame(height: 19)
+                        .background(isPiP ? BroadcastColors.overlayAmber : Color.white.opacity(0.06))
                         .foregroundColor(isPiP ? .black : BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3)
+                                .stroke(isPiP ? BroadcastColors.overlayAmber : BroadcastColors.borderSubtle, lineWidth: 1)
+                        )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.broadcastPress(scale: 0.95))
                 .help("Show this input picture-in-picture over Program")
                 
                 Spacer()
@@ -496,30 +526,40 @@ public struct InputStripView: View {
                 Button(action: {
                     appState.selectProgramInput(input.channelIndex)
                 }) {
-                    Text("Cut")
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 4)
-                        .frame(height: 18)
-                        .background(BroadcastColors.cardBg)
+                    Text("CUT")
+                        .font(.system(size: 10.5, weight: .black))
+                        .padding(.horizontal, 6)
+                        .frame(height: 19)
+                        .background(Color.white.opacity(0.06))
                         .foregroundColor(BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3)
+                                .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
+                        )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.broadcastPress(scale: 0.95))
+                .help("Hard cut directly to Program")
             }
             .padding(.top, 2)
         }
         .frame(maxWidth: .infinity)
         .padding(6)
         .background(BroadcastColors.surfaceBg)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(
-            RoundedRectangle(cornerRadius: 4)
+            RoundedRectangle(cornerRadius: 8)
                 .stroke(
                     isProgram ? BroadcastColors.programRed.opacity(0.8) :
                     isPreview ? BroadcastColors.previewGreen.opacity(0.8) :
                     BroadcastColors.borderSubtle,
                     lineWidth: 1
                 )
+        )
+        .shadow(
+            color: isProgram ? BroadcastColors.tallyProgramGlow.opacity(0.3) :
+                   isPreview ? BroadcastColors.tallyPreviewGlow.opacity(0.3) : Color.clear,
+            radius: 6
         )
     }
 }
@@ -611,21 +651,50 @@ public struct InputCardView: View {
                     .foregroundColor(BroadcastColors.textPrimary)
                     .lineLimit(1)
                 Spacer()
+                
+                // Mini 4-segment audio LED indicator in compact mode
+                let lvl = Float(max(0, min(1, input.audioLevel)))
+                HStack(spacing: 1) {
+                    ForEach(0..<4, id: \.self) { i in
+                        let thresh = Float(i + 1) / 4.0
+                        Rectangle()
+                            .fill(lvl >= thresh ? (i >= 3 ? BroadcastColors.vuRed : BroadcastColors.vuGreen) : Color.white.opacity(0.06))
+                            .frame(width: 3.5, height: 4)
+                    }
+                }
+                .padding(.horizontal, 2)
+                .padding(.vertical, 1.5)
+                .background(Color.black.opacity(0.4))
+                .clipShape(RoundedRectangle(cornerRadius: 2))
+                
                 if tallyState != .off {
                     Text(tallyState.label)
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 3)
+                        .font(.system(size: 10, weight: .black))
+                        .padding(.horizontal, 3.5)
                         .padding(.vertical, 1)
                         .background(tallyState.color)
                         .foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
                 }
             }
         }
         .frame(maxWidth: .infinity)
         .padding(5)
         .background(BroadcastColors.surfaceBg)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6)
+                .stroke(
+                    isProgram ? BroadcastColors.programRed.opacity(0.7) :
+                    (isPreview ? BroadcastColors.previewGreen.opacity(0.7) : BroadcastColors.borderSubtle),
+                    lineWidth: 1
+                )
+        )
+        .shadow(
+            color: isProgram ? BroadcastColors.tallyProgramGlow.opacity(0.25) :
+                   (isPreview ? BroadcastColors.tallyPreviewGlow.opacity(0.25) : Color.clear),
+            radius: 5
+        )
     }
 }
 

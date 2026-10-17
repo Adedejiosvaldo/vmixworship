@@ -67,6 +67,8 @@ public struct PresentationWorkspaceView: View {
 
 // MARK: - Toolbar
 
+// MARK: - Toolbar
+
 private struct PresentationToolbar: View {
     @ObservedObject var appState: AppState
     @ObservedObject var fusion: FusionEngine
@@ -79,41 +81,131 @@ private struct PresentationToolbar: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text(appState.currentProjectName)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(BroadcastColors.textPrimary)
+        HStack(spacing: 10) {
+            // Project Title Plate
+            HStack(spacing: 6) {
+                Image(systemName: "folder.fill")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(BroadcastColors.accent)
+                Text(appState.currentProjectName.uppercased())
+                    .font(.system(size: 11, weight: .black))
+                    .tracking(0.6)
+                    .foregroundColor(BroadcastColors.textPrimary)
+                
+                Circle()
+                    .fill(Color(red: 0.20, green: 0.85, blue: 0.45))
+                    .frame(width: 5, height: 5)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(BroadcastColors.canvasBg)
+            .clipShape(RoundedRectangle(cornerRadius: 3.5))
+            .overlay(
+                RoundedRectangle(cornerRadius: 3.5)
+                    .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
+            )
 
             Spacer()
 
-            Button(action: { fusion.goLive() }) {
-                Label("Go Live", systemImage: "play.fill")
-            }
-            .buttonStyle(BroadcastActionButtonStyle(isDanger: true))
-            .disabled(fusion.cuedItem == nil)
-            .help("Take the cued slide live (Return)")
+            // Emergency / Safety Presentation Toggles
+            HStack(spacing: 6) {
+                if appState.isStageDisplayEnabled {
+                    toggleButton(
+                        "STAGE ALERT",
+                        icon: "exclamationmark.bubble.fill",
+                        isOn: appState.stageAlert.isActive,
+                        accentColor: BroadcastColors.overlayAmber,
+                        action: onOpenAlerts
+                    )
+                }
 
-            if appState.isStageDisplayEnabled {
-                toggle("Stage Alert", icon: "exclamationmark.bubble", isOn: appState.stageAlert.isActive, action: onOpenAlerts)
-                    .help("Show a message on the stage display")
+                toggleButton(
+                    "LOGO",
+                    icon: "sparkles",
+                    isOn: fusion.isLogoActive,
+                    accentColor: BroadcastColors.accent,
+                    action: { fusion.isLogoActive.toggle() }
+                )
+
+                toggleButton(
+                    "HIDE TEXT",
+                    icon: "textformat",
+                    isOn: fusion.isTextCleared,
+                    accentColor: BroadcastColors.overlayAmber,
+                    action: { fusion.isTextCleared.toggle() }
+                )
+
+                toggleButton(
+                    "BLACK",
+                    icon: "rectangle.fill",
+                    isOn: fusion.isBlackout,
+                    accentColor: BroadcastColors.programRed,
+                    action: { fusion.isBlackout.toggle() }
+                )
             }
-            toggle("Logo", icon: "sparkles", isOn: fusion.isLogoActive) { fusion.isLogoActive.toggle() }
-                .help("Show the logo slide instead of text")
-            toggle("Black", icon: "rectangle.fill", isOn: fusion.isBlackout) { fusion.isBlackout.toggle() }
-                .help("Black out the slides")
-            toggle("Hide Text", icon: "textformat", isOn: fusion.isTextCleared) { fusion.isTextCleared.toggle() }
-                .help("Hide text but keep the background (⇧⌘C)")
+
+            // Tactile Master GO LIVE Keycap
+            Button(action: { fusion.goLive() }) {
+                BroadcastHardwareKeycap(
+                    isActive: fusion.cuedItem != nil,
+                    activeColor: BroadcastColors.programRed,
+                    cornerRadius: 4
+                ) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 8))
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("GO LIVE")
+                                .font(.system(size: 9.5, weight: .black))
+                            Text("RETURN")
+                                .font(.system(size: 6.5, weight: .bold))
+                                .foregroundColor(Color.white.opacity(0.8))
+                        }
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 3.5)
+                    .foregroundColor(.white)
+                }
+            }
+            .buttonStyle(.broadcastPress(scale: 0.94))
+            .disabled(fusion.cuedItem == nil)
+            .opacity(fusion.cuedItem == nil ? 0.45 : 1.0)
+            .help("Take the cued slide live to Sanctuary (Return)")
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(BroadcastColors.panelBg)
+        .background(BroadcastColors.chassisBezel)
+        .overlay(
+            Rectangle()
+                .frame(height: 1)
+                .foregroundColor(BroadcastColors.borderSubtle),
+            alignment: .bottom
+        )
     }
 
-    private func toggle(_ title: String, icon: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+    private func toggleButton(_ title: String, icon: String, isOn: Bool, accentColor: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: icon)
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 9.5, weight: .bold))
+                Text(title)
+                    .font(.system(size: 9.5, weight: .black))
+                    .tracking(0.3)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(
+                isOn ? accentColor.opacity(0.25) : BroadcastColors.surfaceBg
+            )
+            .foregroundColor(isOn ? accentColor : BroadcastColors.textSecondary)
+            .clipShape(RoundedRectangle(cornerRadius: 3.5))
+            .overlay(
+                RoundedRectangle(cornerRadius: 3.5)
+                    .stroke(isOn ? accentColor : BroadcastColors.borderSubtle, lineWidth: 1)
+            )
+            .shadow(color: isOn ? accentColor.opacity(0.3) : Color.clear, radius: 2)
         }
-        .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.accent, isActive: isOn))
+        .buttonStyle(.broadcastPress(scale: 0.94))
     }
 }
 
@@ -128,20 +220,48 @@ private struct PreviewColumn: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            HStack {
-                Circle().fill(BroadcastColors.previewGreen).frame(width: 6, height: 6)
+            // Top Preview Header Bar
+            HStack(spacing: 6) {
+                // Tally Lamp
+                Circle()
+                    .fill(BroadcastColors.previewGreen)
+                    .frame(width: 7, height: 7)
+                    .shadow(color: BroadcastColors.tallyPreviewGlow, radius: 3)
+
                 Text("PREVIEW")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 11, weight: .black))
+                    .tracking(0.8)
                     .foregroundColor(BroadcastColors.previewGreen)
-                Text(cuedItem?.title ?? "Nothing cued")
-                    .font(.system(size: 11))
-                    .foregroundColor(BroadcastColors.textSecondary)
+
+                // Signal format lock badge
+                Text("1080p59.94")
+                    .monospacedDigit()
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundColor(BroadcastColors.textMuted)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1.5)
+                    .background(Color.white.opacity(0.05))
+                    .clipShape(RoundedRectangle(cornerRadius: 2.5))
+
+                Text(cuedItem?.title ?? "NOTHING CUED")
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundColor(BroadcastColors.textPrimary)
                     .lineLimit(1)
+
                 Spacer()
+
                 if let item = cuedItem, fusion.schedule.contains(where: { $0.id == item.id }) {
-                    Button("Edit") { editorTarget = .edit(item) }
-                        .buttonStyle(BroadcastActionButtonStyle())
+                    Button("EDIT") { editorTarget = .edit(item) }
+                        .font(.system(size: 9.5, weight: .black))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(BroadcastColors.surfaceBg)
+                        .foregroundColor(BroadcastColors.textSecondary)
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(BroadcastColors.borderSubtle, lineWidth: 0.8))
+                        .buttonStyle(.broadcastPress(scale: 0.94))
                 }
+
                 stepButton("chevron.left", enabled: fusion.cuedSlideIndex > 0) {
                     if let item = cuedItem { fusion.cueSlide(item: item, slideIndex: fusion.cuedSlideIndex - 1) }
                 }
@@ -149,162 +269,305 @@ private struct PreviewColumn: View {
                     if let item = cuedItem { fusion.cueSlide(item: item, slideIndex: fusion.cuedSlideIndex + 1) }
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(BroadcastColors.chassisBezel)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
 
+            // Slide Tile Matrix
             if let item = cuedItem {
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 6)], spacing: 6) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 6)], spacing: 6) {
                         ForEach(Array(item.slides.enumerated()), id: \.element.id) { index, slide in
-                            SlideTileCell(slide: slide, index: index, isCued: fusion.cuedSlideIndex == index)
-                                .onTapGesture(count: 2) {
-                                    fusion.cueSlide(item: item, slideIndex: index)
-                                    fusion.goLive()
-                                }
-                                .simultaneousGesture(TapGesture().onEnded {
-                                    fusion.cueSlide(item: item, slideIndex: index)
-                                })
+                            SlideTileCell(
+                                slide: slide,
+                                itemType: item.type,
+                                index: index,
+                                isCued: fusion.cuedSlideIndex == index,
+                                isLive: fusion.activeItem?.id == item.id && fusion.activeItem?.activeSlideIndex == index
+                            )
+                            .onTapGesture(count: 2) {
+                                fusion.cueSlide(item: item, slideIndex: index)
+                                fusion.goLive()
+                            }
+                            .simultaneousGesture(TapGesture().onEnded {
+                                fusion.cueSlide(item: item, slideIndex: index)
+                            })
                         }
                     }
                     .padding(4)
                 }
-                .frame(minHeight: 70, idealHeight: 150, maxHeight: .infinity)
+                .frame(minHeight: 80, idealHeight: 160, maxHeight: .infinity)
                 .background(BroadcastColors.surfaceBg)
                 .clipShape(RoundedRectangle(cornerRadius: 4))
             }
 
-            ZStack {
-                Color.black
-                if let slide = fusion.cuedSlide {
-                    SlideCanvas(slide: slide, itemType: cuedItem?.type)
-                } else {
-                    Text("Click a schedule item or verse to cue it here")
-                        .font(.system(size: 11))
-                        .foregroundColor(BroadcastColors.textSecondary)
+            // 16:9 Screen Monitor with Bezel & HUD Overlay
+            ZStack(alignment: .bottom) {
+                ZStack {
+                    Color.black
+                    if let slide = fusion.cuedSlide {
+                        SlideCanvas(slide: slide, itemType: cuedItem?.type)
+                    } else {
+                        VStack(spacing: 6) {
+                            Image(systemName: "tv")
+                                .font(.system(size: 24))
+                                .foregroundColor(BroadcastColors.textMuted)
+                            Text("Click a schedule item or verse to cue preview")
+                                .font(.system(size: 11))
+                                .foregroundColor(BroadcastColors.textSecondary)
+                        }
+                    }
                 }
+                .aspectRatio(16/9, contentMode: .fit)
+
+                // Inset Bottom HUD Strip
+                HStack(spacing: 6) {
+                    Text("16:9")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundColor(BroadcastColors.textMuted)
+                    
+                    Spacer()
+
+                    if let item = cuedItem {
+                        Text("SLIDE \(fusion.cuedSlideIndex + 1) OF \(item.slides.count)")
+                            .monospacedDigit()
+                            .font(.system(size: 8.5, weight: .black))
+                            .foregroundColor(.white)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(
+                    LinearGradient(
+                        colors: [Color.clear, Color.black.opacity(0.85)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
             }
-            .aspectRatio(16/9, contentMode: .fit)
             .layoutPriority(1)
             .clipShape(RoundedRectangle(cornerRadius: 4))
-            .overlay(RoundedRectangle(cornerRadius: 4).stroke(BroadcastColors.previewGreen, lineWidth: 1.5))
+            .overlay(
+                RoundedRectangle(cornerRadius: 4)
+                    .stroke(BroadcastColors.previewGreen, lineWidth: 1.5)
+            )
+            .shadow(color: BroadcastColors.tallyPreviewGlow.opacity(0.25), radius: 3)
 
-            if let item = cuedItem {
-                Text("Slide \(fusion.cuedSlideIndex + 1) of \(item.slides.count) · double-click a slide or press Return to go live")
-                    .font(.system(size: 11))
+            if cuedItem != nil {
+                Text("Double-click slide or press Return to go live · Space for next")
+                    .font(.system(size: 10))
                     .foregroundColor(BroadcastColors.textMuted)
                     .lineLimit(1)
             }
         }
-        .padding(8)
+        .padding(6)
         .studioCard()
     }
 
     private func stepButton(_ icon: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 10, weight: .black))
                 .padding(5)
                 .background(BroadcastColors.surfaceBg)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .foregroundColor(enabled ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
+                .clipShape(RoundedRectangle(cornerRadius: 3.5))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 3.5)
+                        .stroke(BroadcastColors.borderSubtle, lineWidth: 0.8)
+                )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.broadcastPress(scale: 0.92))
         .disabled(!enabled)
     }
 }
 
+// MARK: - WYSIWYG Slide Thumbnail Tile
 private struct SlideTileCell: View {
     let slide: PresentationSlide
+    let itemType: ScheduleItemType?
     let index: Int
     let isCued: Bool
+    var isLive: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(slide.title)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(isCued ? .white : BroadcastColors.textSecondary)
-                    .lineLimit(1)
-                Spacer()
-                Text("\(index + 1)")
-                    .monospacedDigit()
-                    .font(.system(size: 11))
-                    .foregroundColor(BroadcastColors.textMuted)
+        VStack(spacing: 0) {
+            // Miniature 16:9 WYSIWYG Thumbnail Canvas
+            ZStack(alignment: .topLeading) {
+                SlideCanvas(slide: slide, itemType: itemType)
+                    .aspectRatio(16/9, contentMode: .fill)
+                    .clipped()
+                
+                // Top vignette for badge legibility
+                LinearGradient(
+                    colors: [Color.black.opacity(0.85), Color.black.opacity(0.2), Color.clear],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 26)
+                
+                // Header badge pill & slide number
+                HStack(spacing: 3) {
+                    Text(slide.title.uppercased())
+                        .font(.system(size: 8.5, weight: .bold))
+                        .lineLimit(1)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1.5)
+                        .background(Color.black.opacity(0.7))
+                        .clipShape(RoundedRectangle(cornerRadius: 2.5))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 2.5)
+                                .stroke(Color.white.opacity(0.25), lineWidth: 0.5)
+                        )
+                    
+                    Spacer()
+                    
+                    Text("\(index + 1)")
+                        .monospacedDigit()
+                        .font(.system(size: 8.5, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 4.5)
+                        .padding(.vertical, 1.5)
+                        .background(
+                            isLive ? BroadcastColors.programRed :
+                            (isCued ? BroadcastColors.previewGreen : Color.black.opacity(0.7))
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 2.5))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 2.5)
+                                .stroke(Color.white.opacity(0.3), lineWidth: 0.5)
+                        )
+                }
+                .padding(3.5)
             }
-            Text(slide.bodyText)
-                .font(.system(size: 11))
-                .foregroundColor(isCued ? .white : BroadcastColors.textMuted)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 68)
+            
+            // Bottom snippet caption
+            HStack(spacing: 4) {
+                Text(slide.bodyText.replacingOccurrences(of: "\n", with: " "))
+                    .font(.system(size: 9.5, weight: (isCued || isLive) ? .semibold : .regular))
+                    .foregroundColor((isCued || isLive) ? .white : BroadcastColors.textSecondary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(isCued ? BroadcastColors.cardHover : BroadcastColors.cardBg)
         }
-        .padding(6)
-        .frame(height: 66)
-        .background(isCued ? BroadcastColors.cardHover : BroadcastColors.cardBg)
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .overlay(
             RoundedRectangle(cornerRadius: 4)
-                .stroke(isCued ? BroadcastColors.previewGreen : BroadcastColors.borderSubtle, lineWidth: isCued ? 1.5 : 1)
+                .stroke(
+                    isLive ? BroadcastColors.programRed :
+                    (isCued ? BroadcastColors.previewGreen : BroadcastColors.borderSubtle),
+                    lineWidth: (isLive || isCued) ? 2 : 1
+                )
+        )
+        .shadow(
+            color: isLive ? BroadcastColors.programRed.opacity(0.4) :
+                   (isCued ? BroadcastColors.previewGreen.opacity(0.4) : Color.clear),
+            radius: 3
         )
         .contentShape(Rectangle())
     }
 }
 
 // MARK: - Live column
-
 private struct LiveColumn: View {
     @ObservedObject var appState: AppState
     @ObservedObject var fusion: FusionEngine
 
     var body: some View {
         VStack(spacing: 6) {
-            HStack {
-                Circle().fill(BroadcastColors.programRed).frame(width: 6, height: 6)
-                Text("LIVE")
-                    .font(.system(size: 11, weight: .bold))
+            // Top Live Program Header Bar
+            HStack(spacing: 6) {
+                // Pulsing On-Air Crimson Dot
+                Circle()
+                    .fill(BroadcastColors.programRed)
+                    .frame(width: 7, height: 7)
+                    .shadow(color: BroadcastColors.tallyProgramGlow, radius: 4)
+
+                Text("PROGRAM LIVE")
+                    .font(.system(size: 11, weight: .black))
+                    .tracking(0.8)
                     .foregroundColor(BroadcastColors.programRed)
-                Text(fusion.activeItem?.title ?? "Nothing live")
-                    .font(.system(size: 11))
-                    .foregroundColor(BroadcastColors.textSecondary)
+
+                // Format lock badge
+                Text("1080p59.94")
+                    .monospacedDigit()
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundColor(BroadcastColors.textMuted)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1.5)
+                    .background(Color.white.opacity(0.05))
+                    .clipShape(RoundedRectangle(cornerRadius: 2.5))
+
+                Text(fusion.activeItem?.title ?? "NOTHING ON AIR")
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundColor(BroadcastColors.textPrimary)
                     .lineLimit(1)
+
                 Spacer()
-                Button(action: { fusion.previousSlide() }) {
-                    Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold)).padding(5)
-                        .background(BroadcastColors.surfaceBg).clipShape(RoundedRectangle(cornerRadius: 4))
+
+                stepButton("chevron.left", enabled: (fusion.activeItem?.activeSlideIndex ?? 0) > 0) {
+                    fusion.previousSlide()
                 }
-                .buttonStyle(.plain)
-                .help("Previous slide (←)")
-                Button(action: { fusion.nextSlide() }) {
-                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).padding(5)
-                        .background(BroadcastColors.surfaceBg).clipShape(RoundedRectangle(cornerRadius: 4))
+                stepButton("chevron.right", enabled: (fusion.activeItem?.slides.count ?? 0) > (fusion.activeItem?.activeSlideIndex ?? 0) + 1) {
+                    fusion.nextSlide()
                 }
-                .buttonStyle(.plain)
-                .help("Next slide (→)")
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(BroadcastColors.chassisBezel)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
 
             if let item = fusion.activeItem {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        LazyVStack(spacing: 2) {
+                        LazyVStack(spacing: 3) {
                             ForEach(Array(item.slides.enumerated()), id: \.element.id) { index, slide in
                                 let isCurrent = item.activeSlideIndex == index
-                                HStack(alignment: .top, spacing: 6) {
+                                HStack(alignment: .center, spacing: 7) {
                                     Text("\(index + 1)")
                                         .monospacedDigit()
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .frame(width: 20, alignment: .trailing)
+                                        .font(.system(size: 10.5, weight: .bold))
+                                        .frame(width: 18, alignment: .trailing)
+                                        .foregroundColor(isCurrent ? .white : BroadcastColors.textMuted)
+                                    
+                                    // Live mini WYSIWYG thumbnail
+                                    ZStack {
+                                        SlideCanvas(slide: slide, itemType: item.type)
+                                    }
+                                    .frame(width: 44, height: 25)
+                                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 3)
+                                            .stroke(isCurrent ? BroadcastColors.programRed : BroadcastColors.borderSubtle, lineWidth: 1)
+                                    )
+                                    
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(slide.title)
                                             .font(.system(size: 11, weight: .semibold))
+                                            .foregroundColor(isCurrent ? .white : BroadcastColors.textPrimary)
                                         Text(slide.bodyText.replacingOccurrences(of: "\n", with: " "))
-                                            .font(.system(size: 11))
+                                            .font(.system(size: 10))
                                             .lineLimit(1)
-                                            .opacity(0.8)
+                                            .foregroundColor(isCurrent ? .white.opacity(0.85) : BroadcastColors.textSecondary)
                                     }
                                     Spacer()
                                 }
-                                .foregroundColor(isCurrent ? .white : BroadcastColors.textSecondary)
                                 .padding(.horizontal, 6)
-                                .padding(.vertical, 4)
-                                .background(RoundedRectangle(cornerRadius: 4).fill(isCurrent ? BroadcastColors.accent : Color.clear))
+                                .padding(.vertical, 3.5)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .fill(isCurrent ? BroadcastColors.cardHover : Color.clear)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .stroke(isCurrent ? BroadcastColors.programRed : Color.clear, lineWidth: 1)
+                                )
                                 .contentShape(Rectangle())
                                 .onTapGesture { fusion.selectSlide(item: item, slideIndex: index) }
                                 .id(slide.id)
@@ -312,7 +575,7 @@ private struct LiveColumn: View {
                         }
                         .padding(4)
                     }
-                    .frame(minHeight: 70, idealHeight: 150, maxHeight: .infinity)
+                    .frame(minHeight: 80, idealHeight: 160, maxHeight: .infinity)
                     .background(BroadcastColors.surfaceBg)
                     .clipShape(RoundedRectangle(cornerRadius: 4))
                     .onChange(of: fusion.activeSlide?.id) { _, id in
@@ -321,24 +584,78 @@ private struct LiveColumn: View {
                 }
             }
 
-            ZStack {
-                Color.black
-                SlideRendererView(fusion: fusion, destination: .projector)
+            // 16:9 Screen Monitor with Bezel & HUD Overlay
+            ZStack(alignment: .bottom) {
+                ZStack {
+                    Color.black
+                    SlideRendererView(fusion: fusion, destination: .projector)
+                }
+                .aspectRatio(16/9, contentMode: .fit)
+
+                // Inset Bottom HUD Strip
+                HStack(spacing: 6) {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(BroadcastColors.programRed)
+                            .frame(width: 5, height: 5)
+                        Text("ON-AIR SANCTUARY")
+                            .font(.system(size: 8, weight: .black))
+                            .foregroundColor(BroadcastColors.programRed)
+                    }
+                    
+                    Spacer()
+
+                    if let item = fusion.activeItem {
+                        Text("SLIDE \(item.activeSlideIndex + 1) OF \(item.slides.count)")
+                            .monospacedDigit()
+                            .font(.system(size: 8.5, weight: .black))
+                            .foregroundColor(.white)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(
+                    LinearGradient(
+                        colors: [Color.clear, Color.black.opacity(0.85)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
             }
-            .aspectRatio(16/9, contentMode: .fit)
             .layoutPriority(1)
             .clipShape(RoundedRectangle(cornerRadius: 4))
-            .overlay(RoundedRectangle(cornerRadius: 4).stroke(BroadcastColors.programRed, lineWidth: 2))
+            .overlay(
+                RoundedRectangle(cornerRadius: 4)
+                    .stroke(BroadcastColors.programRed, lineWidth: 2)
+            )
+            .shadow(color: BroadcastColors.tallyProgramGlow.opacity(0.35), radius: 4)
 
             if let item = fusion.activeItem {
-                Text("Slide \(item.activeSlideIndex + 1) of \(item.slides.count) · click a slide to jump to it")
-                    .font(.system(size: 11))
+                Text("Slide \(item.activeSlideIndex + 1) of \(item.slides.count) · Click slide to jump directly on air")
+                    .font(.system(size: 10))
                     .foregroundColor(BroadcastColors.textMuted)
                     .lineLimit(1)
             }
         }
-        .padding(8)
+        .padding(6)
         .studioCard()
+    }
+
+    private func stepButton(_ icon: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 10, weight: .black))
+                .padding(5)
+                .background(BroadcastColors.surfaceBg)
+                .foregroundColor(enabled ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
+                .clipShape(RoundedRectangle(cornerRadius: 3.5))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 3.5)
+                        .stroke(BroadcastColors.borderSubtle, lineWidth: 0.8)
+                )
+        }
+        .buttonStyle(.broadcastPress(scale: 0.92))
+        .disabled(!enabled)
     }
 }
 

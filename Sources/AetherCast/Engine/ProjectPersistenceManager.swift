@@ -100,6 +100,17 @@ public final class ProjectPersistenceManager: ObservableObject {
         return dir
     }
     
+    public var defaultSetupsDirectory: URL {
+        let paths = fileManager.urls(for: .documentDirectory, in: .userDomainMask)
+        let dir = paths[0].appendingPathComponent("AetherCast Setups", isDirectory: true)
+        if !fileManager.fileExists(atPath: dir.path) {
+            try? fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        return dir
+    }
+    
+    public static let aethercastType = UTType(filenameExtension: "aethercast") ?? UTType(exportedAs: "com.aethercast.setup", conformingTo: .data)
+
     public var autoSaveURL: URL {
         appSupportDirectory.appendingPathComponent("autosave.aethercast")
     }
@@ -179,9 +190,8 @@ public final class ProjectPersistenceManager: ObservableObject {
         let panel = NSSavePanel()
         panel.title = "Save AetherCast Studio Setup"
         panel.prompt = "Save Setup"
-        
-        let customType = UTType(filenameExtension: "aethercast") ?? .json
-        panel.allowedContentTypes = [customType, .json]
+        panel.directoryURL = defaultSetupsDirectory
+        panel.allowedContentTypes = [Self.aethercastType]
         
         var filename = defaultName
         if !filename.hasSuffix(".aethercast") {
@@ -201,9 +211,8 @@ public final class ProjectPersistenceManager: ObservableObject {
         let panel = NSOpenPanel()
         panel.title = "Open AetherCast Studio Setup"
         panel.prompt = "Open Setup"
-        
-        let customType = UTType(filenameExtension: "aethercast") ?? .json
-        panel.allowedContentTypes = [customType, .json]
+        panel.directoryURL = defaultSetupsDirectory
+        panel.allowedContentTypes = [Self.aethercastType]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
@@ -220,13 +229,32 @@ public final class ProjectPersistenceManager: ObservableObject {
         do {
             let data = try Data(contentsOf: recentsFileURL)
             let paths = try JSONDecoder().decode([String].self, from: data)
-            self.recentProjects = paths.map { URL(fileURLWithPath: $0) }
+            // Filter out files that don't exist, temporary files, autosaves, or non-aethercast files
+            self.recentProjects = paths.compactMap { path -> URL? in
+                let url = URL(fileURLWithPath: path)
+                guard fileManager.fileExists(atPath: path),
+                      path.hasSuffix(".aethercast"),
+                      !path.contains("/autosave.aethercast"),
+                      !path.contains("/tmp/"),
+                      !path.contains("/.build/"),
+                      !path.contains("/DerivedData/") else {
+                    return nil
+                }
+                return url
+            }
         } catch {
             print("[ProjectPersistenceManager] Failed to load recents: \(error)")
         }
     }
     
     private func addRecent(url: URL) {
+        guard url.pathExtension == "aethercast",
+              !url.path.contains("autosave.aethercast"),
+              !url.path.contains("/tmp/"),
+              !url.path.contains("/.build/") else {
+            return
+        }
+        
         var list = recentProjects.filter { $0.path != url.path }
         list.insert(url, at: 0)
         if list.count > 10 {
@@ -238,6 +266,11 @@ public final class ProjectPersistenceManager: ObservableObject {
         if let data = try? JSONEncoder().encode(pathStrings) {
             try? data.write(to: recentsFileURL, options: .atomic)
         }
+    }
+    
+    public func clearRecentProjects() {
+        self.recentProjects = []
+        try? fileManager.removeItem(at: recentsFileURL)
     }
     
     public func clearAutoSave() {

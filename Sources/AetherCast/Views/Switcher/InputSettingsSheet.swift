@@ -197,6 +197,65 @@ public struct InputSettingsSheet: View {
                 }
             }
             
+            if input.type == .webUrl {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("YouTube / Web Stream URL")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(BroadcastColors.textSecondary)
+                    
+                    HStack(spacing: 6) {
+                        TextField("Paste YouTube or Stream Link", text: Binding(
+                            get: { input.webURLString ?? "" },
+                            set: { input.webURLString = $0 }
+                        ))
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11))
+                        .padding(6)
+                        .background(BroadcastColors.surfaceBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4)
+                                .stroke(BroadcastColors.borderMedium, lineWidth: 1)
+                        )
+                        
+                        Button {
+                            if let paste = NSPasteboard.general.string(forType: .string) {
+                                input.webURLString = paste.trimmingCharacters(in: .whitespacesAndNewlines)
+                            }
+                        } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: "doc.on.clipboard")
+                                Text("Paste")
+                            }
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .background(BroadcastColors.cardBg)
+                            .foregroundColor(BroadcastColors.textPrimary)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 4)
+                                    .stroke(BroadcastColors.borderMedium, lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    
+                    if let videoId = input.youtubeVideoId {
+                        HStack(spacing: 6) {
+                            Circle().fill(Color.red).frame(width: 6, height: 6)
+                            Text("Detected YouTube Video [ID: \(videoId)]")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundColor(BroadcastColors.textSecondary)
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Color.red.opacity(0.1))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                    }
+                }
+            }
+            
             Divider().background(BroadcastColors.borderSubtle).padding(.vertical, 4)
             
             // Delete Input Button

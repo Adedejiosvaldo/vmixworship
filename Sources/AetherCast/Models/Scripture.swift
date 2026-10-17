@@ -15,6 +15,14 @@ public enum BibleTranslation: String, CaseIterable, Identifiable, Codable, Senda
         case .web: return "WEB"
         }
     }
+    public var displayName: String {
+        switch self {
+        case .kjv: return "King James"
+        case .asv: return "American Std"
+        case .bbe: return "Basic English"
+        case .web: return "World English"
+        }
+    }
 }
 
 public struct BibleBook: Identifiable, Hashable, Sendable, Codable {

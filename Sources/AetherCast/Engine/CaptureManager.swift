@@ -23,12 +23,19 @@ public final class CameraSessionBox: @unchecked Sendable {
 }
 
 final class CameraFrameGrabber: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
-    private let ciContext = CIContext(options: nil)
+    private let ciContext = CIContext(options: [CIContextOption.useSoftwareRenderer: false])
     weak var manager: CaptureManager?
     private var isBusy = false
+    private var lastFrameTime: CFAbsoluteTime = 0
     
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard !isBusy, let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        
+        // Throttle frame processing to max 30fps (0.033s) to prevent CPU saturation
+        let now = CFAbsoluteTimeGetCurrent()
+        guard now - lastFrameTime >= 0.033 else { return }
+        lastFrameTime = now
+        
         isBusy = true
         
         let ciImage = CIImage(cvPixelBuffer: pixelBuffer)

@@ -12,6 +12,7 @@ public enum InputType: String, CaseIterable, Identifiable, Codable, Sendable {
     case countdown = "Service Countdown Timer"
     case solidColor = "Solid Color Matte"
     case image = "Still Image"
+    case webUrl = "Web / YouTube Stream"
     
     public var id: String { rawValue }
     
@@ -19,6 +20,7 @@ public enum InputType: String, CaseIterable, Identifiable, Codable, Sendable {
     public var title: String {
         switch self {
         case .presentation: return "Presentation Slides"
+        case .webUrl: return "YouTube / Web Stream"
         default: return rawValue
         }
     }
@@ -34,6 +36,7 @@ public enum InputType: String, CaseIterable, Identifiable, Codable, Sendable {
         case .countdown: return "timer"
         case .solidColor: return "circle.fill"
         case .image: return "photo"
+        case .webUrl: return "play.tv.fill"
         }
     }
 }
@@ -86,6 +89,7 @@ public struct VideoInput: Identifiable, Hashable, Sendable, Codable {
     public var isPlaying: Bool
     public var isLooping: Bool
     public var fileURL: URL?
+    public var webURLString: String?
     
     // Color & Transform Adjustments
     public var brightness: Double
@@ -100,6 +104,11 @@ public struct VideoInput: Identifiable, Hashable, Sendable, Codable {
     public var audioGain: Float
     public var audioFollowVideo: Bool
     public var isChromaKeyEnabled: Bool
+    
+    public var youtubeVideoId: String? {
+        guard let url = webURLString else { return nil }
+        return YouTubeURLParser.extractVideoId(from: url)
+    }
     
     public init(
         id: UUID = UUID(),
@@ -116,6 +125,7 @@ public struct VideoInput: Identifiable, Hashable, Sendable, Codable {
         isPlaying: Bool = true,
         isLooping: Bool = true,
         fileURL: URL? = nil,
+        webURLString: String? = nil,
         brightness: Double = 0.0,
         contrast: Double = 1.0,
         saturation: Double = 1.0,
@@ -141,6 +151,7 @@ public struct VideoInput: Identifiable, Hashable, Sendable, Codable {
         self.isPlaying = isPlaying
         self.isLooping = isLooping
         self.fileURL = fileURL
+        self.webURLString = webURLString
         self.brightness = brightness
         self.contrast = contrast
         self.saturation = saturation

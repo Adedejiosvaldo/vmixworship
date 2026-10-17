@@ -9,184 +9,308 @@ public struct DualBusView: View {
     }
     
     public var body: some View {
-        HStack(spacing: 12) {
-            // 1. PREVIEW MONITOR (Green Tally - Standby)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
+        HStack(spacing: 14) {
+            // 1. PREVIEW MONITOR (Calibrated Broadcast Standby Display)
+            VStack(alignment: .leading, spacing: 6) {
+                // Monitor Header Bar
+                HStack(spacing: 6) {
                     TallyBadge(state: .preview, channelIndex: appState.previewInputIndex)
                     if let prv = appState.previewInput {
                         Text(prv.name)
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundColor(BroadcastColors.textPrimary)
+                            .lineLimit(1)
                     }
                     Spacer()
-                    Text("STANDBY")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(BroadcastColors.previewGreen)
+                    // Signal Format Tag & Standby Status
+                    HStack(spacing: 4) {
+                        Text("1080p59.94")
+                            .monospacedDigit()
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundColor(BroadcastColors.textSecondary)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1.5)
+                            .background(Color.white.opacity(0.06))
+                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                        
+                        Circle()
+                            .fill(BroadcastColors.previewGreen)
+                            .frame(width: 5, height: 5)
+                        
+                        Text("STANDBY")
+                            .font(.system(size: 10, weight: .black))
+                            .tracking(0.6)
+                            .foregroundColor(BroadcastColors.previewGreen)
+                    }
                 }
                 
-                // Screen Box
-                ZStack {
+                // Screen Box with Inner Bezel & HUD Telemetry Overlay
+                ZStack(alignment: .bottom) {
                     Color.black
                     if let prv = appState.previewInput {
                         InputRendererView(input: prv, appState: appState, isProgramBus: false)
                     }
+                    
+                    // Inset Monitor Telemetry Strip
+                    HStack {
+                        HStack(spacing: 4) {
+                            Text("16:9")
+                                .font(.system(size: 8, weight: .bold))
+                            if let prv = appState.previewInput {
+                                Text("•")
+                                Text(prv.type.title.uppercased())
+                                    .font(.system(size: 8, weight: .semibold))
+                            }
+                        }
+                        .foregroundColor(Color.white.opacity(0.7))
+                        
+                        Spacer()
+                        
+                        Text("PRV BUS")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundColor(BroadcastColors.previewGreen.opacity(0.9))
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(
+                        LinearGradient(
+                            colors: [Color.black.opacity(0.75), Color.black.opacity(0.2)],
+                            startPoint: .bottom,
+                            endPoint: .top
+                        )
+                    )
                 }
                 .aspectRatio(16/9, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .clipShape(RoundedRectangle(cornerRadius: 5))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 4)
-                        .stroke(BroadcastColors.previewGreen, lineWidth: 2)
+                    RoundedRectangle(cornerRadius: 5)
+                        .stroke(BroadcastColors.previewGreen, lineWidth: 1.5)
                 )
+                .shadow(color: BroadcastColors.tallyPreviewGlow, radius: 5)
             }
             .frame(maxWidth: .infinity)
             
-            // 2. CENTER TRANSITION DESK & T-BAR
-            VStack(spacing: 10) {
-                // CUT Button
+            // 2. CENTER TRANSITION DESK & PHYSICAL T-BAR
+            VStack(spacing: 8) {
+                // 2x2 Quick Transition Bus (MIX | WIPE / SLIDE | CUT)
+                VStack(spacing: 3) {
+                    HStack(spacing: 3) {
+                        transitionBusButton(title: "MIX", type: .fade)
+                        transitionBusButton(title: "WIPE", type: .wipeLeft)
+                    }
+                    HStack(spacing: 3) {
+                        transitionBusButton(title: "SLIDE", type: .slideLeft)
+                        transitionBusButton(title: "CUT", type: .cut)
+                    }
+                }
+                .padding(.horizontal, 4)
+                
+                // CUT Button (ATEM Translucent Pushbutton)
                 Button(action: {
                     appState.performCut()
                 }) {
-                    Text("CUT")
-                        .font(.system(size: 12, weight: .bold))
-                        .frame(width: 76, height: 34)
-                        .background(
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(BroadcastColors.cardHover)
-                        )
-                        .foregroundColor(.white)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4)
-                                .stroke(BroadcastColors.borderBright, lineWidth: 1)
-                        )
+                    BroadcastHardwareKeycap(
+                        isActive: false,
+                        activeColor: BroadcastColors.cardHover,
+                        cornerRadius: 4
+                    ) {
+                        VStack(spacing: 1) {
+                            Text("CUT")
+                                .font(.system(size: 12, weight: .black))
+                                .tracking(0.6)
+                                .foregroundColor(.white)
+                            Text("DIRECT")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundColor(BroadcastColors.textSecondary)
+                        }
+                        .frame(width: 88, height: 34)
+                    }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.broadcastPress(scale: 0.96))
+                .help("Instant Hard Cut transition (Spacebar)")
                 
-                // AUTO Button
+                // AUTO Button (Illuminated Translucent Keycap)
                 Button(action: {
                     appState.performAutoTransition()
                 }) {
-                    VStack(spacing: 1) {
-                        Text("AUTO")
-                            .font(.system(size: 11, weight: .bold))
-                        Text("\(Int(appState.transition.durationMs))ms")
-                            .monospacedDigit()
-                            .font(.system(size: 11, weight: .medium))
+                    BroadcastHardwareKeycap(
+                        isActive: appState.tBarPosition > 0.0,
+                        activeColor: BroadcastColors.overlayAmber,
+                        cornerRadius: 4
+                    ) {
+                        VStack(spacing: 1) {
+                            Text("AUTO")
+                                .font(.system(size: 12, weight: .black))
+                                .tracking(0.6)
+                                .foregroundColor(appState.tBarPosition > 0.0 ? .black : .white)
+                            Text("\(Int(appState.transition.durationMs))ms")
+                                .monospacedDigit()
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundColor(appState.tBarPosition > 0.0 ? .black.opacity(0.8) : BroadcastColors.textSecondary)
+                        }
+                        .frame(width: 88, height: 34)
                     }
-                    .frame(width: 76, height: 34)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(BroadcastColors.cardBg)
-                    )
-                    .foregroundColor(BroadcastColors.textPrimary)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-                    )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.broadcastPress(scale: 0.96))
+                .help("Smooth Auto Transition (Return)")
                 
-                // T-Bar Fader
+                // Hardware T-Bar Fader Assembly
                 VStack(spacing: 3) {
                     TBarSlider(progress: $appState.tBarPosition) {
                         appState.performCut()
                     }
-                    .frame(height: 80)
+                    .frame(height: 86)
                     
                     Text("\(Int(appState.tBarPosition * 100))%")
                         .monospacedDigit()
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(BroadcastColors.textMuted)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(appState.tBarPosition > 0 ? BroadcastColors.overlayAmber : BroadcastColors.textMuted)
                 }
                 
-                // Transition Type Picker
-                Menu {
-                    ForEach(TransitionType.allCases) { trans in
-                        Button(action: {
-                            appState.transition.type = trans
-                        }) {
-                            HStack {
-                                Text(trans.rawValue)
-                                if appState.transition.type == trans {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
-                    }
-                    Divider()
-                    Button("250 ms") { appState.transition.durationMs = 250 }
-                    Button("500 ms") { appState.transition.durationMs = 500 }
-                    Button("750 ms") { appState.transition.durationMs = 750 }
-                    Button("1000 ms") { appState.transition.durationMs = 1000 }
-                } label: {
-                    HStack(spacing: 3) {
-                        Text(appState.transition.type.shortName)
-                            .font(.system(size: 11, weight: .semibold))
-                    }
-                    .frame(width: 76, height: 22)
-                    .background(BroadcastColors.cardBg)
-                    .foregroundColor(BroadcastColors.textSecondary)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-                    )
-                }
-                .menuStyle(.borderlessButton)
-                
-                // FTB Button
+                // Fade To Black (FTB) Emergency Guarded Switch
                 Button(action: {
                     withAnimation(.easeInOut(duration: 0.3)) {
                         appState.isFTB.toggle()
                     }
                 }) {
-                    Text("FTB")
-                        .font(.system(size: 11, weight: .bold))
-                        .frame(width: 56, height: 20)
-                        .background(appState.isFTB ? BroadcastColors.programRed : Color.black.opacity(0.8))
-                        .foregroundColor(appState.isFTB ? .white : BroadcastColors.textMuted)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4)
-                                .stroke(appState.isFTB ? BroadcastColors.programRed : BroadcastColors.borderSubtle, lineWidth: 1)
-                        )
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(appState.isFTB ? Color.white : BroadcastColors.programRed)
+                            .frame(width: 4, height: 4)
+                        Text("FTB")
+                            .font(.system(size: 9.5, weight: .black))
+                            .tracking(0.5)
+                    }
+                    .frame(width: 64, height: 21)
+                    .background(
+                        RoundedRectangle(cornerRadius: 3.5)
+                            .fill(appState.isFTB ? BroadcastColors.programRed : Color.black.opacity(0.85))
+                    )
+                    .foregroundColor(appState.isFTB ? .white : BroadcastColors.textMuted)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 3.5)
+                            .stroke(appState.isFTB ? BroadcastColors.programRed : BroadcastColors.borderMedium, lineWidth: 1)
+                    )
+                    .shadow(color: appState.isFTB ? BroadcastColors.programRed.opacity(0.6) : Color.clear, radius: 4)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.broadcastPress(scale: 0.95))
+                .help("Fade To Black master blackout safety switch")
             }
-            .frame(width: 86)
+            .frame(width: 104)
+            .padding(.vertical, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color(red: 0.07, green: 0.075, blue: 0.085))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
+            )
             
-            // 3. PROGRAM MONITOR (Red Tally - On Air)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
+            // 3. PROGRAM MONITOR (Calibrated Broadcast On-Air Display)
+            VStack(alignment: .leading, spacing: 6) {
+                // Monitor Header Bar
+                HStack(spacing: 6) {
                     TallyBadge(state: .program, channelIndex: appState.programInputIndex)
                     if let pgm = appState.programInput {
                         Text(pgm.name)
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundColor(BroadcastColors.textPrimary)
+                            .lineLimit(1)
                     }
                     Spacer()
-                    HStack(spacing: 5) {
+                    // Signal Format Tag & On-Air Status with Pulse Dot
+                    HStack(spacing: 4) {
+                        Text("1080p59.94")
+                            .monospacedDigit()
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundColor(BroadcastColors.textSecondary)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1.5)
+                            .background(Color.white.opacity(0.06))
+                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                        
                         Circle()
                             .fill(BroadcastColors.programRed)
-                            .frame(width: 6, height: 6)
+                            .frame(width: 5.5, height: 5.5)
+                            .shadow(color: BroadcastColors.programRed.opacity(0.8), radius: 3)
+                        
                         Text("ON AIR")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 10, weight: .black))
+                            .tracking(0.6)
                             .foregroundColor(BroadcastColors.programRed)
                     }
                 }
                 
-                ProgramOutputView(appState: appState)
-                    .aspectRatio(16/9, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(BroadcastColors.programRed, lineWidth: 2)
+                // Screen Box with Inner Bezel & HUD Telemetry Overlay
+                ZStack(alignment: .bottom) {
+                    ProgramOutputView(appState: appState)
+                    
+                    // Inset Monitor Telemetry Strip
+                    HStack {
+                        HStack(spacing: 4) {
+                            Text("16:9")
+                                .font(.system(size: 8, weight: .bold))
+                            Text("•")
+                            Text("PGM MASTER")
+                                .font(.system(size: 8, weight: .bold))
+                        }
+                        .foregroundColor(Color.white.opacity(0.7))
+                        
+                        Spacer()
+                        
+                        Text(appState.liveClock)
+                            .monospacedDigit()
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundColor(BroadcastColors.programRed)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(
+                        LinearGradient(
+                            colors: [Color.black.opacity(0.75), Color.black.opacity(0.2)],
+                            startPoint: .bottom,
+                            endPoint: .top
+                        )
                     )
+                }
+                .aspectRatio(16/9, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 5))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5)
+                        .stroke(BroadcastColors.programRed, lineWidth: 1.5)
+                )
+                .shadow(color: BroadcastColors.tallyProgramGlow, radius: 5)
             }
             .frame(maxWidth: .infinity)
         }
         .padding(10)
         .studioCard()
+    }
+    
+    // Quick transition type bus button helper
+    private func transitionBusButton(title: String, type: TransitionType) -> some View {
+        let isSelected = appState.transition.type == type
+        return Button(action: {
+            appState.transition.type = type
+        }) {
+            Text(title)
+                .font(.system(size: 8.5, weight: isSelected ? .black : .bold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(maxWidth: .infinity)
+                .frame(height: 18)
+                .background(
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(isSelected ? BroadcastColors.accent : Color.white.opacity(0.04))
+                )
+                .foregroundColor(isSelected ? .white : BroadcastColors.textMuted)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 3)
+                        .stroke(isSelected ? BroadcastColors.accent.opacity(0.8) : BroadcastColors.borderSubtle, lineWidth: 0.6)
+                )
+        }
+        .buttonStyle(.broadcastPress(scale: 0.95))
     }
 }
 
@@ -373,6 +497,9 @@ public struct InputRendererView: View {
                     
                 case .solidColor:
                     Color(red: 0.05, green: 0.05, blue: 0.08)
+                    
+                case .webUrl:
+                    WebVideoPlayerView(urlString: input.webURLString, isMuted: input.isMuted)
                 }
             }
             .scaleEffect(input.zoom)
@@ -398,7 +525,10 @@ public struct OverlayRenderLayer: View {
                     // When Program is already the full-screen slides, a lower third would just repeat them.
                     if appState.programInput?.type != .presentation {
                         BroadcastLowerThirdView(fusion: appState.fusion)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                            .transition(.asymmetric(
+                                insertion: .move(edge: .leading).combined(with: .opacity),
+                                removal: .move(edge: .bottom).combined(with: .opacity)
+                            ))
                     }
                     
                 case .pictureInPicture:
@@ -431,64 +561,136 @@ public struct OverlayRenderLayer: View {
                     EmptyView()
                 }
             }
-            .animation(.easeInOut(duration: 0.25), value: overlay.isActive)
+            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: overlay.isActive)
         }
     }
 }
 
-/// Broadcast lower third for the live lyric or scripture. Every size is a fraction of the
-/// frame, so it looks the same on the Program monitor, in recordings and on the stream.
+/// Broadcast-grade lower third overlay for live lyrics and scripture.
+/// Scaled proportionally to frame height so it appears crisp and identical across monitors, stream, and recording.
 public struct BroadcastLowerThirdView: View {
     @ObservedObject public var fusion: FusionEngine
     
     public var body: some View {
         GeometryReader { geo in
             let h = geo.size.height
+            let isScripture = fusion.activeItem?.type == .scripture
+            let isSong = fusion.activeItem?.type == .song
+            
             if !fusion.isTextCleared && !fusion.isBlackout && !fusion.lowerThirdTitle.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Spacer(minLength: 0)
+                    
                     HStack(spacing: 0) {
-                        Rectangle()
-                            .fill(Color.white)
-                            .frame(width: max(2, h * 0.007))
+                        // Left Accent Gradient Bar
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(
+                                LinearGradient(
+                                    colors: isScripture ?
+                                        [Color(red: 1.0, green: 0.82, blue: 0.38), Color(red: 0.90, green: 0.58, blue: 0.12)] :
+                                    isSong ?
+                                        [Color(red: 0.35, green: 0.78, blue: 1.0), Color(red: 0.15, green: 0.45, blue: 0.95)] :
+                                        [Color(red: 0.85, green: 0.45, blue: 0.95), Color(red: 0.55, green: 0.20, blue: 0.85)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(width: max(3.5, h * 0.009))
+                            .shadow(
+                                color: (isScripture ? BroadcastColors.overlayAmber : BroadcastColors.accent).opacity(0.6),
+                                radius: 4
+                            )
                         
-                        VStack(alignment: .leading, spacing: h * 0.008) {
+                        // Content Body
+                        VStack(alignment: .leading, spacing: h * 0.007) {
+                            // Top Pill Badge (Category icon + passage/stanza)
                             if !fusion.lowerThirdBadge.isEmpty {
-                                Text(fusion.lowerThirdBadge.uppercased())
-                                    .font(.system(size: h * 0.026, weight: .bold))
-                                    .tracking(h * 0.002)
-                                    .foregroundColor(.white.opacity(0.75))
+                                HStack(spacing: 4) {
+                                    Image(systemName: isScripture ? "book.pages.fill" : (isSong ? "music.note" : "sparkles"))
+                                        .font(.system(size: h * 0.02, weight: .bold))
+                                    
+                                    Text(fusion.lowerThirdBadge.uppercased())
+                                        .font(.system(size: h * 0.024, weight: .black))
+                                        .tracking(h * 0.0015)
+                                }
+                                .foregroundColor(isScripture ? Color(red: 1.0, green: 0.88, blue: 0.55) : (isSong ? Color(red: 0.7, green: 0.9, blue: 1.0) : .white))
+                                .padding(.horizontal, h * 0.015)
+                                .padding(.vertical, h * 0.005)
+                                .background(
+                                    Capsule()
+                                        .fill(
+                                            (isScripture ? Color(red: 0.85, green: 0.55, blue: 0.15) :
+                                             isSong ? Color(red: 0.15, green: 0.45, blue: 0.90) :
+                                             Color.white.opacity(0.15)
+                                            ).opacity(0.35)
+                                        )
+                                )
+                                .overlay(
+                                    Capsule()
+                                        .stroke(
+                                            (isScripture ? Color(red: 1.0, green: 0.78, blue: 0.35) :
+                                             isSong ? Color(red: 0.4, green: 0.75, blue: 1.0) :
+                                             Color.white.opacity(0.3)
+                                            ).opacity(0.5),
+                                            lineWidth: 0.8
+                                        )
+                                )
                             }
+                            
+                            // Main Lyric / Scripture Text (Fades smoothly across verse changes)
                             Text(fusion.lowerThirdTitle)
-                                .font(.system(size: h * 0.042, weight: .semibold))
+                                .font(.system(size: h * 0.040, weight: .bold))
                                 .foregroundColor(.white)
+                                .lineSpacing(h * 0.006)
                                 .lineLimit(3)
-                                .minimumScaleFactor(0.6)
+                                .minimumScaleFactor(0.65)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .shadow(color: Color.black.opacity(0.9), radius: h * 0.008, x: 0, y: h * 0.002)
+                                .id(fusion.lowerThirdTitle)
+                                .transition(.opacity.combined(with: .scale(scale: 0.99)))
+                            
+                            // Subtitle Footer (Song Title / Holy Bible Translation)
                             if !fusion.lowerThirdSubtitle.isEmpty {
-                                Text(fusion.lowerThirdSubtitle)
-                                    .font(.system(size: h * 0.024))
-                                    .foregroundColor(.white.opacity(0.65))
-                                    .lineLimit(1)
+                                HStack(spacing: 3) {
+                                    Circle()
+                                        .fill(Color.white.opacity(0.4))
+                                        .frame(width: 3, height: 3)
+                                    Text(fusion.lowerThirdSubtitle)
+                                        .font(.system(size: h * 0.022, weight: .medium))
+                                        .foregroundColor(.white.opacity(0.70))
+                                        .lineLimit(1)
+                                }
                             }
                         }
-                        .padding(.horizontal, h * 0.03)
-                        .padding(.vertical, h * 0.022)
+                        .padding(.horizontal, h * 0.026)
+                        .padding(.vertical, h * 0.018)
                     }
-                    .fixedSize(horizontal: false, vertical: true) // hug the text; the bar must not stretch the box
-                    .frame(maxWidth: geo.size.width * 0.72, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: geo.size.width * 0.76, alignment: .leading)
                     .background(
-                        LinearGradient(
-                            colors: [Color.black.opacity(0.85), Color.black.opacity(0.6)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
+                        RoundedRectangle(cornerRadius: max(6, h * 0.012))
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.05, green: 0.06, blue: 0.08).opacity(0.92),
+                                        Color(red: 0.03, green: 0.035, blue: 0.05).opacity(0.85)
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
                     )
-                    .shadow(color: .black.opacity(0.4), radius: h * 0.01)
-                    .padding(.leading, geo.size.width * 0.05)
-                    .padding(.bottom, h * 0.08)
+                    .clipShape(RoundedRectangle(cornerRadius: max(6, h * 0.012)))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: max(6, h * 0.012))
+                            .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                    )
+                    .shadow(color: Color.black.opacity(0.6), radius: h * 0.025, x: 0, y: h * 0.008)
+                    .padding(.leading, geo.size.width * 0.045)
+                    .padding(.bottom, h * 0.065)
                 }
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .bottomLeading)
+                .animation(.easeInOut(duration: 0.22), value: fusion.lowerThirdTitle)
             }
         }
     }

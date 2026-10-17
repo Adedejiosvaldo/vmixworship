@@ -9,17 +9,39 @@ public struct MultiviewView: View {
     
     public var body: some View {
         VStack(spacing: 8) {
-            // TOP ROW: PREVIEW & PROGRAM
+            // TOP ROW: MASTER PREVIEW & PROGRAM MONITORS
             HStack(spacing: 8) {
-                // PREVIEW (Left)
-                VStack(spacing: 4) {
-                    HStack {
-                        TallyBadge(state: .preview)
+                // PREVIEW (Left Standby Monitor)
+                VStack(spacing: 0) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(BroadcastColors.previewGreen)
+                            .frame(width: 7, height: 7)
+                            .shadow(color: BroadcastColors.tallyPreviewGlow, radius: 3)
+                        
                         Text("PREVIEW")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 11, weight: .black))
+                            .tracking(0.8)
                             .foregroundColor(BroadcastColors.previewGreen)
+                        
+                        Text("1080p59.94")
+                            .monospacedDigit()
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundColor(BroadcastColors.textMuted)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1.5)
+                            .background(Color.white.opacity(0.06))
+                            .clipShape(RoundedRectangle(cornerRadius: 2.5))
+                        
                         Spacer()
+                        
+                        Text(appState.previewInput?.name ?? "STANDBY")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(BroadcastColors.textPrimary)
                     }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(BroadcastColors.chassisBezel)
                     
                     ZStack {
                         Color.black
@@ -28,22 +50,45 @@ public struct MultiviewView: View {
                         }
                     }
                     .aspectRatio(16/9, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(BroadcastColors.previewGreen, lineWidth: 2)
-                    )
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4)
+                        .stroke(BroadcastColors.previewGreen, lineWidth: 2)
+                )
+                .shadow(color: BroadcastColors.tallyPreviewGlow.opacity(0.35), radius: 4)
                 
-                // PROGRAM (Right)
-                VStack(spacing: 4) {
-                    HStack {
-                        TallyBadge(state: .program)
+                // PROGRAM (Right On-Air Monitor)
+                VStack(spacing: 0) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(BroadcastColors.programRed)
+                            .frame(width: 7, height: 7)
+                            .shadow(color: BroadcastColors.tallyProgramGlow, radius: 4)
+                        
                         Text("PROGRAM")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 11, weight: .black))
+                            .tracking(0.8)
                             .foregroundColor(BroadcastColors.programRed)
+                        
+                        Text("1080p59.94")
+                            .monospacedDigit()
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundColor(BroadcastColors.textMuted)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1.5)
+                            .background(Color.white.opacity(0.06))
+                            .clipShape(RoundedRectangle(cornerRadius: 2.5))
+                        
                         Spacer()
+                        
+                        Text(appState.programInput?.name ?? "ON AIR")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(BroadcastColors.textPrimary)
                     }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(BroadcastColors.chassisBezel)
                     
                     ZStack {
                         Color.black
@@ -59,16 +104,17 @@ public struct MultiviewView: View {
                         }
                     }
                     .aspectRatio(16/9, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(BroadcastColors.programRed, lineWidth: 2)
-                    )
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4)
+                        .stroke(BroadcastColors.programRed, lineWidth: 2)
+                )
+                .shadow(color: BroadcastColors.tallyProgramGlow.opacity(0.4), radius: 5)
             }
             .frame(maxHeight: .infinity)
             
-            // BOTTOM 2 ROWS: 8 LIVE INPUTS
+            // BOTTOM 2 ROWS: 8 LIVE INPUT TILES
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                 ForEach(appState.inputs) { input in
                     MultiviewInputTile(input: input, appState: appState)
@@ -76,7 +122,7 @@ public struct MultiviewView: View {
             }
         }
         .padding(10)
-        .background(Color.black.ignoresSafeArea())
+        .background(Color(red: 0.04, green: 0.05, blue: 0.06).ignoresSafeArea())
     }
 }
 
@@ -88,28 +134,57 @@ public struct MultiviewInputTile: View {
     private var isPreview: Bool { appState.previewInputIndex == input.channelIndex }
     
     public var body: some View {
-        VStack(spacing: 2) {
+        Button(action: {
+            appState.previewInputIndex = input.channelIndex
+        }) {
             ZStack(alignment: .bottomLeading) {
-                Color(white: 0.08)
+                Color(white: 0.06)
+                
                 InputRendererView(input: input, appState: appState, isProgramBus: isProgram)
                 
-                // Label
-                HStack(spacing: 4) {
-                    Text("\(input.channelIndex):")
-                        .font(.system(size: 11, weight: .bold))
-                    Text(input.name)
-                        .font(.system(size: 11, weight: .bold))
+                // Bottom HUD Metadata Overlay
+                HStack(spacing: 5) {
+                    // Embossed Channel Index Badge
+                    Text("\(input.channelIndex)")
+                        .monospacedDigit()
+                        .font(.system(size: 9.5, weight: .black))
+                        .foregroundColor(.white)
+                        .frame(width: 16, height: 16)
+                        .background(
+                            isProgram ? BroadcastColors.programRed :
+                            (isPreview ? BroadcastColors.previewGreen : Color.black.opacity(0.85))
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 2.5))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 2.5)
+                                .stroke(Color.white.opacity(0.3), lineWidth: 0.6)
+                        )
+                    
+                    Text(input.name.uppercased())
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(0.3)
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    
+                    Spacer()
+                    
+                    Text(input.type.title.uppercased())
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundColor(Color.white.opacity(0.7))
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(Color.black.opacity(0.6))
+                        .clipShape(RoundedRectangle(cornerRadius: 2))
                 }
                 .padding(.horizontal, 6)
-                .padding(.vertical, 2)
+                .padding(.vertical, 3.5)
                 .background(
-                    isProgram ? BroadcastColors.programRed :
-                    isPreview ? BroadcastColors.previewGreen :
-                    Color.black.opacity(0.75)
+                    LinearGradient(
+                        colors: [Color.clear, Color.black.opacity(0.9)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
                 )
-                .foregroundColor(isProgram || isPreview ? .black : .white)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-                .padding(4)
             }
             .aspectRatio(16/9, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 4))
@@ -117,11 +192,24 @@ public struct MultiviewInputTile: View {
                 RoundedRectangle(cornerRadius: 4)
                     .stroke(
                         isProgram ? BroadcastColors.programRed :
-                        isPreview ? BroadcastColors.previewGreen :
-                        BroadcastColors.borderSubtle,
-                        lineWidth: isProgram || isPreview ? 2 : 1
+                        (isPreview ? BroadcastColors.previewGreen : BroadcastColors.borderSubtle),
+                        lineWidth: (isProgram || isPreview) ? 2 : 1
                     )
             )
+            .shadow(
+                color: isProgram ? BroadcastColors.tallyProgramGlow.opacity(0.4) :
+                       (isPreview ? BroadcastColors.tallyPreviewGlow.opacity(0.3) : Color.clear),
+                radius: 3
+            )
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("Cue to Preview") {
+                appState.previewInputIndex = input.channelIndex
+            }
+            Button("Cut to Program") {
+                appState.programInputIndex = input.channelIndex
+            }
         }
     }
 }

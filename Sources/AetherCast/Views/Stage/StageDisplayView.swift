@@ -146,46 +146,106 @@ public struct StageDisplayView: View {
             HStack(spacing: 12) {
                 // Timer controls
                 HStack(spacing: 6) {
-                    Text("Timer")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(BroadcastColors.textMuted)
+                    HStack(spacing: 4) {
+                        Image(systemName: "timer")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(BroadcastColors.accent)
+                        Text("TIMER")
+                            .font(.system(size: 10, weight: .black))
+                            .tracking(0.5)
+                            .foregroundColor(BroadcastColors.textPrimary)
+                    }
                     
                     Button(action: {
                         appState.stageTimer.isRunning.toggle()
                     }) {
-                        Label(appState.stageTimer.isRunning ? "Pause" : "Start", systemImage: appState.stageTimer.isRunning ? "pause.fill" : "play.fill")
-                            .font(.system(size: 11, weight: .bold))
+                        HStack(spacing: 4) {
+                            Image(systemName: appState.stageTimer.isRunning ? "pause.fill" : "play.fill")
+                                .font(.system(size: 9))
+                            Text(appState.stageTimer.isRunning ? "PAUSE" : "START")
+                                .font(.system(size: 9.5, weight: .black))
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            appState.stageTimer.isRunning ?
+                            BroadcastColors.previewGreen.opacity(0.3) : BroadcastColors.surfaceBg
+                        )
+                        .foregroundColor(
+                            appState.stageTimer.isRunning ?
+                            BroadcastColors.previewGreen : BroadcastColors.textPrimary
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 3.5))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3.5)
+                                .stroke(
+                                    appState.stageTimer.isRunning ?
+                                    BroadcastColors.previewGreen : BroadcastColors.borderSubtle,
+                                    lineWidth: 1
+                                )
+                        )
                     }
-                    .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.cardHover, isActive: appState.stageTimer.isRunning))
+                    .buttonStyle(.broadcastPress(scale: 0.94))
                     
-                    Button("Reset") {
+                    Button(action: {
                         appState.stageTimer.elapsedSeconds = 0
+                    }) {
+                        Text("RESET")
+                            .font(.system(size: 9.5, weight: .black))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(BroadcastColors.surfaceBg)
+                            .foregroundColor(BroadcastColors.textSecondary)
+                            .clipShape(RoundedRectangle(cornerRadius: 3.5))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 3.5)
+                                    .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
+                            )
                     }
-                    .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.cardBg))
+                    .buttonStyle(.broadcastPress(scale: 0.94))
                     
-                    Button("+5 Min") {
+                    Button(action: {
                         appState.stageTimer.targetSeconds += 300
+                    }) {
+                        Text("+5 MIN")
+                            .font(.system(size: 9.5, weight: .black))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(BroadcastColors.surfaceBg)
+                            .foregroundColor(BroadcastColors.textSecondary)
+                            .clipShape(RoundedRectangle(cornerRadius: 3.5))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 3.5)
+                                    .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
+                            )
                     }
-                    .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.cardBg))
+                    .buttonStyle(.broadcastPress(scale: 0.94))
                 }
                 
                 Divider().frame(height: 18).background(BroadcastColors.borderSubtle)
                 
                 // Stage Alert Dispatcher
                 HStack(spacing: 6) {
-                    Text("Alert")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(BroadcastColors.textMuted)
+                    HStack(spacing: 4) {
+                        Image(systemName: "exclamationmark.bubble.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(BroadcastColors.overlayAmber)
+                        Text("ALERT")
+                            .font(.system(size: 10, weight: .black))
+                            .tracking(0.5)
+                            .foregroundColor(BroadcastColors.textPrimary)
+                    }
                     
                     TextField("Nursery / Stage message", text: $alertInputText)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 11))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.white)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(BroadcastColors.surfaceBg)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .background(BroadcastColors.canvasBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 3.5))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 4)
+                            RoundedRectangle(cornerRadius: 3.5)
                                 .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                         )
                         .frame(width: 220)
@@ -194,10 +254,35 @@ public struct StageDisplayView: View {
                         appState.stageAlert.message = alertInputText
                         appState.stageAlert.isActive.toggle()
                     }) {
-                        Text(appState.stageAlert.isActive ? "Clear Alert" : "Send Alert")
-                            .font(.system(size: 11, weight: .bold))
+                        HStack(spacing: 4) {
+                            if appState.stageAlert.isActive {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 8, weight: .black))
+                            }
+                            Text(appState.stageAlert.isActive ? "CLEAR" : "SEND")
+                                .font(.system(size: 9.5, weight: .black))
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            appState.stageAlert.isActive ?
+                            BroadcastColors.programRed : BroadcastColors.surfaceBg
+                        )
+                        .foregroundColor(
+                            appState.stageAlert.isActive ?
+                            .white : BroadcastColors.overlayAmber
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 3.5))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3.5)
+                                .stroke(
+                                    appState.stageAlert.isActive ?
+                                    Color.white.opacity(0.3) : BroadcastColors.overlayAmber.opacity(0.6),
+                                    lineWidth: 1
+                                )
+                        )
                     }
-                    .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.programRed, isActive: appState.stageAlert.isActive))
+                    .buttonStyle(.broadcastPress(scale: 0.94))
                 }
                 
                 Spacer()
@@ -206,17 +291,28 @@ public struct StageDisplayView: View {
                 Button(action: {
                     openWindow(id: "stage-window")
                 }) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 5) {
                         Image(systemName: "macwindow.on.rectangle")
-                        Text("Popout Window")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("POPOUT STAGE")
+                            .font(.system(size: 9.5, weight: .black))
                     }
-                    .font(.system(size: 11, weight: .bold))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(BroadcastColors.surfaceBg)
+                    .foregroundColor(BroadcastColors.textPrimary)
+                    .clipShape(RoundedRectangle(cornerRadius: 3.5))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 3.5)
+                            .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
+                    )
                 }
-                .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.cardBg))
+                .buttonStyle(.broadcastPress(scale: 0.94))
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .studioCard()
+            .background(BroadcastColors.chassisBezel)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
         }
         .padding(10)
         .studioCard()

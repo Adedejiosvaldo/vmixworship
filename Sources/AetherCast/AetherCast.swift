@@ -55,7 +55,7 @@ struct AetherCastApp: App {
     var body: some Scene {
         WindowGroup {
             MainStudioView(appState: appState)
-                .frame(minWidth: 1280, minHeight: 800)
+                .frame(minWidth: 1024, minHeight: 680)
                 .preferredColorScheme(.dark)
         }
         .windowStyle(.hiddenTitleBar)

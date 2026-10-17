@@ -526,5 +526,67 @@ struct AetherCastTests {
         #expect(state.programInputIndex == 2)
         #expect(state.previewInputIndex == 1)
     }
+    
+    @Test("YouTubeURLParser accurately extracts video IDs from all standard YouTube link formats")
+    func testYouTubeURLParser() {
+        // Standard watch link
+        let id1 = YouTubeURLParser.extractVideoId(from: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        #expect(id1 == "dQw4w9WgXcQ")
+        
+        // Shortened youtu.be link
+        let id2 = YouTubeURLParser.extractVideoId(from: "https://youtu.be/dQw4w9WgXcQ?t=42")
+        #expect(id2 == "dQw4w9WgXcQ")
+        
+        // Embed link
+        let id3 = YouTubeURLParser.extractVideoId(from: "https://www.youtube.com/embed/dQw4w9WgXcQ")
+        #expect(id3 == "dQw4w9WgXcQ")
+        
+        // Live stream link
+        let id4 = YouTubeURLParser.extractVideoId(from: "https://www.youtube.com/live/dQw4w9WgXcQ?feature=share")
+        #expect(id4 == "dQw4w9WgXcQ")
+        
+        // Shorts link
+        let id5 = YouTubeURLParser.extractVideoId(from: "https://www.youtube.com/shorts/dQw4w9WgXcQ")
+        #expect(id5 == "dQw4w9WgXcQ")
+        
+        // Direct 11-char ID
+        let id6 = YouTubeURLParser.extractVideoId(from: "dQw4w9WgXcQ")
+        #expect(id6 == "dQw4w9WgXcQ")
+        
+        // Thumbnail & embed URLs
+        let thumb = YouTubeURLParser.thumbnailURL(for: "dQw4w9WgXcQ")
+        #expect(thumb?.absoluteString == "https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg")
+        
+        let embed = YouTubeURLParser.embedURL(for: "dQw4w9WgXcQ")
+        #expect(embed?.host == "www.youtube-nocookie.com")
+    }
+    
+    @Test("Web / YouTube Stream video input persists web URL and decodes correctly")
+    func testWebUrlInput() throws {
+        let input = VideoInput(
+            channelIndex: 4,
+            name: "Pastor Intro Clip",
+            type: .webUrl,
+            webURLString: "https://youtu.be/dQw4w9WgXcQ"
+        )
+        #expect(input.type == .webUrl)
+        #expect(input.type.title == "YouTube / Web Stream")
+        #expect(input.youtubeVideoId == "dQw4w9WgXcQ")
+        
+        let data = try JSONEncoder().encode(input)
+        let decoded = try JSONDecoder().decode(VideoInput.self, from: data)
+        #expect(decoded.webURLString == "https://youtu.be/dQw4w9WgXcQ")
+        #expect(decoded.youtubeVideoId == "dQw4w9WgXcQ")
+    }
+    
+    @Test("Default service schedule builds with Genesis 1:1 scripture")
+    @MainActor
+    func testDefaultScheduleGenesis() {
+        let fusion = FusionEngine()
+        fusion.buildDefaultSchedule()
+        let scriptureItem = fusion.schedule.first(where: { $0.type == .scripture })
+        #expect(scriptureItem != nil)
+        #expect(scriptureItem?.title.contains("Genesis 1:1") == true)
+    }
 }
 

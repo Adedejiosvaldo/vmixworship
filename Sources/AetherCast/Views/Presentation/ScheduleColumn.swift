@@ -14,6 +14,7 @@ enum ScheduleEditorTarget: Identifiable {
 }
 
 /// Order of service. Click empty space (or +) to add an item; right-click an item to edit it.
+/// Order of service. Click empty space (or +) to add an item; right-click an item to edit it.
 struct ScheduleColumn: View {
     @ObservedObject var appState: AppState
     @ObservedObject var fusion: FusionEngine
@@ -21,55 +22,96 @@ struct ScheduleColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("SCHEDULE")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(BroadcastColors.textPrimary)
-                Text("\(fusion.schedule.count)")
-                    .monospacedDigit()
-                    .font(.system(size: 11))
-                    .foregroundColor(BroadcastColors.textMuted)
-                Spacer()
-                Button(action: { editorTarget = .new }) {
-                    Image(systemName: "plus")
+            // Header Bar
+            HStack(spacing: 8) {
+                HStack(spacing: 5) {
+                    Image(systemName: "list.bullet.rectangle.portrait.fill")
                         .font(.system(size: 11, weight: .bold))
-                        .padding(5)
-                        .background(BroadcastColors.surfaceBg)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .foregroundColor(BroadcastColors.accent)
+                    Text("SERVICE SCHEDULE")
+                        .font(.system(size: 10.5, weight: .black))
+                        .tracking(0.5)
+                        .foregroundColor(BroadcastColors.textPrimary)
                 }
-                .buttonStyle(.plain)
-                .help("Add an item")
+
+                Text("\(fusion.schedule.count) ITEMS")
+                    .monospacedDigit()
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundColor(BroadcastColors.textSecondary)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(Color.white.opacity(0.06))
+                    .clipShape(RoundedRectangle(cornerRadius: 3))
+
+                Spacer()
+
+                Button(action: { editorTarget = .new }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("ITEM")
+                            .font(.system(size: 10, weight: .black))
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(BroadcastColors.surfaceBg)
+                    .foregroundColor(BroadcastColors.textPrimary)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4)
+                            .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.broadcastPress(scale: 0.95))
+                .help("Add a new schedule item (Song, Scripture, Slides)")
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(BroadcastColors.chassisBezel)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
 
             if fusion.schedule.isEmpty {
                 Button(action: { editorTarget = .new }) {
-                    VStack(spacing: 6) {
+                    VStack(spacing: 8) {
                         Image(systemName: "plus.rectangle.on.rectangle")
-                            .font(.system(size: 22))
-                            .foregroundColor(BroadcastColors.textSecondary)
-                        Text("No items yet")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 26))
+                            .foregroundColor(BroadcastColors.textMuted)
+                        Text("No items in service schedule")
+                            .font(.system(size: 12.5, weight: .bold))
                             .foregroundColor(BroadcastColors.textPrimary)
-                        Text("Click to add a song, sermon or announcement, or add songs and scriptures from the library below.")
+                        Text("Click here to add a song, sermon or announcement, or select items from the library below.")
                             .font(.system(size: 11))
                             .foregroundColor(BroadcastColors.textSecondary)
                             .multilineTextAlignment(.center)
+                            .lineSpacing(2)
                     }
-                    .padding(12)
+                    .padding(20)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(BroadcastColors.surfaceBg.opacity(0.5))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4)
+                            .stroke(BroadcastColors.borderSubtle, style: StrokeStyle(lineWidth: 1, dash: [4]))
+                    )
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 4) {
+                    LazyVStack(spacing: 5) {
                         ForEach(Array(fusion.schedule.enumerated()), id: \.element.id) { index, item in
                             ScheduleItemRow(
                                 item: item,
                                 index: index,
                                 isCued: fusion.cuedItem?.id == item.id,
-                                isLive: fusion.activeItem?.id == item.id
+                                isLive: fusion.activeItem?.id == item.id,
+                                onCue: {
+                                    fusion.cueSlide(item: item, slideIndex: 0)
+                                },
+                                onTakeLive: {
+                                    fusion.cueSlide(item: item, slideIndex: 0)
+                                    fusion.goLive()
+                                }
                             )
                             .onTapGesture(count: 2) {
                                 fusion.cueSlide(item: item, slideIndex: 0)
@@ -91,22 +133,27 @@ struct ScheduleColumn: View {
                             }
                         }
                     }
+                    .padding(2)
 
-                    // Clicking the empty space below the list adds an item.
+                    // Quick-add bottom dock
                     Color.clear
-                        .frame(height: 60)
+                        .frame(height: 48)
                         .frame(maxWidth: .infinity)
                         .contentShape(Rectangle())
                         .onTapGesture { editorTarget = .new }
                         .overlay(
-                            Text("Click to add an item · right-click an item to edit")
-                                .font(.system(size: 11))
-                                .foregroundColor(BroadcastColors.textMuted)
+                            HStack(spacing: 6) {
+                                Image(systemName: "plus.circle")
+                                    .font(.system(size: 11))
+                                Text("Click to add item · Right-click for options")
+                                    .font(.system(size: 10.5))
+                            }
+                            .foregroundColor(BroadcastColors.textMuted)
                         )
                 }
             }
         }
-        .padding(8)
+        .padding(6)
         .studioCard()
     }
 }
@@ -116,37 +163,156 @@ private struct ScheduleItemRow: View {
     let index: Int
     let isCued: Bool
     let isLive: Bool
+    var onCue: () -> Void = {}
+    var onTakeLive: () -> Void = {}
+
+    private var typeColor: (bg: Color, border: Color, text: Color) {
+        switch item.type {
+        case .song:
+            return (Color(red: 0.08, green: 0.22, blue: 0.45), Color(red: 0.22, green: 0.60, blue: 0.96), Color(red: 0.55, green: 0.82, blue: 1.0))
+        case .scripture:
+            return (Color(red: 0.05, green: 0.30, blue: 0.18), Color(red: 0.20, green: 0.75, blue: 0.45), Color(red: 0.65, green: 0.95, blue: 0.75))
+        case .sermon:
+            return (Color(red: 0.28, green: 0.14, blue: 0.40), Color(red: 0.75, green: 0.40, blue: 0.95), Color(red: 0.88, green: 0.72, blue: 1.0))
+        case .media:
+            return (Color(red: 0.35, green: 0.18, blue: 0.05), Color(red: 0.90, green: 0.55, blue: 0.15), Color(red: 1.0, green: 0.80, blue: 0.50))
+        case .countdown, .switcherCue:
+            return (Color(red: 0.18, green: 0.20, blue: 0.25), Color(red: 0.45, green: 0.50, blue: 0.60), Color(red: 0.80, green: 0.85, blue: 0.90))
+        }
+    }
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text("\(index + 1)")
-                .monospacedDigit()
-                .font(.system(size: 11, weight: .bold))
-                .frame(width: 20, height: 20)
-                .background(isLive ? BroadcastColors.programRed : (isCued ? BroadcastColors.previewGreen : BroadcastColors.surfaceBg))
-                .foregroundColor(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-
-            Image(systemName: item.type.iconName)
-                .font(.system(size: 11))
-                .foregroundColor(BroadcastColors.textMuted)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.title)
-                    .font(.system(size: 12, weight: isLive || isCued ? .semibold : .regular))
-                    .foregroundColor(BroadcastColors.textPrimary)
-                    .lineLimit(1)
-                Text("\(item.type.shortName) · \(item.slides.count) slide\(item.slides.count == 1 ? "" : "s")")
-                    .font(.system(size: 11))
-                    .foregroundColor(BroadcastColors.textMuted)
+        HStack(spacing: 8) {
+            // Embossed index plate
+            ZStack {
+                RoundedRectangle(cornerRadius: 3.5)
+                    .fill(
+                        isLive ? BroadcastColors.programRed :
+                        (isCued ? BroadcastColors.previewGreen : Color(white: 0.12))
+                    )
+                RoundedRectangle(cornerRadius: 3.5)
+                    .stroke(
+                        isLive ? Color.white.opacity(0.4) :
+                        (isCued ? Color.white.opacity(0.3) : Color.white.opacity(0.12)),
+                        lineWidth: 0.8
+                    )
+                Text("\(index + 1)")
+                    .monospacedDigit()
+                    .font(.system(size: 11, weight: .black))
+                    .foregroundColor(.white)
             }
+            .frame(width: 24, height: 24)
+
+            // Content Info
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    // Type Badge
+                    Text(item.type.shortName.uppercased())
+                        .font(.system(size: 8, weight: .black))
+                        .tracking(0.3)
+                        .foregroundColor(typeColor.text)
+                        .padding(.horizontal, 4.5)
+                        .padding(.vertical, 1.5)
+                        .background(typeColor.bg)
+                        .clipShape(RoundedRectangle(cornerRadius: 2.5))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 2.5)
+                                .stroke(typeColor.border.opacity(0.7), lineWidth: 0.6)
+                        )
+
+                    Text(item.title)
+                        .font(.system(size: 12, weight: (isLive || isCued) ? .bold : .semibold))
+                        .foregroundColor((isLive || isCued) ? .white : BroadcastColors.textPrimary)
+                        .lineLimit(1)
+                }
+
+                HStack(spacing: 4) {
+                    Text("\(item.slides.count) SLIDES")
+                        .monospacedDigit()
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundColor(BroadcastColors.textMuted)
+
+                    if !item.subtitle.isEmpty {
+                        Text("•")
+                            .font(.system(size: 9))
+                            .foregroundColor(BroadcastColors.textMuted.opacity(0.5))
+                        Text(item.subtitle)
+                            .font(.system(size: 9.5))
+                            .foregroundColor(BroadcastColors.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+
             Spacer()
+
+            // 1-Click Action triggers (Live production ergonomics)
+            HStack(spacing: 4) {
+                // Quick CUE
+                Button(action: onCue) {
+                    Text("CUE")
+                        .font(.system(size: 9, weight: .black))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(isCued ? BroadcastColors.previewGreen : Color.white.opacity(0.06))
+                        )
+                        .foregroundColor(isCued ? .white : BroadcastColors.previewGreen)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3)
+                                .stroke(BroadcastColors.previewGreen.opacity(0.7), lineWidth: 0.8)
+                        )
+                }
+                .buttonStyle(.broadcastPress(scale: 0.93))
+                .help("Cue this item to Preview monitor")
+
+                // Quick LIVE
+                Button(action: onTakeLive) {
+                    HStack(spacing: 2) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 7.5))
+                        Text("LIVE")
+                            .font(.system(size: 9, weight: .black))
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3.5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(BroadcastColors.programRed)
+                    )
+                    .foregroundColor(.white)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 3)
+                            .stroke(Color.white.opacity(0.3), lineWidth: 0.8)
+                    )
+                    .shadow(color: isLive ? BroadcastColors.tallyProgramGlow : Color.clear, radius: 2)
+                }
+                .buttonStyle(.broadcastPress(scale: 0.93))
+                .help("Send this item directly Live to Sanctuary screen")
+            }
         }
-        .padding(6)
-        .background(RoundedRectangle(cornerRadius: 4).fill(isLive ? BroadcastColors.cardHover : (isCued ? BroadcastColors.surfaceBg : Color.clear)))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(
+            RoundedRectangle(cornerRadius: 4)
+                .fill(
+                    isLive ? BroadcastColors.programRed.opacity(0.18) :
+                    (isCued ? BroadcastColors.previewGreen.opacity(0.12) : BroadcastColors.cardBg)
+                )
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 4)
-                .stroke(isLive ? BroadcastColors.programRed : (isCued ? BroadcastColors.previewGreen : BroadcastColors.borderSubtle), lineWidth: 1)
+                .stroke(
+                    isLive ? BroadcastColors.programRed :
+                    (isCued ? BroadcastColors.previewGreen : BroadcastColors.borderSubtle),
+                    lineWidth: (isLive || isCued) ? 1.5 : 1
+                )
+        )
+        .shadow(
+            color: isLive ? BroadcastColors.tallyProgramGlow.opacity(0.4) :
+                   (isCued ? BroadcastColors.tallyPreviewGlow.opacity(0.3) : Color.clear),
+            radius: 3
         )
         .contentShape(Rectangle())
     }

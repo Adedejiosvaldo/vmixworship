@@ -20,9 +20,9 @@ public struct AddInputSheet: View {
     // Tab 3: Screen Capture
     @State private var screenTitle: String = "Main Desktop Display"
     
-    // Tab 4: Web Stream / NDI
-    @State private var streamURL: String = "rtsp://"
-    @State private var streamName: String = "IP Camera / Web Stream"
+    // Tab 4: Web Stream / YouTube
+    @State private var streamURL: String = ""
+    @State private var streamName: String = "YouTube Stream"
     
     // Tab 5: Color & Generator
     @State private var selectedMotionSeed: Int = 0
@@ -72,7 +72,7 @@ public struct AddInputSheet: View {
                     SidebarTabItem(title: "Camera / USB Capture", icon: "video.fill", isSelected: selectedTab == 1) { selectedTab = 1 }
                     SidebarTabItem(title: "Screen Capture", icon: "display", isSelected: selectedTab == 2) { selectedTab = 2 }
                     SidebarTabItem(title: "Presentation", icon: "book.closed.fill", isSelected: selectedTab == 3) { selectedTab = 3 }
-                    SidebarTabItem(title: "Stream / NDI", icon: "antenna.radiowaves.left.and.right", isSelected: selectedTab == 4) { selectedTab = 4 }
+                    SidebarTabItem(title: "YouTube / Web Stream", icon: "play.tv.fill", isSelected: selectedTab == 4) { selectedTab = 4 }
                     SidebarTabItem(title: "Color / Background", icon: "sparkles", isSelected: selectedTab == 5) { selectedTab = 5 }
                     Spacer()
                 }
@@ -296,34 +296,105 @@ public struct AddInputSheet: View {
         }
     }
     
-    // TAB 4: STREAM / NDI
+    // TAB 4: YOUTUBE & WEB STREAM
     private var streamTabContent: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Network Video Stream (RTSP / RTMP / HLS / NDI)")
+            Text("YouTube & Web Video Stream (Sanctuary TV Ready)")
                 .font(.system(size: 11, weight: .bold))
                 .foregroundColor(BroadcastColors.textPrimary)
             
             VStack(alignment: .leading, spacing: 4) {
-                Text("Stream Label")
+                Text("Video / Stream Link (YouTube, Vimeo, MP4, HLS)")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundColor(BroadcastColors.textSecondary)
-                TextField("Label", text: $streamName)
-                    .textFieldStyle(.plain)
-                    .padding(6)
-                    .background(BroadcastColors.surfaceBg)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                
+                HStack(spacing: 6) {
+                    TextField("https://www.youtube.com/watch?v=... or https://youtu.be/...", text: $streamURL)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11))
+                        .padding(6)
+                        .background(BroadcastColors.surfaceBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4)
+                                .stroke(BroadcastColors.borderMedium, lineWidth: 1)
+                        )
+                    
+                    Button {
+                        if let paste = NSPasteboard.general.string(forType: .string) {
+                            streamURL = paste.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if let videoId = YouTubeURLParser.extractVideoId(from: streamURL) {
+                                if streamName.isEmpty || streamName == "YouTube Stream" {
+                                    streamName = "YouTube (\(videoId.prefix(6))...)"
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "doc.on.clipboard")
+                            Text("Paste")
+                        }
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .background(BroadcastColors.cardBg)
+                        .foregroundColor(BroadcastColors.textPrimary)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4)
+                                .stroke(BroadcastColors.borderMedium, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            
+            // Detection & Status Pill
+            if let videoId = YouTubeURLParser.extractVideoId(from: streamURL) {
+                HStack(spacing: 6) {
+                    Circle().fill(Color.red).frame(width: 6, height: 6)
+                    Text("YouTube Video Detected: ")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundColor(BroadcastColors.textPrimary)
+                    Text("ID: \(videoId)")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundColor(BroadcastColors.textSecondary)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Color.red.opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4)
+                        .stroke(Color.red.opacity(0.3), lineWidth: 1)
+                )
+            } else if !streamURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                HStack(spacing: 6) {
+                    Circle().fill(BroadcastColors.previewGreen).frame(width: 6, height: 6)
+                    Text("Direct Web URL Stream")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundColor(BroadcastColors.textPrimary)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(BroadcastColors.previewGreen.opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
             }
             
             VStack(alignment: .leading, spacing: 4) {
-                Text("Stream URL")
+                Text("Input Name / Label")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundColor(BroadcastColors.textSecondary)
-                TextField("rtsp:// or http://", text: $streamURL)
+                TextField("Label", text: $streamName)
                     .textFieldStyle(.plain)
                     .font(.system(size: 11))
                     .padding(6)
                     .background(BroadcastColors.surfaceBg)
                     .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4)
+                            .stroke(BroadcastColors.borderMedium, lineWidth: 1)
+                    )
             }
         }
     }
@@ -413,11 +484,13 @@ public struct AddInputSheet: View {
             )
             
         case 4:
-            // Stream / NDI
+            // YouTube / Web Stream
+            let name = streamName.isEmpty ? "YouTube Stream" : streamName
             newInput = VideoInput(
                 channelIndex: newIndex,
-                name: streamName.isEmpty ? "Network Stream" : streamName,
-                type: .screen
+                name: name,
+                type: .webUrl,
+                webURLString: streamURL.trimmingCharacters(in: .whitespacesAndNewlines)
             )
             
         case 5:

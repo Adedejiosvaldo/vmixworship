@@ -23,12 +23,12 @@ public struct BibleBrowserSheet: View {
     // Optional callback when adding to schedule
     public var onAddToSchedule: (([ScriptureVerse]) -> Void)?
     
-    public init(appState: AppState, initialBook: String = "John", initialChapter: Int = 3, initialVerse: Int = 16, onAddToSchedule: (([ScriptureVerse]) -> Void)? = nil) {
+    public init(appState: AppState, initialBook: String = "Genesis", initialChapter: Int = 1, initialVerse: Int = 1, onAddToSchedule: (([ScriptureVerse]) -> Void)? = nil) {
         self.appState = appState
         self.onAddToSchedule = onAddToSchedule
         
         let allBooks = BibleEngine.shared.books
-        let match = allBooks.first(where: { $0.name.lowercased() == initialBook.lowercased() }) ?? allBooks.first(where: { $0.name == "John" }) ?? allBooks[0]
+        let match = allBooks.first(where: { $0.name.lowercased() == initialBook.lowercased() }) ?? allBooks.first(where: { $0.name == "Genesis" }) ?? allBooks[0]
         self._selectedBook = State(initialValue: match)
         self._selectedChapter = State(initialValue: initialChapter)
         self._startVerse = State(initialValue: initialVerse)

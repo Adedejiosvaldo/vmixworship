@@ -136,7 +136,7 @@ public final class FusionEngine: ObservableObject {
             items.append(ScheduleItem.song(song))
         }
         
-        let verses = BibleEngine.shared.fetchVerses(query: ScriptureQuery(book: "John", chapter: 3, startVerse: 16, endVerse: 18))
+        let verses = BibleEngine.shared.fetchVerses(query: ScriptureQuery(book: "Genesis", chapter: 1, startVerse: 1, endVerse: 3))
         if let item = ScheduleItem.scripture(verses) {
             items.append(item)
         }

@@ -36,4 +36,93 @@ public enum BroadcastColors {
     public static let vuGreen = Color(red: 0.15, green: 0.75, blue: 0.35)
     public static let vuYellow = Color(red: 0.90, green: 0.75, blue: 0.10)
     public static let vuRed = Color(red: 0.88, green: 0.15, blue: 0.15)
+    
+    // Broadcast Hardware Cockpit Bezel & Specular Highlights
+    public static let chassisBezel = Color(red: 0.065, green: 0.068, blue: 0.078)
+    public static let chassisSpecular = Color.white.opacity(0.09)
+    public static let tallyProgramGlow = Color(red: 0.86, green: 0.15, blue: 0.15).opacity(0.45)
+    public static let tallyPreviewGlow = Color(red: 0.12, green: 0.65, blue: 0.30).opacity(0.45)
 }
+
+// MARK: - Broadcast Tactile Button Interactions (better-ui compliant)
+
+/// Tactile hardware-grade button style adhering to better-ui specifications (0.96 scale on press, 120-150ms ease-out)
+public struct BroadcastPressButtonStyle: ButtonStyle {
+    public var scaleAmount: CGFloat
+    public var duration: Double
+    
+    public init(scaleAmount: CGFloat = 0.96, duration: Double = 0.12) {
+        self.scaleAmount = scaleAmount
+        self.duration = duration
+    }
+    
+    public func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scaleAmount : 1.0)
+            .opacity(configuration.isPressed ? 0.90 : 1.0)
+            .animation(.easeOut(duration: duration), value: configuration.isPressed)
+    }
+}
+
+public extension ButtonStyle where Self == BroadcastPressButtonStyle {
+    static var broadcastPress: BroadcastPressButtonStyle {
+        BroadcastPressButtonStyle()
+    }
+    static func broadcastPress(scale: CGFloat = 0.96, duration: Double = 0.12) -> BroadcastPressButtonStyle {
+        BroadcastPressButtonStyle(scaleAmount: scale, duration: duration)
+    }
+}
+
+// MARK: - ATEM-Style Illuminated Translucent Pushbutton Cap
+public struct BroadcastHardwareKeycap<Content: View>: View {
+    public var isActive: Bool
+    public var activeColor: Color
+    public var cornerRadius: CGFloat
+    public var content: () -> Content
+    
+    public init(
+        isActive: Bool = false,
+        activeColor: Color = BroadcastColors.programRed,
+        cornerRadius: CGFloat = 4,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.isActive = isActive
+        self.activeColor = activeColor
+        self.cornerRadius = cornerRadius
+        self.content = content
+    }
+    
+    public var body: some View {
+        content()
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .fill(
+                        isActive ?
+                            activeColor :
+                            Color(red: 0.16, green: 0.17, blue: 0.19)
+                    )
+            )
+            .overlay(
+                // Translucent acrylic top highlight
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                isActive ? Color.white.opacity(0.6) : Color.white.opacity(0.25),
+                                isActive ? activeColor.opacity(0.6) : Color.black.opacity(0.4)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1
+                    )
+            )
+            .shadow(
+                color: isActive ? activeColor.opacity(0.55) : Color.black.opacity(0.4),
+                radius: isActive ? 6 : 2,
+                y: isActive ? 0 : 1
+            )
+    }
+}
+
+
