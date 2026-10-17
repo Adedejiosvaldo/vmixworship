@@ -13,6 +13,7 @@ public struct PresentationWorkspaceView: View {
         case songs = "Songs"
         case scriptures = "Scriptures"
         case media = "Media"
+        case flyers = "Flyers"
 
         public var id: String { rawValue }
 
@@ -21,6 +22,7 @@ public struct PresentationWorkspaceView: View {
             case .songs: return "music.note"
             case .scriptures: return "book.pages.fill"
             case .media: return "photo.on.rectangle"
+            case .flyers: return "doc.richtext"
             }
         }
     }
@@ -85,11 +87,10 @@ private struct PresentationToolbar: View {
             // Project Title Plate
             HStack(spacing: 6) {
                 Image(systemName: "folder.fill")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BroadcastColors.accent)
                 Text(appState.currentProjectName.uppercased())
-                    .font(.system(size: 11, weight: .black))
-                    .tracking(0.6)
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(BroadcastColors.textPrimary)
                 
                 Circle()
@@ -145,7 +146,7 @@ private struct PresentationToolbar: View {
             }
 
             // Tactile Master GO LIVE Keycap
-            Button(action: { fusion.goLive() }) {
+            Button(action: { appState.takeCued() }) {
                 BroadcastHardwareKeycap(
                     isActive: fusion.cuedItem != nil,
                     activeColor: BroadcastColors.programRed,
@@ -153,12 +154,12 @@ private struct PresentationToolbar: View {
                 ) {
                     HStack(spacing: 5) {
                         Image(systemName: "play.fill")
-                            .font(.system(size: 8))
+                            .font(.system(size: 12))
                         VStack(alignment: .leading, spacing: 0) {
-                            Text("GO LIVE")
-                                .font(.system(size: 9.5, weight: .black))
-                            Text("RETURN")
-                                .font(.system(size: 6.5, weight: .bold))
+                            Text("Go Live")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text("Return")
+                                .font(.system(size: 12, weight: .bold))
                                 .foregroundColor(Color.white.opacity(0.8))
                         }
                     }
@@ -187,10 +188,9 @@ private struct PresentationToolbar: View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Image(systemName: icon)
-                    .font(.system(size: 9.5, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                 Text(title)
-                    .font(.system(size: 9.5, weight: .black))
-                    .tracking(0.3)
+                    .font(.system(size: 12, weight: .semibold))
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
@@ -203,7 +203,6 @@ private struct PresentationToolbar: View {
                 RoundedRectangle(cornerRadius: 3.5)
                     .stroke(isOn ? accentColor : BroadcastColors.borderSubtle, lineWidth: 1)
             )
-            .shadow(color: isOn ? accentColor.opacity(0.3) : Color.clear, radius: 2)
         }
         .buttonStyle(.broadcastPress(scale: 0.94))
     }
@@ -226,17 +225,15 @@ private struct PreviewColumn: View {
                 Circle()
                     .fill(BroadcastColors.previewGreen)
                     .frame(width: 7, height: 7)
-                    .shadow(color: BroadcastColors.tallyPreviewGlow, radius: 3)
 
                 Text("PREVIEW")
-                    .font(.system(size: 11, weight: .black))
-                    .tracking(0.8)
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(BroadcastColors.previewGreen)
 
                 // Signal format lock badge
                 Text("1080p59.94")
                     .monospacedDigit()
-                    .font(.system(size: 8.5, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BroadcastColors.textMuted)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1.5)
@@ -244,7 +241,7 @@ private struct PreviewColumn: View {
                     .clipShape(RoundedRectangle(cornerRadius: 2.5))
 
                 Text(cuedItem?.title ?? "NOTHING CUED")
-                    .font(.system(size: 10.5, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BroadcastColors.textPrimary)
                     .lineLimit(1)
 
@@ -252,7 +249,7 @@ private struct PreviewColumn: View {
 
                 if let item = cuedItem, fusion.schedule.contains(where: { $0.id == item.id }) {
                     Button("EDIT") { editorTarget = .edit(item) }
-                        .font(.system(size: 9.5, weight: .black))
+                        .font(.system(size: 12, weight: .semibold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3)
                         .background(BroadcastColors.surfaceBg)
@@ -314,7 +311,7 @@ private struct PreviewColumn: View {
                                 .font(.system(size: 24))
                                 .foregroundColor(BroadcastColors.textMuted)
                             Text("Click a schedule item or verse to cue preview")
-                                .font(.system(size: 11))
+                                .font(.system(size: 12))
                                 .foregroundColor(BroadcastColors.textSecondary)
                         }
                     }
@@ -324,7 +321,7 @@ private struct PreviewColumn: View {
                 // Inset Bottom HUD Strip
                 HStack(spacing: 6) {
                     Text("16:9")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textMuted)
                     
                     Spacer()
@@ -332,7 +329,7 @@ private struct PreviewColumn: View {
                     if let item = cuedItem {
                         Text("SLIDE \(fusion.cuedSlideIndex + 1) OF \(item.slides.count)")
                             .monospacedDigit()
-                            .font(.system(size: 8.5, weight: .black))
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundColor(.white)
                     }
                 }
@@ -352,11 +349,10 @@ private struct PreviewColumn: View {
                 RoundedRectangle(cornerRadius: 4)
                     .stroke(BroadcastColors.previewGreen, lineWidth: 1.5)
             )
-            .shadow(color: BroadcastColors.tallyPreviewGlow.opacity(0.25), radius: 3)
 
             if cuedItem != nil {
                 Text("Double-click slide or press Return to go live · Space for next")
-                    .font(.system(size: 10))
+                    .font(.system(size: 12))
                     .foregroundColor(BroadcastColors.textMuted)
                     .lineLimit(1)
             }
@@ -368,7 +364,7 @@ private struct PreviewColumn: View {
     private func stepButton(_ icon: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 10, weight: .black))
+                .font(.system(size: 12, weight: .semibold))
                 .padding(5)
                 .background(BroadcastColors.surfaceBg)
                 .foregroundColor(enabled ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
@@ -410,7 +406,7 @@ private struct SlideTileCell: View {
                 // Header badge pill & slide number
                 HStack(spacing: 3) {
                     Text(slide.title.uppercased())
-                        .font(.system(size: 8.5, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .lineLimit(1)
                         .foregroundColor(.white)
                         .padding(.horizontal, 4)
@@ -426,7 +422,7 @@ private struct SlideTileCell: View {
                     
                     Text("\(index + 1)")
                         .monospacedDigit()
-                        .font(.system(size: 8.5, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(.white)
                         .padding(.horizontal, 4.5)
                         .padding(.vertical, 1.5)
@@ -447,7 +443,7 @@ private struct SlideTileCell: View {
             // Bottom snippet caption
             HStack(spacing: 4) {
                 Text(slide.bodyText.replacingOccurrences(of: "\n", with: " "))
-                    .font(.system(size: 9.5, weight: (isCued || isLive) ? .semibold : .regular))
+                    .font(.system(size: 12, weight: (isCued || isLive) ? .semibold : .regular))
                     .foregroundColor((isCued || isLive) ? .white : BroadcastColors.textSecondary)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -464,11 +460,6 @@ private struct SlideTileCell: View {
                     (isCued ? BroadcastColors.previewGreen : BroadcastColors.borderSubtle),
                     lineWidth: (isLive || isCued) ? 2 : 1
                 )
-        )
-        .shadow(
-            color: isLive ? BroadcastColors.programRed.opacity(0.4) :
-                   (isCued ? BroadcastColors.previewGreen.opacity(0.4) : Color.clear),
-            radius: 3
         )
         .contentShape(Rectangle())
     }
@@ -487,17 +478,15 @@ private struct LiveColumn: View {
                 Circle()
                     .fill(BroadcastColors.programRed)
                     .frame(width: 7, height: 7)
-                    .shadow(color: BroadcastColors.tallyProgramGlow, radius: 4)
 
-                Text("PROGRAM LIVE")
-                    .font(.system(size: 11, weight: .black))
-                    .tracking(0.8)
+                Text("LIVE")
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(BroadcastColors.programRed)
 
                 // Format lock badge
                 Text("1080p59.94")
                     .monospacedDigit()
-                    .font(.system(size: 8.5, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BroadcastColors.textMuted)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1.5)
@@ -505,7 +494,7 @@ private struct LiveColumn: View {
                     .clipShape(RoundedRectangle(cornerRadius: 2.5))
 
                 Text(fusion.activeItem?.title ?? "NOTHING ON AIR")
-                    .font(.system(size: 10.5, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BroadcastColors.textPrimary)
                     .lineLimit(1)
 
@@ -532,7 +521,7 @@ private struct LiveColumn: View {
                                 HStack(alignment: .center, spacing: 7) {
                                     Text("\(index + 1)")
                                         .monospacedDigit()
-                                        .font(.system(size: 10.5, weight: .bold))
+                                        .font(.system(size: 12, weight: .bold))
                                         .frame(width: 18, alignment: .trailing)
                                         .foregroundColor(isCurrent ? .white : BroadcastColors.textMuted)
                                     
@@ -549,10 +538,10 @@ private struct LiveColumn: View {
                                     
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(slide.title)
-                                            .font(.system(size: 11, weight: .semibold))
+                                            .font(.system(size: 12, weight: .semibold))
                                             .foregroundColor(isCurrent ? .white : BroadcastColors.textPrimary)
                                         Text(slide.bodyText.replacingOccurrences(of: "\n", with: " "))
-                                            .font(.system(size: 10))
+                                            .font(.system(size: 12))
                                             .lineLimit(1)
                                             .foregroundColor(isCurrent ? .white.opacity(0.85) : BroadcastColors.textSecondary)
                                     }
@@ -598,8 +587,8 @@ private struct LiveColumn: View {
                         Circle()
                             .fill(BroadcastColors.programRed)
                             .frame(width: 5, height: 5)
-                        Text("ON-AIR SANCTUARY")
-                            .font(.system(size: 8, weight: .black))
+                        Text("LIVE")
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundColor(BroadcastColors.programRed)
                     }
                     
@@ -608,7 +597,7 @@ private struct LiveColumn: View {
                     if let item = fusion.activeItem {
                         Text("SLIDE \(item.activeSlideIndex + 1) OF \(item.slides.count)")
                             .monospacedDigit()
-                            .font(.system(size: 8.5, weight: .black))
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundColor(.white)
                     }
                 }
@@ -628,11 +617,10 @@ private struct LiveColumn: View {
                 RoundedRectangle(cornerRadius: 4)
                     .stroke(BroadcastColors.programRed, lineWidth: 2)
             )
-            .shadow(color: BroadcastColors.tallyProgramGlow.opacity(0.35), radius: 4)
 
             if let item = fusion.activeItem {
                 Text("Slide \(item.activeSlideIndex + 1) of \(item.slides.count) · Click slide to jump directly on air")
-                    .font(.system(size: 10))
+                    .font(.system(size: 12))
                     .foregroundColor(BroadcastColors.textMuted)
                     .lineLimit(1)
             }
@@ -644,7 +632,7 @@ private struct LiveColumn: View {
     private func stepButton(_ icon: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 10, weight: .black))
+                .font(.system(size: 12, weight: .semibold))
                 .padding(5)
                 .background(BroadcastColors.surfaceBg)
                 .foregroundColor(enabled ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
@@ -669,16 +657,16 @@ private struct StageAlertSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("STAGE ALERT")
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .foregroundColor(BroadcastColors.textPrimary)
 
             Text("Shows a banner on the stage display until cleared.")
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundColor(BroadcastColors.textSecondary)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("Message")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(BroadcastColors.textSecondary)
                 TextField("e.g. Parent of child #104 to the nursery", text: $alertMessage)
                     .textFieldStyle(.roundedBorder)

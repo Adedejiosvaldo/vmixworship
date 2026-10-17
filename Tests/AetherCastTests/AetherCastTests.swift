@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import CoreImage
 @testable import AetherCast
 
 @Suite("AetherCast Engine Unit Tests")
@@ -221,6 +222,139 @@ struct AetherCastTests {
         #expect(fusion.schedule.isEmpty)
     }
     
+    @Test("Compositor places program, fades to preview, and draws overlays")
+    func testCompositor() {
+        let engine = CompositorEngine(size: CGSize(width: 64, height: 36), fps: 30)
+        func solid(_ r: Double, _ g: Double, _ b: Double) -> CompositorSource {
+            let source = FrameSource()
+            let ctx = CIContext()
+            let img = CIImage(color: CIColor(red: r, green: g, blue: b)).cropped(to: CGRect(x: 0, y: 0, width: 32, height: 18))
+            source.update(ctx.createCGImage(img, from: img.extent)!)
+            var s = CompositorSource(provider: source)
+            s.fill = true
+            return s
+        }
+        var state = CompositorState()
+        state.program = solid(1, 0, 0)
+        
+        // Program fills the frame
+        let red = engine.pixel(of: engine.compose(state), x: 32, y: 18)
+        #expect(red[0] > 240 && red[2] < 15)
+        
+        // Halfway through a fade the frame is a mix of program and preview
+        state.preview = solid(0, 0, 1)
+        state.tBar = 0.5
+        state.transition = .fade
+        let mix = engine.pixel(of: engine.compose(state), x: 32, y: 18)
+        #expect(mix[0] > 60 && mix[2] > 60)
+        
+        // Picture-in-picture sits in the top-right corner (CI origin is bottom-left)
+        state.preview = nil
+        state.pip = solid(0, 1, 0)
+        let corner = engine.pixel(of: engine.compose(state), x: 56, y: 32)
+        #expect(corner[1] > 240)
+        let middle = engine.pixel(of: engine.compose(state), x: 10, y: 5)
+        #expect(middle[0] > 240)
+        
+        // Fade to black wins over everything
+        state.isFTB = true
+        let black = engine.pixel(of: engine.compose(state), x: 32, y: 18)
+        #expect(black[0] < 5 && black[1] < 5 && black[2] < 5)
+    }
+    
+    @Test("Importing a PDF makes one full-screen slide per page")
+    func testPDFImport() async throws {
+        // Build a 3-page PDF
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("aethercast-test-\(UUID()).pdf")
+        var box = CGRect(x: 0, y: 0, width: 1024, height: 576)
+        let ctx = CGContext(url as CFURL, mediaBox: &box, nil)!
+        for _ in 0..<3 { ctx.beginPDFPage(nil); ctx.setFillColor(red: 0, green: 0, blue: 1, alpha: 1); ctx.fill(box); ctx.endPDFPage() }
+        ctx.closePDF()
+        
+        let item = try await SlideImporter.importDeck(url)
+        #expect(item.slides.count == 3)
+        #expect(item.type == .sermon)
+        // Imported pages need no text and are stored as files
+        #expect(item.slides.allSatisfy { $0.hasContent })
+        if case .document(let page) = item.slides[0].background {
+            #expect(FileManager.default.fileExists(atPath: page.path))
+            try? FileManager.default.removeItem(at: page.deletingLastPathComponent())
+        } else {
+            Issue.record("expected a document background")
+        }
+    }
+    
+    @Test("Countdown slides count as content and old slides decode without new fields")
+    func testCountdownAndCompatibility() throws {
+        let countdown = PresentationSlide(title: "Countdown", bodyText: "", countdownSeconds: 300)
+        #expect(countdown.hasContent)
+        #expect(!PresentationSlide(title: "Blank", bodyText: "  ").hasContent)
+        
+        let legacy = #"{"id":"\#(UUID().uuidString)","title":"V1","bodyText":"Amazing grace"}"#
+        let decoded = try JSONDecoder().decode(PresentationSlide.self, from: Data(legacy.utf8))
+        #expect(decoded.countdownSeconds == nil && decoded.background == nil)
+    }
+    
+    @Test("Graphics save with the setup but always load off air")
+    @MainActor
+    func testGraphicsPersistence() throws {
+        var strap = Graphic.newLowerThird()
+        strap.isOnAir = true
+        let data = try JSONEncoder().encode(StudioPreset(name: "G", graphics: [strap]))
+        let loaded = try JSONDecoder().decode(StudioPreset.self, from: data)
+        #expect(loaded.graphics?.count == 1)
+        #expect(loaded.graphics?.first?.isOnAir == false)
+        #expect(loaded.graphics?.first?.position == .bottomLeft)
+        
+        // Clear (Esc) takes graphics off air too
+        let state = AppState.shared
+        state.graphics = [strap]
+        state.clearAllOverlays()
+        #expect(state.graphics.allSatisfy { !$0.isOnAir })
+        state.graphics = []
+    }
+    
+    @Test("Take follows the verse mode; flyers always go full screen and can loop")
+    @MainActor
+    func testTakeAndFlyerLoop() async throws {
+        let state = AppState.shared
+        state.newSetup()
+        let verses = BibleEngine.shared.fetchVerses(query: ScriptureQuery(book: "John", chapter: 3, startVerse: 16, endVerse: 17))
+        
+        // Lower-third mode: verse goes over Program, slides input not forced on
+        UserDefaults.standard.set(ScriptureSendMode.lowerThird.rawValue, forKey: "scriptureSendMode")
+        state.projectScripturePreview(verses)
+        state.takeCued()
+        #expect(state.isLowerThirdOnAir)
+        #expect(state.fusion.activeItem?.type == .scripture)
+        
+        // Full-screen mode: lower third off, slides input on Program
+        UserDefaults.standard.set(ScriptureSendMode.fullScreen.rawValue, forKey: "scriptureSendMode")
+        state.projectScripturePreview(verses)
+        state.takeCued()
+        #expect(!state.isLowerThirdOnAir)
+        #expect(state.programInput?.type == .presentation)
+        
+        state.newSetup()
+        
+        // Looping uses its own engine: other tests share AppState and would change what's live
+        // during the wait (which correctly stops a loop).
+        let fusion = FusionEngine()
+        let flyers = ScheduleItem(id: FlyerStore.itemID, title: "Flyers", subtitle: "", type: .media, slides: [
+            PresentationSlide(title: "A", bodyText: "A"), PresentationSlide(title: "B", bodyText: "B")
+        ])
+        fusion.cueSlide(item: flyers, slideIndex: 1)
+        fusion.goLive()
+        fusion.loopSeconds = 1
+        // A looping item wraps from the last slide back to the first
+        try await Task.sleep(nanoseconds: 1_300_000_000)
+        #expect(fusion.activeItem?.activeSlideIndex == 0)
+        
+        // Taking something else live stops the loop
+        fusion.presentQuickScripture(verses: verses)
+        #expect(fusion.loopSeconds == nil)
+    }
+    
     @Test("Multi-verse scripture passage builds paginated slides and arms lower third")
     @MainActor
     func testMultiVersePassageProjection() {
@@ -305,21 +439,28 @@ struct AetherCastTests {
     
     // MARK: - Audio Follow Video & Metering Tests
     
-    @Test("Audio Mixer Audio-Follow-Video mutes unselected camera channels")
+    @Test("Video soundtracks get mixer channels that follow Program")
     @MainActor
     func testAudioFollowVideo() {
         let audio = AudioMixerEngine.shared
+        let sermon = VideoInput(channelIndex: 1, name: "Sermon Bumper", type: .videoFile)
+        let cam = VideoInput(channelIndex: 2, name: "Cam", type: .camera)
+        audio.syncVideoChannels(inputs: [sermon, cam])
         
-        // Set Cam 2 to AFV
-        audio.channels[1].audioFollowVideo = true
+        // Only the video input gets a soundtrack channel, following the picture by default
+        let channel = audio.channels.first { $0.source == .videoInput(sermon.id) }
+        #expect(channel?.audioFollowVideo == true)
+        #expect(!audio.channels.contains { $0.source == .videoInput(cam.id) })
         
-        // Switch program to Input 1 (Cam 1)
-        audio.handleAudioFollowVideo(activeProgramInputIndex: 1)
-        #expect(audio.channels[1].isMuted == true)
+        // Muted while the camera is on Program, live once the video is
+        audio.handleAudioFollowVideo(programInputID: cam.id)
+        #expect(audio.channels.first { $0.source == .videoInput(sermon.id) }?.isMuted == true)
+        audio.handleAudioFollowVideo(programInputID: sermon.id)
+        #expect(audio.channels.first { $0.source == .videoInput(sermon.id) }?.isMuted == false)
         
-        // Switch program to Input 2 (Cam 2)
-        audio.handleAudioFollowVideo(activeProgramInputIndex: 2)
-        #expect(audio.channels[1].isMuted == false)
+        // Removing the input removes its channel
+        audio.syncVideoChannels(inputs: [cam])
+        #expect(!audio.channels.contains { $0.source == .videoInput(sermon.id) })
     }
     
     // MARK: - Output Routing & Display Manager Tests

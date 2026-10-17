@@ -31,9 +31,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch event.keyCode {
         case 49: // Space
             appState.performCut()
-        case 36, 76: // Return / Enter
-            guard appState.activeStudioTab == 1 else { return false }
-            appState.fusion.goLive()
+        case 36, 76: // Return / Enter: take what's cued
+            switch appState.activeStudioTab {
+            // Follows the Full Screen / Lower Third choice for verses.
+            case StudioTab.presentation.rawValue: appState.takeCued()
+            default: return false
+            }
         case 53: // Escape
             appState.clearAllOverlays()
         case 124: // Right arrow

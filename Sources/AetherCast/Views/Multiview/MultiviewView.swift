@@ -17,16 +17,14 @@ public struct MultiviewView: View {
                         Circle()
                             .fill(BroadcastColors.previewGreen)
                             .frame(width: 7, height: 7)
-                            .shadow(color: BroadcastColors.tallyPreviewGlow, radius: 3)
                         
                         Text("PREVIEW")
-                            .font(.system(size: 11, weight: .black))
-                            .tracking(0.8)
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(BroadcastColors.previewGreen)
                         
                         Text("1080p59.94")
                             .monospacedDigit()
-                            .font(.system(size: 8.5, weight: .bold))
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundColor(BroadcastColors.textMuted)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1.5)
@@ -36,7 +34,7 @@ public struct MultiviewView: View {
                         Spacer()
                         
                         Text(appState.previewInput?.name ?? "STANDBY")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundColor(BroadcastColors.textPrimary)
                     }
                     .padding(.horizontal, 8)
@@ -56,7 +54,6 @@ public struct MultiviewView: View {
                     RoundedRectangle(cornerRadius: 4)
                         .stroke(BroadcastColors.previewGreen, lineWidth: 2)
                 )
-                .shadow(color: BroadcastColors.tallyPreviewGlow.opacity(0.35), radius: 4)
                 
                 // PROGRAM (Right On-Air Monitor)
                 VStack(spacing: 0) {
@@ -64,16 +61,14 @@ public struct MultiviewView: View {
                         Circle()
                             .fill(BroadcastColors.programRed)
                             .frame(width: 7, height: 7)
-                            .shadow(color: BroadcastColors.tallyProgramGlow, radius: 4)
                         
                         Text("PROGRAM")
-                            .font(.system(size: 11, weight: .black))
-                            .tracking(0.8)
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(BroadcastColors.programRed)
                         
                         Text("1080p59.94")
                             .monospacedDigit()
-                            .font(.system(size: 8.5, weight: .bold))
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundColor(BroadcastColors.textMuted)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1.5)
@@ -83,7 +78,7 @@ public struct MultiviewView: View {
                         Spacer()
                         
                         Text(appState.programInput?.name ?? "ON AIR")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundColor(BroadcastColors.textPrimary)
                     }
                     .padding(.horizontal, 8)
@@ -110,7 +105,6 @@ public struct MultiviewView: View {
                     RoundedRectangle(cornerRadius: 4)
                         .stroke(BroadcastColors.programRed, lineWidth: 2)
                 )
-                .shadow(color: BroadcastColors.tallyProgramGlow.opacity(0.4), radius: 5)
             }
             .frame(maxHeight: .infinity)
             
@@ -147,7 +141,7 @@ public struct MultiviewInputTile: View {
                     // Embossed Channel Index Badge
                     Text("\(input.channelIndex)")
                         .monospacedDigit()
-                        .font(.system(size: 9.5, weight: .black))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(.white)
                         .frame(width: 16, height: 16)
                         .background(
@@ -161,15 +155,14 @@ public struct MultiviewInputTile: View {
                         )
                     
                     Text(input.name.uppercased())
-                        .font(.system(size: 9.5, weight: .bold))
-                        .tracking(0.3)
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(.white)
                         .lineLimit(1)
                     
                     Spacer()
                     
                     Text(input.type.title.uppercased())
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(Color.white.opacity(0.7))
                         .padding(.horizontal, 4)
                         .padding(.vertical, 1)
@@ -195,11 +188,6 @@ public struct MultiviewInputTile: View {
                         (isPreview ? BroadcastColors.previewGreen : BroadcastColors.borderSubtle),
                         lineWidth: (isProgram || isPreview) ? 2 : 1
                     )
-            )
-            .shadow(
-                color: isProgram ? BroadcastColors.tallyProgramGlow.opacity(0.4) :
-                       (isPreview ? BroadcastColors.tallyPreviewGlow.opacity(0.3) : Color.clear),
-                radius: 3
             )
         }
         .buttonStyle(.plain)

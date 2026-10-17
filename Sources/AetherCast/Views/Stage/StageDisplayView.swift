@@ -50,7 +50,7 @@ public struct StageDisplayView: View {
                         // Countdown Timer
                         HStack(spacing: 8) {
                             Text(appState.stageTimer.title.uppercased())
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.system(size: 12, weight: .bold))
                                 .foregroundColor(BroadcastColors.textMuted)
                             
                             Text(appState.stageTimer.formattedTime)
@@ -75,13 +75,13 @@ public struct StageDisplayView: View {
                             // Current Slide (Top 65%)
                             VStack(spacing: 6) {
                                 HStack {
-                                    Text("CURRENT SLIDE")
-                                        .font(.system(size: 11, weight: .bold))
+                                    Text("NOW")
+                                        .font(.system(size: 12, weight: .bold))
                                         .foregroundColor(BroadcastColors.textMuted)
                                     Spacer()
                                     if let badge = appState.fusion.activeSlide?.title {
                                         Text(badge.uppercased())
-                                            .font(.system(size: 11, weight: .bold))
+                                            .font(.system(size: 12, weight: .bold))
                                             .foregroundColor(BroadcastColors.textSecondary)
                                     }
                                 }
@@ -106,13 +106,13 @@ public struct StageDisplayView: View {
                             // Next Slide (Bottom 35%)
                             VStack(spacing: 4) {
                                 HStack {
-                                    Text("NEXT SLIDE PREVIEW")
-                                        .font(.system(size: 11, weight: .bold))
+                                    Text("NEXT")
+                                        .font(.system(size: 12, weight: .bold))
                                         .foregroundColor(BroadcastColors.textMuted)
                                     Spacer()
                                     if let nextSlide = appState.fusion.activeItem?.nextSlide {
                                         Text(nextSlide.title.uppercased())
-                                            .font(.system(size: 11, weight: .semibold))
+                                            .font(.system(size: 12, weight: .semibold))
                                             .foregroundColor(BroadcastColors.textMuted)
                                     }
                                 }
@@ -148,11 +148,10 @@ public struct StageDisplayView: View {
                 HStack(spacing: 6) {
                     HStack(spacing: 4) {
                         Image(systemName: "timer")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.system(size: 12, weight: .bold))
                             .foregroundColor(BroadcastColors.accent)
                         Text("TIMER")
-                            .font(.system(size: 10, weight: .black))
-                            .tracking(0.5)
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundColor(BroadcastColors.textPrimary)
                     }
                     
@@ -161,9 +160,9 @@ public struct StageDisplayView: View {
                     }) {
                         HStack(spacing: 4) {
                             Image(systemName: appState.stageTimer.isRunning ? "pause.fill" : "play.fill")
-                                .font(.system(size: 9))
+                                .font(.system(size: 12))
                             Text(appState.stageTimer.isRunning ? "PAUSE" : "START")
-                                .font(.system(size: 9.5, weight: .black))
+                                .font(.system(size: 12, weight: .semibold))
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
@@ -190,8 +189,8 @@ public struct StageDisplayView: View {
                     Button(action: {
                         appState.stageTimer.elapsedSeconds = 0
                     }) {
-                        Text("RESET")
-                            .font(.system(size: 9.5, weight: .black))
+                        Text("Reset")
+                            .font(.system(size: 12, weight: .semibold))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                             .background(BroadcastColors.surfaceBg)
@@ -208,7 +207,7 @@ public struct StageDisplayView: View {
                         appState.stageTimer.targetSeconds += 300
                     }) {
                         Text("+5 MIN")
-                            .font(.system(size: 9.5, weight: .black))
+                            .font(.system(size: 12, weight: .semibold))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                             .background(BroadcastColors.surfaceBg)
@@ -228,17 +227,16 @@ public struct StageDisplayView: View {
                 HStack(spacing: 6) {
                     HStack(spacing: 4) {
                         Image(systemName: "exclamationmark.bubble.fill")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.system(size: 12, weight: .bold))
                             .foregroundColor(BroadcastColors.overlayAmber)
                         Text("ALERT")
-                            .font(.system(size: 10, weight: .black))
-                            .tracking(0.5)
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundColor(BroadcastColors.textPrimary)
                     }
                     
                     TextField("Nursery / Stage message", text: $alertInputText)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundColor(.white)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
@@ -257,10 +255,10 @@ public struct StageDisplayView: View {
                         HStack(spacing: 4) {
                             if appState.stageAlert.isActive {
                                 Image(systemName: "xmark")
-                                    .font(.system(size: 8, weight: .black))
+                                    .font(.system(size: 12, weight: .semibold))
                             }
                             Text(appState.stageAlert.isActive ? "CLEAR" : "SEND")
-                                .font(.system(size: 9.5, weight: .black))
+                                .font(.system(size: 12, weight: .semibold))
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
@@ -293,9 +291,9 @@ public struct StageDisplayView: View {
                 }) {
                     HStack(spacing: 5) {
                         Image(systemName: "macwindow.on.rectangle")
-                            .font(.system(size: 10, weight: .bold))
-                        Text("POPOUT STAGE")
-                            .font(.system(size: 9.5, weight: .black))
+                            .font(.system(size: 12, weight: .bold))
+                        Text("Open in Window")
+                            .font(.system(size: 12, weight: .semibold))
                     }
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)

@@ -26,7 +26,38 @@ public final class FusionEngine: ObservableObject {
     
     // Active Presentation State (On-Air Program)
     @Published public var activeItem: ScheduleItem?
-    @Published public var activeSlide: PresentationSlide?
+    @Published public var activeSlide: PresentationSlide? {
+        didSet {
+            guard activeSlide?.id != oldValue?.id else { return }
+            activeSlideStartedAt = activeSlide == nil ? nil : Date()
+            // Taking a different item live ends the loop.
+            if loopSeconds != nil, activeItem?.id != loopItemID { loopSeconds = nil }
+            if case .feature(let url) = oldValue?.background { VideoPlayerEngine.shared.stopFeature(url: url) }
+            if case .feature(let url) = activeSlide?.background { VideoPlayerEngine.shared.playFeature(url: url) }
+        }
+    }
+    /// When the current live slide went live (drives countdown slides).
+    @Published public private(set) var activeSlideStartedAt: Date?
+    
+    /// Seconds between slides while looping the live item (flyers before a service); nil = off.
+    @Published public var loopSeconds: Int? { didSet { restartLoop() } }
+    private var loopTask: Task<Void, Never>?
+    private var loopItemID: UUID?
+    
+    private func restartLoop() {
+        loopTask?.cancel()
+        guard let seconds = loopSeconds, let item = activeItem, item.slides.count > 1 else { return }
+        loopItemID = item.id
+        loopTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000)
+                guard !Task.isCancelled, let self, let live = self.activeItem, live.id == self.loopItemID else { return }
+                // Wrap to the first slide instead of moving on to the next schedule item.
+                let next = (live.activeSlideIndex + 1) % live.slides.count
+                self.selectSlide(item: live, slideIndex: next)
+            }
+        }
+    }
     @Published public var projectionMode: PresentationProjectionMode = .both
     
     public func showsSlides(on destination: SlideDestination) -> Bool {

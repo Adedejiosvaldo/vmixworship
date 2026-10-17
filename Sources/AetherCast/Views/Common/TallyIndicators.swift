@@ -14,7 +14,6 @@ public struct TallyBadge: View {
             Circle()
                 .fill(state.color)
                 .frame(width: 7, height: 7)
-                .shadow(color: state != .off ? state.color.opacity(0.8) : .clear, radius: 4)
             
             if let idx = channelIndex {
                 Text("\(idx): \(state.label)")

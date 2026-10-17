@@ -43,11 +43,16 @@ public enum SlideBackground: Codable, Hashable, Sendable {
     case image(URL)
     case video(URL)
     case color(String)          // "#RRGGBB"
+    /// An imported sermon slide (PDF/Keynote/PowerPoint page): shown whole, no dimming.
+    case document(URL)
+    /// A video that plays once with sound when the slide goes live (announcement videos).
+    case feature(URL)
 
     public var label: String {
         switch self {
         case .motion(let index): return SyntheticPatternType(rawValue: index)?.title ?? "Motion"
-        case .image(let url), .video(let url): return url.deletingPathExtension().lastPathComponent
+        case .image(let url), .video(let url), .document(let url), .feature(let url):
+            return url.deletingPathExtension().lastPathComponent
         case .color(let hex): return hex
         }
     }
@@ -80,6 +85,17 @@ public struct PresentationSlide: Identifiable, Hashable, Sendable, Codable {
     public var background: SlideBackground?
     /// nil = use the theme text style.
     public var textStyle: SlideTextStyle?
+    /// When set, the slide shows a countdown of this many seconds from when it goes live.
+    public var countdownSeconds: Int?
+    
+    /// Imported pages and videos carry their content in the background, so they need no text.
+    public var hasContent: Bool {
+        if !bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || countdownSeconds != nil { return true }
+        switch background {
+        case .document, .feature, .image, .video: return true
+        default: return false
+        }
+    }
 
     public init(
         id: UUID = UUID(),
@@ -88,7 +104,8 @@ public struct PresentationSlide: Identifiable, Hashable, Sendable, Codable {
         headerText: String? = nil,
         footerText: String? = nil,
         background: SlideBackground? = nil,
-        textStyle: SlideTextStyle? = nil
+        textStyle: SlideTextStyle? = nil,
+        countdownSeconds: Int? = nil
     ) {
         self.id = id
         self.title = title
@@ -97,6 +114,7 @@ public struct PresentationSlide: Identifiable, Hashable, Sendable, Codable {
         self.footerText = footerText
         self.background = background
         self.textStyle = textStyle
+        self.countdownSeconds = countdownSeconds
     }
 
     /// A copy with a new identity, for "Duplicate slide".

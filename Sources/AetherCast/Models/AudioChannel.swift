@@ -1,8 +1,17 @@
 import Foundation
 import SwiftUI
 
+/// Where a mixer channel's audio comes from.
+public enum AudioChannelSource: Hashable, Sendable {
+    /// The selected audio interface / microphone (CoreAudio device UID).
+    case device(String)
+    /// The soundtrack of a video-file input.
+    case videoInput(UUID)
+}
+
 public struct AudioChannel: Identifiable, Hashable, Sendable {
     public let id: UUID
+    public var source: AudioChannelSource
     public var name: String
     public var sourceName: String
     public var volume: Double // 0.0 (silent) to 1.0 (0dB) to 1.25 (+2dB boost)
@@ -19,6 +28,7 @@ public struct AudioChannel: Identifiable, Hashable, Sendable {
     
     public init(
         id: UUID = UUID(),
+        source: AudioChannelSource,
         name: String,
         sourceName: String,
         volume: Double = 0.85,
@@ -34,6 +44,7 @@ public struct AudioChannel: Identifiable, Hashable, Sendable {
         eqHighGain: Double = 0.0
     ) {
         self.id = id
+        self.source = source
         self.name = name
         self.sourceName = sourceName
         self.volume = volume

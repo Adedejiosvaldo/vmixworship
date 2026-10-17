@@ -26,7 +26,7 @@ public struct DualBusView: View {
                     HStack(spacing: 4) {
                         Text("1080p59.94")
                             .monospacedDigit()
-                            .font(.system(size: 8.5, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(BroadcastColors.textSecondary)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1.5)
@@ -38,8 +38,7 @@ public struct DualBusView: View {
                             .frame(width: 5, height: 5)
                         
                         Text("STANDBY")
-                            .font(.system(size: 10, weight: .black))
-                            .tracking(0.6)
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(BroadcastColors.previewGreen)
                     }
                 }
@@ -55,19 +54,19 @@ public struct DualBusView: View {
                     HStack {
                         HStack(spacing: 4) {
                             Text("16:9")
-                                .font(.system(size: 8, weight: .bold))
+                                .font(.system(size: 11, weight: .bold))
                             if let prv = appState.previewInput {
                                 Text("•")
                                 Text(prv.type.title.uppercased())
-                                    .font(.system(size: 8, weight: .semibold))
+                                    .font(.system(size: 11, weight: .semibold))
                             }
                         }
                         .foregroundColor(Color.white.opacity(0.7))
                         
                         Spacer()
                         
-                        Text("PRV BUS")
-                            .font(.system(size: 8, weight: .bold))
+                        Text("PREVIEW")
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundColor(BroadcastColors.previewGreen.opacity(0.9))
                     }
                     .padding(.horizontal, 6)
@@ -86,7 +85,6 @@ public struct DualBusView: View {
                     RoundedRectangle(cornerRadius: 5)
                         .stroke(BroadcastColors.previewGreen, lineWidth: 1.5)
                 )
-                .shadow(color: BroadcastColors.tallyPreviewGlow, radius: 5)
             }
             .frame(maxWidth: .infinity)
             
@@ -116,11 +114,10 @@ public struct DualBusView: View {
                     ) {
                         VStack(spacing: 1) {
                             Text("CUT")
-                                .font(.system(size: 12, weight: .black))
-                                .tracking(0.6)
+                                .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(.white)
-                            Text("DIRECT")
-                                .font(.system(size: 8.5, weight: .bold))
+                            Text("Cut")
+                                .font(.system(size: 11, weight: .bold))
                                 .foregroundColor(BroadcastColors.textSecondary)
                         }
                         .frame(width: 88, height: 34)
@@ -140,12 +137,11 @@ public struct DualBusView: View {
                     ) {
                         VStack(spacing: 1) {
                             Text("AUTO")
-                                .font(.system(size: 12, weight: .black))
-                                .tracking(0.6)
+                                .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(appState.tBarPosition > 0.0 ? .black : .white)
                             Text("\(Int(appState.transition.durationMs))ms")
                                 .monospacedDigit()
-                                .font(.system(size: 8.5, weight: .bold))
+                                .font(.system(size: 11, weight: .bold))
                                 .foregroundColor(appState.tBarPosition > 0.0 ? .black.opacity(0.8) : BroadcastColors.textSecondary)
                         }
                         .frame(width: 88, height: 34)
@@ -163,7 +159,7 @@ public struct DualBusView: View {
                     
                     Text("\(Int(appState.tBarPosition * 100))%")
                         .monospacedDigit()
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(appState.tBarPosition > 0 ? BroadcastColors.overlayAmber : BroadcastColors.textMuted)
                 }
                 
@@ -178,8 +174,7 @@ public struct DualBusView: View {
                             .fill(appState.isFTB ? Color.white : BroadcastColors.programRed)
                             .frame(width: 4, height: 4)
                         Text("FTB")
-                            .font(.system(size: 9.5, weight: .black))
-                            .tracking(0.5)
+                            .font(.system(size: 11, weight: .semibold))
                     }
                     .frame(width: 64, height: 21)
                     .background(
@@ -191,7 +186,6 @@ public struct DualBusView: View {
                         RoundedRectangle(cornerRadius: 3.5)
                             .stroke(appState.isFTB ? BroadcastColors.programRed : BroadcastColors.borderMedium, lineWidth: 1)
                     )
-                    .shadow(color: appState.isFTB ? BroadcastColors.programRed.opacity(0.6) : Color.clear, radius: 4)
                 }
                 .buttonStyle(.broadcastPress(scale: 0.95))
                 .help("Fade To Black master blackout safety switch")
@@ -223,7 +217,7 @@ public struct DualBusView: View {
                     HStack(spacing: 4) {
                         Text("1080p59.94")
                             .monospacedDigit()
-                            .font(.system(size: 8.5, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(BroadcastColors.textSecondary)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1.5)
@@ -233,11 +227,9 @@ public struct DualBusView: View {
                         Circle()
                             .fill(BroadcastColors.programRed)
                             .frame(width: 5.5, height: 5.5)
-                            .shadow(color: BroadcastColors.programRed.opacity(0.8), radius: 3)
                         
                         Text("ON AIR")
-                            .font(.system(size: 10, weight: .black))
-                            .tracking(0.6)
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(BroadcastColors.programRed)
                     }
                 }
@@ -250,10 +242,10 @@ public struct DualBusView: View {
                     HStack {
                         HStack(spacing: 4) {
                             Text("16:9")
-                                .font(.system(size: 8, weight: .bold))
+                                .font(.system(size: 11, weight: .bold))
                             Text("•")
-                            Text("PGM MASTER")
-                                .font(.system(size: 8, weight: .bold))
+                            Text("PROGRAM")
+                                .font(.system(size: 11, weight: .bold))
                         }
                         .foregroundColor(Color.white.opacity(0.7))
                         
@@ -261,7 +253,7 @@ public struct DualBusView: View {
                         
                         Text(appState.liveClock)
                             .monospacedDigit()
-                            .font(.system(size: 8.5, weight: .bold))
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundColor(BroadcastColors.programRed)
                     }
                     .padding(.horizontal, 6)
@@ -280,7 +272,6 @@ public struct DualBusView: View {
                     RoundedRectangle(cornerRadius: 5)
                         .stroke(BroadcastColors.programRed, lineWidth: 1.5)
                 )
-                .shadow(color: BroadcastColors.tallyProgramGlow, radius: 5)
             }
             .frame(maxWidth: .infinity)
         }
@@ -295,7 +286,7 @@ public struct DualBusView: View {
             appState.transition.type = type
         }) {
             Text(title)
-                .font(.system(size: 8.5, weight: isSelected ? .black : .bold))
+                .font(.system(size: 11, weight: isSelected ? .black : .bold))
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .frame(maxWidth: .infinity)
@@ -396,6 +387,8 @@ public struct ProgramOutputView: View {
                 }
             }
             
+            GraphicsLayer(graphics: appState.graphics)
+            
             // FTB Blackout
             if appState.isFTB {
                 Color.black
@@ -433,7 +426,7 @@ public struct WipeClipShape: Shape {
 public struct InputRendererView: View {
     public var input: VideoInput
     @ObservedObject public var appState: AppState
-    @ObservedObject private var captureManager = CaptureManager.shared
+    @ObservedObject private var hub = LiveSourceHub.shared
     public var isProgramBus: Bool
     @Environment(\.isOffscreenRender) private var isOffscreenRender
     
@@ -441,17 +434,11 @@ public struct InputRendererView: View {
         GeometryReader { geo in
             ZStack {
                 switch input.type {
-                case .camera:
-                    // Priority 1: High-performance AVCaptureVideoDataOutput frame (simultaneous multi-view)
-                    if let frame = captureManager.latestCameraFrame {
-                        Image(decorative: frame, scale: 1.0, orientation: .up)
-                            .resizable()
-                            .aspectRatio(contentMode: input.aspectRatioMode == .fill ? .fill : .fit)
-                    } else if input.channelIndex == 1 && captureManager.isCameraRunning {
-                        CameraLiveFeedRepresentable(session: captureManager.captureSession)
+                case .camera, .screen, .ndi:
+                    if let source = hub.source(for: input) {
+                        FrameSourceView(source: source, fill: input.aspectRatioMode == .fill)
                     } else {
-                        // Dynamic 60fps moving broadcast sweep with running timecode
-                        MotionBackgroundView(pattern: .broadcastCameraSweep, animated: true)
+                        SourceUnavailableView(message: unavailableMessage)
                     }
                     
                 case .videoFile:
@@ -469,9 +456,6 @@ public struct InputRendererView: View {
                     } else {
                         MotionBackgroundView(pattern: .celestialNebula, animated: true)
                     }
-                    
-                case .screen:
-                    MotionBackgroundView(pattern: .broadcastCameraSweep, animated: true)
                     
                 case .presentation:
                     SlideRendererView(fusion: appState.fusion, destination: .stream)
@@ -503,11 +487,47 @@ public struct InputRendererView: View {
                 }
             }
             .scaleEffect(input.zoom)
-            .offset(x: input.panX, y: input.panY)
+            // Pan is stored relative to a 640-pt-wide frame so every monitor and the output match.
+            .offset(x: input.panX * geo.size.width / 640, y: input.panY * geo.size.width / 640)
             .brightness(input.brightness)
             .contrast(input.contrast)
             .saturation(input.saturation)
             .clipped()
+        }
+    }
+}
+
+extension InputRendererView {
+    fileprivate var unavailableMessage: String {
+        switch input.type {
+        case .camera:
+            switch hub.cameraAccess {
+            case .denied, .restricted: return "Camera access is off. Allow it in System Settings → Privacy & Security → Camera."
+            case .notDetermined: return "Waiting for camera permission…"
+            default: return "No camera found. Connect one or pick another device in the input's settings."
+            }
+        case .ndi:
+            return hub.isNDIAvailable
+                ? "Waiting for NDI source \"\(input.deviceID ?? "")\"…"
+                : "NDI isn't installed. Install the free NDI Tools from ndi.video, then reopen AetherCast."
+        default:
+            return hub.screenCaptureError ?? "No display found."
+        }
+    }
+}
+
+/// Shown in place of a live source that can't run (no permission, unplugged device).
+struct SourceUnavailableView: View {
+    let message: String
+    
+    var body: some View {
+        ZStack {
+            Color.black
+            Text(message)
+                .font(.system(size: 11))
+                .foregroundColor(.white.opacity(0.7))
+                .multilineTextAlignment(.center)
+                .padding(10)
         }
     }
 }
@@ -570,15 +590,23 @@ public struct OverlayRenderLayer: View {
 /// Scaled proportionally to frame height so it appears crisp and identical across monitors, stream, and recording.
 public struct BroadcastLowerThirdView: View {
     @ObservedObject public var fusion: FusionEngine
+    // Position, size, reference and opacity are set from the Scriptures panel.
+    @ObservedObject private var themes = ThemeStore.shared
+    
+    public init(fusion: FusionEngine) {
+        self.fusion = fusion
+    }
     
     public var body: some View {
         GeometryReader { geo in
-            let h = geo.size.height
+            let style = themes.lowerThird
+            let centered = style.position == .center
+            let h = geo.size.height * style.size.scale
             let isScripture = fusion.activeItem?.type == .scripture
             let isSong = fusion.activeItem?.type == .song
             
             if !fusion.isTextCleared && !fusion.isBlackout && !fusion.lowerThirdTitle.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: centered ? .center : .leading, spacing: 0) {
                     Spacer(minLength: 0)
                     
                     HStack(spacing: 0) {
@@ -602,15 +630,15 @@ public struct BroadcastLowerThirdView: View {
                             )
                         
                         // Content Body
-                        VStack(alignment: .leading, spacing: h * 0.007) {
+                        VStack(alignment: centered ? .center : .leading, spacing: h * 0.007) {
                             // Top Pill Badge (Category icon + passage/stanza)
-                            if !fusion.lowerThirdBadge.isEmpty {
+                            if style.showsReference && !fusion.lowerThirdBadge.isEmpty {
                                 HStack(spacing: 4) {
                                     Image(systemName: isScripture ? "book.pages.fill" : (isSong ? "music.note" : "sparkles"))
                                         .font(.system(size: h * 0.02, weight: .bold))
                                     
                                     Text(fusion.lowerThirdBadge.uppercased())
-                                        .font(.system(size: h * 0.024, weight: .black))
+                                        .font(.system(size: h * 0.024, weight: .semibold))
                                         .tracking(h * 0.0015)
                                 }
                                 .foregroundColor(isScripture ? Color(red: 1.0, green: 0.88, blue: 0.55) : (isSong ? Color(red: 0.7, green: 0.9, blue: 1.0) : .white))
@@ -642,6 +670,7 @@ public struct BroadcastLowerThirdView: View {
                                 .font(.system(size: h * 0.040, weight: .bold))
                                 .foregroundColor(.white)
                                 .lineSpacing(h * 0.006)
+                                .multilineTextAlignment(centered ? .center : .leading)
                                 .lineLimit(3)
                                 .minimumScaleFactor(0.65)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -650,7 +679,7 @@ public struct BroadcastLowerThirdView: View {
                                 .transition(.opacity.combined(with: .scale(scale: 0.99)))
                             
                             // Subtitle Footer (Song Title / Holy Bible Translation)
-                            if !fusion.lowerThirdSubtitle.isEmpty {
+                            if style.showsReference && !fusion.lowerThirdSubtitle.isEmpty {
                                 HStack(spacing: 3) {
                                     Circle()
                                         .fill(Color.white.opacity(0.4))
@@ -666,14 +695,14 @@ public struct BroadcastLowerThirdView: View {
                         .padding(.vertical, h * 0.018)
                     }
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: geo.size.width * 0.76, alignment: .leading)
+                    .frame(maxWidth: geo.size.width * (centered ? 0.82 : 0.76), alignment: .leading)
                     .background(
                         RoundedRectangle(cornerRadius: max(6, h * 0.012))
                             .fill(
                                 LinearGradient(
                                     colors: [
-                                        Color(red: 0.05, green: 0.06, blue: 0.08).opacity(0.92),
-                                        Color(red: 0.03, green: 0.035, blue: 0.05).opacity(0.85)
+                                        Color(red: 0.05, green: 0.06, blue: 0.08).opacity(style.opacity),
+                                        Color(red: 0.03, green: 0.035, blue: 0.05).opacity(style.opacity * 0.92)
                                     ],
                                     startPoint: .leading,
                                     endPoint: .trailing
@@ -686,10 +715,10 @@ public struct BroadcastLowerThirdView: View {
                             .stroke(Color.white.opacity(0.12), lineWidth: 1)
                     )
                     .shadow(color: Color.black.opacity(0.6), radius: h * 0.025, x: 0, y: h * 0.008)
-                    .padding(.leading, geo.size.width * 0.045)
-                    .padding(.bottom, h * 0.065)
+                    .padding(.leading, centered ? 0 : geo.size.width * 0.045)
+                    .padding(.bottom, geo.size.height * 0.065)
                 }
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .bottomLeading)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: centered ? .bottom : .bottomLeading)
                 .animation(.easeInOut(duration: 0.22), value: fusion.lowerThirdTitle)
             }
         }

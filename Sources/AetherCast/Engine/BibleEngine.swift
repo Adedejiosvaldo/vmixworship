@@ -114,17 +114,18 @@ public final class BibleEngine: @unchecked Sendable {
             return bundleURL
         }
         
-        // 2. Application Support Directory
+        // 2. Project resource (swift run). Checked before Application Support so an
+        //    older copy there can't hide translations added to the project database.
+        let localResource = URL(fileURLWithPath: "Sources/AetherCast/Resources/bible.sqlite")
+        if FileManager.default.fileExists(atPath: localResource.path) {
+            return localResource
+        }
+        
+        // 3. Application Support Directory
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("AetherCast/bible.sqlite")
         if FileManager.default.fileExists(atPath: appSupport.path) {
             return appSupport
-        }
-        
-        // 3. Project Directory Resource (development / SPM runner)
-        let localResource = URL(fileURLWithPath: "Sources/AetherCast/Resources/bible.sqlite")
-        if FileManager.default.fileExists(atPath: localResource.path) {
-            return localResource
         }
         
         // 4. Current Working Directory

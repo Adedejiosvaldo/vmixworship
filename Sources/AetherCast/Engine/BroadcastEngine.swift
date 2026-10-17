@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import AVFoundation
 import AppKit
 import SwiftUI
@@ -70,10 +71,14 @@ public final class BroadcastEngine: ObservableObject {
     public var formattedRecordTime: String { Self.format(recordDurationSeconds) }
 
     private let defaults = UserDefaults.standard
-    private var frameRenderer: ProgramFrameRenderer?
-    private let audioCapture = AudioCapture()
-    private var recorder: ProgramRecorder?
-    private var streamer: LiveStreamer?
+    private var compositor: ProgramCompositor?
+    private var ndiObserver: AnyCancellable?
+    /// Program is sent as an NDI source while this is on (Settings → Displays).
+    @Published public private(set) var isNDIOutputRunning = false
+    private var recorder: ProgramRecorder? { didSet { sinks.set(recorder: recorder) } }
+    private var streamer: LiveStreamer? { didSet { sinks.set(streamer: streamer) } }
+    /// Thread-safe view of the active outputs for the compositor and audio threads.
+    private let sinks = OutputSinks()
     private var clockTask: Task<Void, Never>?
     private var lastCPUSample: (cpu: Double, wall: Date)?
 
@@ -91,6 +96,17 @@ public final class BroadcastEngine: ObservableObject {
         streamKey = d.string(forKey: "broadcast.streamKey") ?? ""
         recordingFolder = d.string(forKey: "broadcast.recordingFolder").map { URL(fileURLWithPath: $0) }
         startClock()
+        ndiObserver = OutputRoutingManager.shared.$isNDIOutputActive
+            .combineLatest(OutputRoutingManager.shared.$ndiChannelName)
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                // Restart the sender so a new name takes effect.
+                self.sinks.set(ndi: nil)
+                self.isNDIOutputRunning = false
+                self.updatePipeline()
+            }
     }
 
     // MARK: Recording
@@ -217,27 +233,25 @@ public final class BroadcastEngine: ObservableObject {
 
     /// Runs the frame renderer and microphone only while at least one output is active.
     private func updatePipeline() {
-        let active = isRecording || isStreaming
-        if active, frameRenderer == nil {
-            let renderer = ProgramFrameRenderer(appState: AppState.shared, size: outputSize, fps: targetFps)
-            renderer.onFrame = { [weak self] sample in
-                guard let self else { return }
-                self.recorder?.append(video: sample)
-                self.streamer?.append(video: sample)
-            }
-            renderer.start()
-            frameRenderer = renderer
-            audioCapture.onAudio = { [weak self] sample in
-                Task { @MainActor in
-                    self?.recorder?.append(audio: sample)
-                    self?.streamer?.append(audio: sample)
-                }
-            }
-            audioCapture.start()
-        } else if !active, let renderer = frameRenderer {
-            renderer.stop()
-            frameRenderer = nil
-            audioCapture.stop()
+        let routing = OutputRoutingManager.shared
+        let wantsNDI = routing.isNDIOutputActive && NDIRuntime.shared.isAvailable
+        if wantsNDI != isNDIOutputRunning {
+            sinks.set(ndi: wantsNDI ? NDISender(name: routing.ndiChannelName, fps: targetFps) : nil)
+            isNDIOutputRunning = wantsNDI
+        }
+        let active = isRecording || isStreaming || isNDIOutputRunning
+        if active, compositor == nil {
+            let compositor = ProgramCompositor(appState: AppState.shared, size: outputSize, fps: targetFps)
+            let sinks = self.sinks
+            compositor.onFrame = { sample in sinks.append(video: sample) }
+            compositor.start()
+            self.compositor = compositor
+            // Program audio comes from the mixer (faders, mutes, delay all applied).
+            AudioMixerEngine.shared.onProgramAudio = { sample in sinks.append(audio: sample) }
+        } else if !active, let compositor {
+            compositor.stop()
+            self.compositor = nil
+            AudioMixerEngine.shared.onProgramAudio = nil
         }
     }
 
@@ -293,131 +307,31 @@ public final class BroadcastEngine: ObservableObject {
     }
 }
 
-// MARK: - Program frame renderer
+// MARK: - Output sinks
 
-/// Renders `ProgramOutputView` off-screen at a fixed frame rate and wraps each frame in a CMSampleBuffer.
-@MainActor
-final class ProgramFrameRenderer {
-    var onFrame: ((MediaSample) -> Void)?
-
-    private let renderer: ImageRenderer<AnyView>
-    private let size: CGSize
-    private let fps: Int
-    private var task: Task<Void, Never>?
-    private var pool: CVPixelBufferPool?
-    private var formatDescription: CMVideoFormatDescription?
-
-    init(appState: AppState, size: CGSize, fps: Int) {
-        self.size = size
-        self.fps = fps
-        renderer = ImageRenderer(content: AnyView(
-            ProgramOutputView(appState: appState)
-                .frame(width: size.width, height: size.height)
-                .environment(\.isOffscreenRender, true)
-                .preferredColorScheme(.dark)
-        ))
-        renderer.scale = 1
-        CVPixelBufferPoolCreate(nil, nil, [
-            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferWidthKey: Int(size.width),
-            kCVPixelBufferHeightKey: Int(size.height),
-            kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary
-        ] as CFDictionary, &pool)
+/// The active recorder/streamer, readable from the compositor and audio threads.
+final class OutputSinks: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorder: ProgramRecorder?
+    private var streamer: LiveStreamer?
+    private var ndi: NDISender?
+    
+    func set(ndi: NDISender?) { lock.lock(); self.ndi = ndi; lock.unlock() }
+    func set(recorder: ProgramRecorder?) { lock.lock(); self.recorder = recorder; lock.unlock() }
+    func set(streamer: LiveStreamer?) { lock.lock(); self.streamer = streamer; lock.unlock() }
+    
+    func append(video sample: MediaSample) {
+        lock.lock(); let r = recorder, s = streamer, n = ndi; lock.unlock()
+        r?.append(video: sample)
+        s?.append(video: sample)
+        n?.send(video: sample)
     }
-
-    func start() {
-        let interval = UInt64(1_000_000_000 / fps)
-        task = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                let started = DispatchTime.now().uptimeNanoseconds
-                self?.renderFrame()
-                let elapsed = DispatchTime.now().uptimeNanoseconds - started
-                try? await Task.sleep(nanoseconds: interval > elapsed ? interval - elapsed : 1_000_000)
-            }
-        }
-    }
-
-    func stop() {
-        task?.cancel()
-        task = nil
-    }
-
-    private func renderFrame() {
-        guard let image = renderer.cgImage, let pool else { return }
-        var pixelBuffer: CVPixelBuffer?
-        guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pixelBuffer) == kCVReturnSuccess, let pixelBuffer else { return }
-
-        CVPixelBufferLockBaseAddress(pixelBuffer, [])
-        let context = CGContext(
-            data: CVPixelBufferGetBaseAddress(pixelBuffer),
-            width: Int(size.width),
-            height: Int(size.height),
-            bitsPerComponent: 8,
-            bytesPerRow: CVPixelBufferGetBytesPerRow(pixelBuffer),
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        )
-        context?.draw(image, in: CGRect(origin: .zero, size: size))
-        CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
-
-        if formatDescription == nil {
-            CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: pixelBuffer, formatDescriptionOut: &formatDescription)
-        }
-        guard let formatDescription else { return }
-        var timing = CMSampleTimingInfo(
-            duration: CMTime(value: 1, timescale: CMTimeScale(fps)),
-            presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
-            decodeTimeStamp: .invalid
-        )
-        var sampleBuffer: CMSampleBuffer?
-        CMSampleBufferCreateReadyWithImageBuffer(
-            allocator: nil,
-            imageBuffer: pixelBuffer,
-            formatDescription: formatDescription,
-            sampleTiming: &timing,
-            sampleBufferOut: &sampleBuffer
-        )
-        if let sampleBuffer { onFrame?(MediaSample(buffer: sampleBuffer)) }
-    }
-}
-
-// MARK: - Microphone capture
-
-/// Captures the default audio input device. Recording/streaming continue without audio if access is denied.
-final class AudioCapture: @unchecked Sendable {
-    var onAudio: (@Sendable (AudioSample) -> Void)?
-    private var engine: AVAudioEngine?
-
-    func start() {
-        AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
-            guard granted else { return }
-            DispatchQueue.main.async { self?.startEngine() }
-        }
-    }
-
-    private func startEngine() {
-        guard engine == nil else { return }
-        let engine = AVAudioEngine()
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else { return }
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, time in
-            self?.onAudio?(AudioSample(buffer: buffer, time: time))
-        }
-        do {
-            try engine.start()
-            self.engine = engine
-        } catch {
-            input.removeTap(onBus: 0)
-        }
-    }
-
-    func stop() {
-        DispatchQueue.main.async { [weak self] in
-            self?.engine?.inputNode.removeTap(onBus: 0)
-            self?.engine?.stop()
-            self?.engine = nil
-        }
+    
+    func append(audio sample: AudioSample) {
+        lock.lock(); let r = recorder, s = streamer, n = ndi; lock.unlock()
+        r?.append(audio: sample)
+        s?.append(audio: sample)
+        n?.send(audio: sample)
     }
 }
 

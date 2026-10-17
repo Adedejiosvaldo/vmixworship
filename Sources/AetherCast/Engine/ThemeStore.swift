@@ -14,6 +14,35 @@ public struct PresentationTheme: Codable, Hashable, Sendable {
     }
 }
 
+/// Look and position of the scripture/lyric lower third.
+public struct LowerThirdStyle: Codable, Hashable, Sendable {
+    public enum Position: String, Codable, CaseIterable, Sendable { case left = "Left", center = "Centre" }
+    public enum Size: String, Codable, CaseIterable, Sendable {
+        case small = "Small", medium = "Medium", large = "Large"
+        var scale: Double { self == .small ? 0.8 : (self == .large ? 1.25 : 1) }
+    }
+    
+    public var position: Position = .left
+    public var size: Size = .medium
+    public var showsReference = true
+    /// Background opacity, 0.3–1.
+    public var opacity: Double = 0.85
+    
+    public init() {}
+}
+
+/// What the Logo button shows.
+public struct LogoSettings: Codable, Hashable, Sendable {
+    /// PNG/JPG of the church logo; nil uses a cross symbol.
+    public var imageURL: URL?
+    /// Logo width as a fraction of the screen width.
+    public var size: Double = 0.4
+    /// Show the logo over the slides theme background, or on plain black.
+    public var usesThemeBackground = true
+    
+    public init() {}
+}
+
 /// App-wide default themes: one for scripture, one for songs and every other slide.
 /// A slide's own background or text style always wins over its theme.
 @MainActor
@@ -22,12 +51,17 @@ public final class ThemeStore: ObservableObject {
 
     @Published public var scripture: PresentationTheme { didSet { save() } }
     @Published public var slides: PresentationTheme { didSet { save() } }
+    @Published public var lowerThird: LowerThirdStyle { didSet { save() } }
+    /// Church logo shown by the Logo button (nil = built-in cross symbol).
+    @Published public var logo: LogoSettings { didSet { save() } }
 
     private static let key = "presentationThemes.v1"
 
     private struct Stored: Codable {
         var scripture: PresentationTheme
         var slides: PresentationTheme
+        var lowerThird: LowerThirdStyle?   // absent in older saves
+        var logo: LogoSettings?
     }
 
     public init() {
@@ -35,9 +69,13 @@ public final class ThemeStore: ObservableObject {
            let stored = try? JSONDecoder().decode(Stored.self, from: data) {
             scripture = stored.scripture
             slides = stored.slides
+            lowerThird = stored.lowerThird ?? LowerThirdStyle()
+            logo = stored.logo ?? LogoSettings()
         } else {
             scripture = PresentationTheme(background: .motion(SyntheticPatternType.goldenGlory.rawValue))
             slides = PresentationTheme(background: .motion(SyntheticPatternType.celestialNebula.rawValue))
+            lowerThird = LowerThirdStyle()
+            logo = LogoSettings()
         }
     }
 
@@ -52,7 +90,7 @@ public final class ThemeStore: ObservableObject {
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(Stored(scripture: scripture, slides: slides)) {
+        if let data = try? JSONEncoder().encode(Stored(scripture: scripture, slides: slides, lowerThird: lowerThird, logo: logo)) {
             UserDefaults.standard.set(data, forKey: Self.key)
         }
     }

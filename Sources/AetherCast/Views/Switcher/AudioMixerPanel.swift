@@ -56,7 +56,7 @@ public struct AudioMixerPanel: View {
                 withAnimation { widthModeRaw = AudioMixerWidthMode.standard.rawValue }
             }) {
                 Image(systemName: "chevron.left.2")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundColor(BroadcastColors.textSecondary)
                     .frame(width: 38, height: 24)
                     .background(BroadcastColors.surfaceBg)
@@ -66,7 +66,7 @@ public struct AudioMixerPanel: View {
             .help("Expand Audio Mixer")
             
             Text("MASTER")
-                .font(.system(size: 8.5, weight: .bold))
+                .font(.system(size: 11, weight: .bold))
                 .foregroundColor(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 2)
@@ -84,7 +84,7 @@ public struct AudioMixerPanel: View {
             // Gain %
             Text("\(Int(audio.masterVolume * 100))%")
                 .monospacedDigit()
-                .font(.system(size: 9.5, weight: .bold))
+                .font(.system(size: 11, weight: .bold))
                 .foregroundColor(BroadcastColors.textSecondary)
             
             // Master Mute
@@ -95,7 +95,7 @@ public struct AudioMixerPanel: View {
                 }
             }) {
                 Image(systemName: "speaker.slash.fill")
-                    .font(.system(size: 9.5))
+                    .font(.system(size: 11))
                     .foregroundColor(BroadcastColors.textMuted)
                     .frame(width: 36, height: 22)
                     .background(BroadcastColors.surfaceBg)
@@ -117,7 +117,7 @@ public struct AudioMixerPanel: View {
                     .frame(width: 5.5, height: 5.5)
                 
                 Text("AUDIO MIXER")
-                    .font(.system(size: 10.5, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundColor(BroadcastColors.textPrimary)
                 
                 Spacer()
@@ -128,7 +128,7 @@ public struct AudioMixerPanel: View {
                         withAnimation { widthModeRaw = AudioMixerWidthMode.compact.rawValue }
                     }) {
                         Image(systemName: "sidebar.right")
-                            .font(.system(size: 9))
+                            .font(.system(size: 11))
                             .frame(width: 18, height: 18)
                             .background(Color.white.opacity(0.04))
                             .clipShape(RoundedRectangle(cornerRadius: 3))
@@ -142,7 +142,7 @@ public struct AudioMixerPanel: View {
                         }
                     }) {
                         Image(systemName: mode == .expanded ? "arrow.right.and.line.vertical.and.arrow.left" : "arrow.left.and.line.vertical.and.arrow.right")
-                            .font(.system(size: 9))
+                            .font(.system(size: 11))
                             .foregroundColor(mode == .expanded ? BroadcastColors.accent : BroadcastColors.textSecondary)
                             .frame(width: 18, height: 18)
                             .background(mode == .expanded ? BroadcastColors.accent.opacity(0.2) : Color.white.opacity(0.04))
@@ -160,7 +160,7 @@ public struct AudioMixerPanel: View {
                     }
                 }) {
                     Image(systemName: "speaker.slash.fill")
-                        .font(.system(size: 10))
+                        .font(.system(size: 11))
                         .foregroundColor(BroadcastColors.textMuted)
                         .padding(3.5)
                         .background(BroadcastColors.surfaceBg)
@@ -206,7 +206,7 @@ private struct MasterStrip: View {
         VStack(spacing: 4) {
             // Strip Title
             Text("MASTER")
-                .font(.system(size: 10.5, weight: .bold))
+                .font(.system(size: 11, weight: .bold))
                 .foregroundColor(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 2)
@@ -231,7 +231,7 @@ private struct MasterStrip: View {
             // Gain Readout
             Text("\(Int(audio.masterVolume * 100))%")
                 .monospacedDigit()
-                .font(.system(size: 10.5, weight: .bold))
+                .font(.system(size: 11, weight: .bold))
                 .foregroundColor(BroadcastColors.textSecondary)
         }
         .frame(width: 52)
@@ -250,14 +250,14 @@ private struct ChannelStrip: View {
             // Header: Channel Name + AFV Tag
             HStack(spacing: 2) {
                 Text(channel.name)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
                     .help(channel.name)
                     .foregroundColor(channel.isMuted ? BroadcastColors.textMuted : BroadcastColors.textPrimary)
                     .lineLimit(1)
                 
                 if channel.audioFollowVideo {
                     Text("AFV")
-                        .font(.system(size: 7.5, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(BroadcastColors.accent)
                         .padding(.horizontal, 2)
                         .padding(.vertical, 1)
@@ -286,7 +286,7 @@ private struct ChannelStrip: View {
             // Gain Readout
             Text("\(Int(channel.volume * 100))%")
                 .monospacedDigit()
-                .font(.system(size: 9.5, weight: .semibold))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(BroadcastColors.textMuted)
             
             // Action Buttons: MUTE & SOLO
@@ -295,7 +295,7 @@ private struct ChannelStrip: View {
                     channel.isMuted.toggle()
                 }) {
                     Text("M")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .frame(maxWidth: .infinity, minHeight: 18)
                         .background(channel.isMuted ? BroadcastColors.programRed : BroadcastColors.cardBg)
                         .foregroundColor(.white)
@@ -308,7 +308,7 @@ private struct ChannelStrip: View {
                     channel.isSolo.toggle()
                 }) {
                     Text("S")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .frame(maxWidth: .infinity, minHeight: 18)
                         .background(channel.isSolo ? BroadcastColors.overlayAmber : BroadcastColors.cardBg)
                         .foregroundColor(channel.isSolo ? .black : BroadcastColors.textSecondary)

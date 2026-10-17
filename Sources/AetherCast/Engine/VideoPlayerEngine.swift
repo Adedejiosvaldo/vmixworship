@@ -54,7 +54,50 @@ public final class VideoPlayerEngine: ObservableObject {
         
         player.play()
         players[inputId] = player
+        if !muted, let id = UUID(uuidString: inputId) {
+            AudioMixerEngine.shared.attachVideoAudio(inputID: id, item: item)
+        }
         return player
+    }
+    
+    // MARK: Slide videos ("feature" backgrounds): play once, with sound, when their slide goes live.
+    
+    private static func featureKey(_ url: URL) -> String { "feature:\(url.path)" }
+    
+    public func featurePlayer(url: URL) -> AVPlayer? {
+        let key = Self.featureKey(url)
+        if let existing = players[key] { return existing }
+        let item = AVPlayerItem(url: url)
+        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        item.add(output)
+        videoOutputs[key] = output
+        let player = AVPlayer(playerItem: item)
+        player.actionAtItemEnd = .pause // holds the last frame
+        players[key] = player
+        AudioMixerEngine.shared.attachSlideVideoAudio(item: item)
+        return player
+    }
+    
+    /// Starts a slide video from the beginning.
+    public func playFeature(url: URL) {
+        guard let player = featurePlayer(url: url) else { return }
+        player.seek(to: .zero)
+        player.play()
+    }
+    
+    public func stopFeature(url: URL) {
+        players[Self.featureKey(url)]?.pause()
+    }
+    
+    public func currentFeatureFrame(url: URL) -> CGImage? {
+        currentFrame(key: Self.featureKey(url), url: url, muted: false)
+    }
+    
+    /// Decoded-frame output of a video input, for the background compositor.
+    /// `AVPlayerItemVideoOutput` is safe to read from any thread.
+    public func videoOutput(for inputId: UUID, url: URL?) -> AVPlayerItemVideoOutput? {
+        guard player(key: inputId.uuidString, url: url, muted: false) != nil else { return nil }
+        return videoOutputs[inputId.uuidString]
     }
     
     /// Latest decoded frame of a video input, for off-screen (recording/streaming) rendering.

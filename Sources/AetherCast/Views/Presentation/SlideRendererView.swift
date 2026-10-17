@@ -12,22 +12,29 @@ public struct SlideRendererView: View {
     }
 
     public var body: some View {
-        if fusion.isBlackout || !fusion.showsSlides(on: destination) {
+        // Everything below crossfades: slide changes, blackout, logo and hide-text.
+        ZStack {
             Color.black
-        } else if fusion.isLogoActive {
-            ZStack {
-                SlideBackgroundView(background: ThemeStore.shared.slides.background)
-                Image(systemName: "cross.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .foregroundColor(.white.opacity(0.9))
-                    .shadow(color: .black.opacity(0.8), radius: 8)
-                    .padding(60)
+            if fusion.isBlackout || !fusion.showsSlides(on: destination) {
+                Color.black.transition(.opacity)
+            } else if fusion.isLogoActive {
+                LogoSlide(settings: ThemeStore.shared.logo, background: ThemeStore.shared.slides.background)
+                    .transition(.opacity)
+            } else {
+                SlideCanvas(slide: fusion.activeSlide, itemType: fusion.activeItem?.type, showsText: !fusion.isTextCleared)
+                    .environment(\.slideLiveSince, fusion.activeSlideStartedAt)
+                    .id(fusion.activeSlide?.id)
+                    .transition(.opacity)
             }
-        } else {
-            SlideCanvas(slide: fusion.activeSlide, itemType: fusion.activeItem?.type, showsText: !fusion.isTextCleared)
         }
+        .animation(.easeInOut(duration: Self.fadeSeconds), value: fusion.activeSlide?.id)
+        .animation(.easeInOut(duration: Self.fadeSeconds), value: fusion.isBlackout)
+        .animation(.easeInOut(duration: Self.fadeSeconds), value: fusion.isLogoActive)
+        .animation(.easeInOut(duration: Self.fadeSeconds), value: fusion.isTextCleared)
     }
+    
+    /// Length of the crossfade between slides.
+    static let fadeSeconds = 0.4
 }
 
 /// Draws one slide: background, legibility vignette, then header / body / footer text.
@@ -37,6 +44,8 @@ public struct SlideCanvas: View {
     public var itemType: ScheduleItemType?
     public var showsText: Bool = true
     @ObservedObject private var themes = ThemeStore.shared
+    /// When the slide went live (for countdowns); nil in previews, which show the full time.
+    @Environment(\.slideLiveSince) private var liveSince
 
     public init(slide: PresentationSlide?, itemType: ScheduleItemType?, showsText: Bool = true) {
         self.slide = slide
@@ -51,12 +60,19 @@ public struct SlideCanvas: View {
             ZStack {
                 SlideBackgroundView(background: slide?.background ?? theme.background)
 
-                RadialGradient(
-                    colors: [Color.clear, Color.black.opacity(0.6)],
-                    center: .center,
-                    startRadius: geo.size.width * 0.1,
-                    endRadius: max(geo.size.width, geo.size.height) * 0.75
-                )
+                // Dim the edges for text legibility, but not on imported pages or videos.
+                if !isFullBleed {
+                    RadialGradient(
+                        colors: [Color.clear, Color.black.opacity(0.6)],
+                        center: .center,
+                        startRadius: geo.size.width * 0.1,
+                        endRadius: max(geo.size.width, geo.size.height) * 0.75
+                    )
+                }
+                
+                if let seconds = slide?.countdownSeconds {
+                    CountdownText(total: seconds, since: liveSince, style: style)
+                }
 
                 if showsText, let slide {
                     let h = geo.size.height
@@ -69,6 +85,7 @@ public struct SlideCanvas: View {
                                 .padding(.top, h * 0.04)
                         }
                         Spacer(minLength: 0)
+                        if slide.countdownSeconds != nil { Spacer(minLength: h * 0.3) }
                         Text(slide.bodyText)
                             .font(Self.font(style, size: h * 0.085 * style.sizeScale, bold: style.isBold))
                             .multilineTextAlignment(.center)
@@ -92,6 +109,13 @@ public struct SlideCanvas: View {
         .clipped()
     }
 
+    private var isFullBleed: Bool {
+        switch slide?.background {
+        case .document, .feature: return true
+        default: return false
+        }
+    }
+    
     static func font(_ style: SlideTextStyle, size: CGFloat, bold: Bool) -> Font {
         let size = max(6, size)
         if let name = style.fontName {
@@ -138,7 +162,59 @@ public struct SlideBackgroundView: View {
             }
         case .color(let hex):
             Color(hex: hex)
+        case .document(let url):
+            ZStack {
+                Color.black
+                if let image = MediaImageCache.image(at: url) {
+                    Image(nsImage: image).resizable().scaledToFit()
+                }
+            }
+        case .feature(let url):
+            ZStack {
+                Color.black
+                if isOffscreenRender {
+                    if let frame = VideoPlayerEngine.shared.currentFeatureFrame(url: url) {
+                        Image(decorative: frame, scale: 1, orientation: .up).resizable().scaledToFit()
+                    }
+                } else if let player = VideoPlayerEngine.shared.featurePlayer(url: url) {
+                    VideoFilePlayerRepresentable(player: player)
+                }
+            }
         }
+    }
+}
+
+/// Big "mm:ss" that counts down from when the slide went live, then holds at 0:00.
+private struct CountdownText: View {
+    let total: Int
+    let since: Date?
+    let style: SlideTextStyle
+    
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            GeometryReader { geo in
+                let elapsed = since.map { Int(context.date.timeIntervalSince($0)) } ?? 0
+                let remaining = max(0, total - elapsed)
+                Text(String(format: "%d:%02d", remaining / 60, remaining % 60))
+                    .monospacedDigit()
+                    .font(SlideCanvas.font(style, size: geo.size.height * 0.24 * style.sizeScale, bold: true))
+                    .foregroundColor(.white)
+                    .shadow(color: .black.opacity(0.8), radius: geo.size.height * 0.015)
+                    .frame(width: geo.size.width, height: geo.size.height * 0.62)
+            }
+        }
+    }
+}
+
+private struct SlideLiveSinceKey: EnvironmentKey {
+    static let defaultValue: Date? = nil
+}
+
+extension EnvironmentValues {
+    /// When the slide being drawn went live; drives countdown slides.
+    var slideLiveSince: Date? {
+        get { self[SlideLiveSinceKey.self] }
+        set { self[SlideLiveSinceKey.self] = newValue }
     }
 }
 
@@ -171,5 +247,37 @@ public extension Color {
     var hexString: String {
         let c = NSColor(self).usingColorSpace(.sRGB) ?? .black
         return String(format: "#%02X%02X%02X", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+    }
+}
+
+/// The church logo, centred, over the theme background or black.
+struct LogoSlide: View {
+    let settings: LogoSettings
+    let background: SlideBackground
+    
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                if settings.usesThemeBackground {
+                    SlideBackgroundView(background: background)
+                } else {
+                    Color.black
+                }
+                if let url = settings.imageURL, let image = MediaImageCache.image(at: url) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: geo.size.width * settings.size, height: geo.size.height * 0.8)
+                } else {
+                    Image(systemName: "cross.fill")
+                        .resizable()
+                        .scaledToFit()
+                        .foregroundColor(.white.opacity(0.9))
+                        .shadow(color: .black.opacity(0.8), radius: 8)
+                        .frame(height: geo.size.height * 0.5)
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
     }
 }

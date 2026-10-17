@@ -13,6 +13,7 @@ public enum InputType: String, CaseIterable, Identifiable, Codable, Sendable {
     case solidColor = "Solid Color Matte"
     case image = "Still Image"
     case webUrl = "Web / YouTube Stream"
+    case ndi = "NDI Network Source"
     
     public var id: String { rawValue }
     
@@ -21,6 +22,7 @@ public enum InputType: String, CaseIterable, Identifiable, Codable, Sendable {
         switch self {
         case .presentation: return "Presentation Slides"
         case .webUrl: return "YouTube / Web Stream"
+        case .ndi: return "NDI Source"
         default: return rawValue
         }
     }
@@ -37,6 +39,7 @@ public enum InputType: String, CaseIterable, Identifiable, Codable, Sendable {
         case .solidColor: return "circle.fill"
         case .image: return "photo"
         case .webUrl: return "play.tv.fill"
+        case .ndi: return "network"
         }
     }
 }
@@ -90,6 +93,8 @@ public struct VideoInput: Identifiable, Hashable, Sendable, Codable {
     public var isLooping: Bool
     public var fileURL: URL?
     public var webURLString: String?
+    /// Camera `uniqueID`, "display:<id>" for screen capture, or the NDI source name. Optional so older setup files still load.
+    public var deviceID: String?
     
     // Color & Transform Adjustments
     public var brightness: Double
@@ -126,6 +131,7 @@ public struct VideoInput: Identifiable, Hashable, Sendable, Codable {
         isLooping: Bool = true,
         fileURL: URL? = nil,
         webURLString: String? = nil,
+        deviceID: String? = nil,
         brightness: Double = 0.0,
         contrast: Double = 1.0,
         saturation: Double = 1.0,
@@ -152,6 +158,7 @@ public struct VideoInput: Identifiable, Hashable, Sendable, Codable {
         self.isLooping = isLooping
         self.fileURL = fileURL
         self.webURLString = webURLString
+        self.deviceID = deviceID
         self.brightness = brightness
         self.contrast = contrast
         self.saturation = saturation

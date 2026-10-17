@@ -13,12 +13,12 @@ public struct AddInputSheet: View {
     @State private var isVideoLooping: Bool = true
     
     // Tab 2: Camera / USB
-    @ObservedObject private var captureManager = CaptureManager.shared
+    @ObservedObject private var hub = LiveSourceHub.shared
     @State private var selectedCameraId: String = ""
+    @State private var selectedDisplayId: String = ""
     @State private var selectedResolution: String = "1920x1080 @ 60 FPS"
     
     // Tab 3: Screen Capture
-    @State private var screenTitle: String = "Main Desktop Display"
     
     // Tab 4: Web Stream / YouTube
     @State private var streamURL: String = ""
@@ -50,7 +50,7 @@ public struct AddInputSheet: View {
                 Button("Cancel") {
                     dismiss()
                 }
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
                 .background(BroadcastColors.cardBg)
@@ -114,7 +114,7 @@ public struct AddInputSheet: View {
                         Button("Cancel") {
                             dismiss()
                         }
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background(BroadcastColors.cardBg)
@@ -129,7 +129,7 @@ public struct AddInputSheet: View {
                                 Image(systemName: "plus.circle.fill")
                                 Text("OK: Add Input")
                             }
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 12, weight: .bold))
                             .padding(.horizontal, 16)
                             .padding(.vertical, 6)
                             .background(BroadcastColors.programRed)
@@ -146,10 +146,8 @@ public struct AddInputSheet: View {
         }
         .frame(width: 660, height: 440)
         .onAppear {
-            captureManager.refreshDevices()
-            if let first = captureManager.availableCameras.first {
-                selectedCameraId = first.id
-            }
+            hub.refreshDevices()
+            selectedCameraId = hub.cameras.first(where: \.isDefault)?.id ?? hub.cameras.first?.id ?? ""
         }
     }
     
@@ -157,7 +155,7 @@ public struct AddInputSheet: View {
     private var videoFileTabContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Select a video (MP4, MOV, ProRes) or image (JPG, PNG, HEIC)")
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .foregroundColor(BroadcastColors.textPrimary)
             
             HStack(spacing: 8) {
@@ -171,7 +169,7 @@ public struct AddInputSheet: View {
                         Image(systemName: "folder.fill")
                         Text("Browse File...")
                     }
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(BroadcastColors.cardBg)
@@ -186,12 +184,12 @@ public struct AddInputSheet: View {
                 
                 if let url = selectedVideoURL {
                     Text(url.lastPathComponent)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundColor(BroadcastColors.textPrimary)
                         .lineLimit(1)
                 } else {
                     Text("No file chosen")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundColor(BroadcastColors.textMuted)
                 }
             }
@@ -199,11 +197,11 @@ public struct AddInputSheet: View {
             if selectedVideoURL != nil {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Input Title")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textSecondary)
                     TextField("Title", text: $videoName)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .padding(6)
                         .background(BroadcastColors.surfaceBg)
                         .clipShape(RoundedRectangle(cornerRadius: 4))
@@ -216,7 +214,7 @@ public struct AddInputSheet: View {
             
             Toggle(isOn: $isVideoLooping) {
                 Text("Automatically Loop Video Playback")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(BroadcastColors.textPrimary)
             }
             .toggleStyle(.checkbox)
@@ -227,20 +225,25 @@ public struct AddInputSheet: View {
     private var cameraUSBTabContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Connected Hardware Cameras & USB Capture Devices")
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .foregroundColor(BroadcastColors.textPrimary)
             
             VStack(alignment: .leading, spacing: 4) {
                 Text("Capture Device:")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BroadcastColors.textSecondary)
                 
                 Picker("Device", selection: $selectedCameraId) {
-                    if captureManager.availableCameras.isEmpty {
-                        Text("FaceTime HD Camera (Built-in)").tag("default")
+                    if hub.cameras.isEmpty {
+                        Text("No cameras found").tag("")
                     } else {
-                        ForEach(captureManager.availableCameras) { cam in
+                        ForEach(hub.cameras) { cam in
                             Text(cam.localizedName + (cam.isDefault ? " [Default]" : "")).tag(cam.id)
+                        }
+                    }
+                    if !hub.ndiSources.isEmpty {
+                        Section("NDI on your network") {
+                            ForEach(hub.ndiSources, id: \.self) { Text($0).tag("ndi:" + $0) }
                         }
                     }
                 }
@@ -249,7 +252,7 @@ public struct AddInputSheet: View {
             
             VStack(alignment: .leading, spacing: 4) {
                 Text("Resolution & Frame Rate:")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BroadcastColors.textSecondary)
                 
                 Picker("Resolution", selection: $selectedResolution) {
@@ -261,8 +264,10 @@ public struct AddInputSheet: View {
                 .pickerStyle(.menu)
             }
             
-            Text("Supports all UVC Compliant USB dongles, Elgato CamLink 4K, Blackmagic UltraStudio, and Mac webcams.")
-                .font(.system(size: 11))
+            Text(hub.isNDIAvailable
+                 ? "USB cameras and capture cards, iPhone (Continuity Camera), and NDI sources on your network."
+                 : "USB cameras and capture cards, and iPhone (Continuity Camera). Install the free NDI Tools from ndi.video to add NDI cameras and apps.")
+                .font(.system(size: 12))
                 .foregroundColor(BroadcastColors.textMuted)
         }
     }
@@ -271,15 +276,26 @@ public struct AddInputSheet: View {
     private var screenCaptureTabContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Desktop & Window Capture (ScreenCaptureKit)")
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .foregroundColor(BroadcastColors.textPrimary)
             
-            Picker("Target Screen", selection: $screenTitle) {
-                Text("Screen 1 - Main Desktop (1920x1080)").tag("Screen 1 - Main Desktop")
-                Text("Screen 2 - Secondary Display / PowerPoint").tag("Screen 2 - Secondary Display")
-                Text("Keynote / Presentation App Window").tag("Keynote App Window")
+            Picker("Display", selection: $selectedDisplayId) {
+                if hub.displays.isEmpty {
+                    Text("No displays available").tag("")
+                }
+                ForEach(hub.displays) { display in
+                    Text("\(display.name) (\(display.width)×\(display.height))").tag(display.id)
+                }
+            }
+            .onAppear { if selectedDisplayId.isEmpty { selectedDisplayId = hub.displays.first?.id ?? "" } }
+            .onChange(of: hub.displays) { _, displays in
+                if selectedDisplayId.isEmpty { selectedDisplayId = displays.first?.id ?? "" }
             }
             .pickerStyle(.menu)
+            
+            Text(hub.screenCaptureError ?? "AetherCast's own windows are hidden from the capture. macOS asks for Screen Recording permission the first time.")
+                .font(.system(size: 12))
+                .foregroundColor(hub.screenCaptureError == nil ? BroadcastColors.textSecondary : BroadcastColors.overlayAmber)
         }
     }
     
@@ -287,11 +303,11 @@ public struct AddInputSheet: View {
     private var presentationTabContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Presentation Slides")
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .foregroundColor(BroadcastColors.textPrimary)
             
             Text("Adds the live slides from the Presentation tab (songs, scripture, announcements) as an input you can cut to.")
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundColor(BroadcastColors.textSecondary)
         }
     }
@@ -300,18 +316,18 @@ public struct AddInputSheet: View {
     private var streamTabContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("YouTube & Web Video Stream (Sanctuary TV Ready)")
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .foregroundColor(BroadcastColors.textPrimary)
             
             VStack(alignment: .leading, spacing: 4) {
                 Text("Video / Stream Link (YouTube, Vimeo, MP4, HLS)")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BroadcastColors.textSecondary)
                 
                 HStack(spacing: 6) {
                     TextField("https://www.youtube.com/watch?v=... or https://youtu.be/...", text: $streamURL)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .padding(6)
                         .background(BroadcastColors.surfaceBg)
                         .clipShape(RoundedRectangle(cornerRadius: 4))
@@ -334,7 +350,7 @@ public struct AddInputSheet: View {
                             Image(systemName: "doc.on.clipboard")
                             Text("Paste")
                         }
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 6)
                         .background(BroadcastColors.cardBg)
@@ -354,10 +370,10 @@ public struct AddInputSheet: View {
                 HStack(spacing: 6) {
                     Circle().fill(Color.red).frame(width: 6, height: 6)
                     Text("YouTube Video Detected: ")
-                        .font(.system(size: 10.5, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textPrimary)
                     Text("ID: \(videoId)")
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(BroadcastColors.textSecondary)
                 }
                 .padding(.horizontal, 8)
@@ -372,7 +388,7 @@ public struct AddInputSheet: View {
                 HStack(spacing: 6) {
                     Circle().fill(BroadcastColors.previewGreen).frame(width: 6, height: 6)
                     Text("Direct Web URL Stream")
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(BroadcastColors.textPrimary)
                 }
                 .padding(.horizontal, 8)
@@ -383,11 +399,11 @@ public struct AddInputSheet: View {
             
             VStack(alignment: .leading, spacing: 4) {
                 Text("Input Name / Label")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BroadcastColors.textSecondary)
                 TextField("Label", text: $streamName)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .padding(6)
                     .background(BroadcastColors.surfaceBg)
                     .clipShape(RoundedRectangle(cornerRadius: 4))
@@ -403,7 +419,7 @@ public struct AddInputSheet: View {
     private var colorGeneratorTabContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Motion Background Generators & Color Mattes")
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .foregroundColor(BroadcastColors.textPrimary)
             
             Picker("Generator Type", selection: $generatorType) {
@@ -417,7 +433,7 @@ public struct AddInputSheet: View {
             if generatorType == 0 {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Select Theme:")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textSecondary)
                     
                     Picker("Theme", selection: $selectedMotionSeed) {
@@ -456,23 +472,30 @@ public struct AddInputSheet: View {
             
         case 1:
             // Camera / USB
-            let chosenCam = captureManager.availableCameras.first(where: { $0.id == selectedCameraId })
-            let name = chosenCam?.localizedName ?? "USB Camera \(newIndex)"
-            newInput = VideoInput(
-                channelIndex: newIndex,
-                name: name,
-                type: .camera
-            )
-            if !selectedCameraId.isEmpty {
-                captureManager.selectCamera(id: selectedCameraId)
+            if selectedCameraId.hasPrefix("ndi:") {
+                let source = String(selectedCameraId.dropFirst(4))
+                // NDI names look like "MACHINE (Source)"; show the source part.
+                let short = source.split(separator: "(").last.map { String($0.dropLast()) } ?? source
+                newInput = VideoInput(channelIndex: newIndex, name: short, type: .ndi, deviceID: source)
+            } else {
+                let chosenCam = hub.cameras.first(where: { $0.id == selectedCameraId })
+                let name = chosenCam?.localizedName ?? "Camera \(newIndex)"
+                newInput = VideoInput(
+                    channelIndex: newIndex,
+                    name: name,
+                    type: .camera,
+                    deviceID: selectedCameraId.isEmpty ? nil : selectedCameraId
+                )
             }
             
         case 2:
             // Screen Capture
+            let display = hub.displays.first(where: { $0.id == selectedDisplayId })
             newInput = VideoInput(
                 channelIndex: newIndex,
-                name: screenTitle,
-                type: .screen
+                name: display?.name ?? "Screen",
+                type: .screen,
+                deviceID: display?.id
             )
             
         case 3:
@@ -543,10 +566,10 @@ public struct SidebarTabItem: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: icon)
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .frame(width: 16)
                 Text(title)
-                    .font(.system(size: 11, weight: isSelected ? .bold : .medium))
+                    .font(.system(size: 12, weight: isSelected ? .bold : .medium))
                 Spacer()
             }
             .padding(.horizontal, 10)

@@ -1,26 +1,53 @@
 import Foundation
 
+/// Bundled translations. All are public domain; copyrighted ones (NIV, ESV, NKJV, NLT)
+/// need a licence from their publisher before they can be included.
 public enum BibleTranslation: String, CaseIterable, Identifiable, Codable, Sendable {
+    // Raw values are saved in setup files; don't change existing ones.
     case kjv = "KJV (King James Version)"
+    case bsb = "BSB (Berean Standard Bible)"
+    case web = "WEB (World English Bible)"
+    case nheb = "NHEB (New Heart English Bible)"
     case asv = "ASV (American Standard Version)"
     case bbe = "BBE (Bible in Basic English)"
-    case web = "WEB (World English Bible)"
+    case ylt = "YLT (Young's Literal Translation)"
+    case dby = "DBY (Darby Translation)"
+    case wbt = "WBT (Webster's Bible)"
+    case drc = "DRC (Douay-Rheims Challoner)"
+    case gnv = "GNV (Geneva Bible 1599)"
     
     public var id: String { rawValue }
+    
+    /// Code stored in the database's `translation` column.
     public var code: String {
         switch self {
         case .kjv: return "KJV"
+        case .bsb: return "BSB"
+        case .web: return "WEB"
+        case .nheb: return "NHEB"
         case .asv: return "ASV"
         case .bbe: return "BBE"
-        case .web: return "WEB"
+        case .ylt: return "YLT"
+        case .dby: return "DBY"
+        case .wbt: return "WBT"
+        case .drc: return "DRC"
+        case .gnv: return "GNV"
         }
     }
+    
     public var displayName: String {
         switch self {
         case .kjv: return "King James"
+        case .bsb: return "Berean Standard"
+        case .web: return "World English"
+        case .nheb: return "New Heart English"
         case .asv: return "American Std"
         case .bbe: return "Basic English"
-        case .web: return "World English"
+        case .ylt: return "Young's Literal"
+        case .dby: return "Darby"
+        case .wbt: return "Webster"
+        case .drc: return "Douay-Rheims"
+        case .gnv: return "Geneva 1599"
         }
     }
 }

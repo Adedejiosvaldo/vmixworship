@@ -33,6 +33,8 @@ public struct StudioPreset: Codable, Sendable {
     /// Order of service. Optional so setup files saved before schedules were stored still open
     /// (they load with an empty schedule).
     public var schedule: [ScheduleItem]?
+    /// Optional for older setup files.
+    public var graphics: [Graphic]?
     
     public init(
         id: UUID = UUID(),
@@ -55,7 +57,8 @@ public struct StudioPreset: Codable, Sendable {
         isVirtualCameraActive: Bool = false,
         isNDIOutputActive: Bool = false,
         ndiChannelName: String = "AetherCast-PGM",
-        schedule: [ScheduleItem]? = nil
+        schedule: [ScheduleItem]? = nil,
+        graphics: [Graphic]? = nil
     ) {
         self.id = id
         self.name = name
@@ -78,6 +81,7 @@ public struct StudioPreset: Codable, Sendable {
         self.isNDIOutputActive = isNDIOutputActive
         self.ndiChannelName = ndiChannelName
         self.schedule = schedule
+        self.graphics = graphics
     }
 }
 

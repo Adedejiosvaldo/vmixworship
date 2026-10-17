@@ -38,7 +38,7 @@ public enum BroadcastColors {
     public static let vuRed = Color(red: 0.88, green: 0.15, blue: 0.15)
     
     // Broadcast Hardware Cockpit Bezel & Specular Highlights
-    public static let chassisBezel = Color(red: 0.065, green: 0.068, blue: 0.078)
+    public static let chassisBezel = panelBg  // flat: same as panels
     public static let chassisSpecular = Color.white.opacity(0.09)
     public static let tallyProgramGlow = Color(red: 0.86, green: 0.15, blue: 0.15).opacity(0.45)
     public static let tallyPreviewGlow = Color(red: 0.12, green: 0.65, blue: 0.30).opacity(0.45)
@@ -57,10 +57,10 @@ public struct BroadcastPressButtonStyle: ButtonStyle {
     }
     
     public func makeBody(configuration: Configuration) -> some View {
+        // Instant dim on press. No scale or animation: scaling re-lays-out the button every
+        // frame of the press, which stutters next to the live monitors.
         configuration.label
-            .scaleEffect(configuration.isPressed ? scaleAmount : 1.0)
-            .opacity(configuration.isPressed ? 0.90 : 1.0)
-            .animation(.easeOut(duration: duration), value: configuration.isPressed)
+            .opacity(configuration.isPressed ? 0.7 : 1.0)
     }
 }
 
@@ -93,35 +93,10 @@ public struct BroadcastHardwareKeycap<Content: View>: View {
     }
     
     public var body: some View {
+        // Flat: solid fill and a hairline border. No gradients or glow.
         content()
-            .background(
-                RoundedRectangle(cornerRadius: cornerRadius)
-                    .fill(
-                        isActive ?
-                            activeColor :
-                            Color(red: 0.16, green: 0.17, blue: 0.19)
-                    )
-            )
-            .overlay(
-                // Translucent acrylic top highlight
-                RoundedRectangle(cornerRadius: cornerRadius)
-                    .stroke(
-                        LinearGradient(
-                            colors: [
-                                isActive ? Color.white.opacity(0.6) : Color.white.opacity(0.25),
-                                isActive ? activeColor.opacity(0.6) : Color.black.opacity(0.4)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: 1
-                    )
-            )
-            .shadow(
-                color: isActive ? activeColor.opacity(0.55) : Color.black.opacity(0.4),
-                radius: isActive ? 6 : 2,
-                y: isActive ? 0 : 1
-            )
+            .background(RoundedRectangle(cornerRadius: cornerRadius).fill(isActive ? activeColor : BroadcastColors.cardBg))
+            .overlay(RoundedRectangle(cornerRadius: cornerRadius).stroke(isActive ? activeColor : BroadcastColors.borderMedium, lineWidth: 1))
     }
 }
 

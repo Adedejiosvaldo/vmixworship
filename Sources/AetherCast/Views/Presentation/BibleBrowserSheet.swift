@@ -72,7 +72,7 @@ public struct BibleBrowserSheet: View {
                             .font(.system(size: 12, weight: .bold))
                             .foregroundColor(.white)
                         Text("Instant offline scripture navigation & multi-verse presentation across 66 books")
-                            .font(.system(size: 11))
+                            .font(.system(size: 12))
                             .foregroundColor(BroadcastColors.textMuted)
                     }
                 }
@@ -82,10 +82,10 @@ public struct BibleBrowserSheet: View {
                 // Translation Selector
                 Picker("Translation", selection: $selectedTranslation) {
                     ForEach(BibleTranslation.allCases) { trans in
-                        Text(trans.code).tag(trans)
+                        Text("\(trans.code) · \(trans.displayName)").tag(trans)
                     }
                 }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
                 .frame(width: 220)
                 .onChange(of: selectedTranslation) { _, _ in
                     loadChapterVerses()
@@ -94,7 +94,7 @@ public struct BibleBrowserSheet: View {
                 Button("Done") {
                     dismiss()
                 }
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
                 .background(BroadcastColors.cardBg)
@@ -119,11 +119,11 @@ public struct BibleBrowserSheet: View {
                     // Filter: Search + Testament tabs
                     HStack(spacing: 4) {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 11))
+                            .font(.system(size: 12))
                             .foregroundColor(BroadcastColors.textMuted)
                         TextField("Search Book...", text: $bookSearchText)
                             .textFieldStyle(.plain)
-                            .font(.system(size: 11))
+                            .font(.system(size: 12))
                             .foregroundColor(.white)
                     }
                     .padding(.horizontal, 6)
@@ -149,11 +149,11 @@ public struct BibleBrowserSheet: View {
                                 }) {
                                     HStack {
                                         Text(book.name)
-                                            .font(.system(size: 11, weight: selectedBook.id == book.id ? .bold : .medium))
+                                            .font(.system(size: 12, weight: selectedBook.id == book.id ? .bold : .medium))
                                             .foregroundColor(selectedBook.id == book.id ? .white : BroadcastColors.textSecondary)
                                         Spacer()
                                         Text(book.testament)
-                                            .font(.system(size: 11, weight: .bold))
+                                            .font(.system(size: 12, weight: .bold))
                                             .padding(.horizontal, 4)
                                             .padding(.vertical, 1)
                                             .background(book.testament == "NT" ? BroadcastColors.accent.opacity(0.2) : Color.white.opacity(0.1))
@@ -185,11 +185,11 @@ public struct BibleBrowserSheet: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("CHAPTER")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 12, weight: .bold))
                             .foregroundColor(BroadcastColors.textPrimary)
                         Spacer()
                         Text("\(selectedBook.totalChapters) Ch")
-                            .font(.system(size: 11))
+                            .font(.system(size: 12))
                             .foregroundColor(BroadcastColors.textMuted)
                     }
                     
@@ -205,7 +205,7 @@ public struct BibleBrowserSheet: View {
                                     loadChapterVerses()
                                 }) {
                                     Text("\(ch)")
-                                        .font(.system(size: 11, weight: selectedChapter == ch ? .bold : .medium))
+                                        .font(.system(size: 12, weight: selectedChapter == ch ? .bold : .medium))
                                         .frame(maxWidth: .infinity, minHeight: 28)
                                         .background(selectedChapter == ch ? BroadcastColors.surfaceBg : BroadcastColors.cardBg)
                                         .foregroundColor(selectedChapter == ch ? BroadcastColors.accent : BroadcastColors.textSecondary)
@@ -236,7 +236,7 @@ public struct BibleBrowserSheet: View {
                                 .font(.system(size: 13, weight: .bold))
                                 .foregroundColor(.white)
                             Text("\(chapterVerses.count) Verses Total")
-                                .font(.system(size: 11))
+                                .font(.system(size: 12))
                                 .foregroundColor(BroadcastColors.textMuted)
                         }
                         
@@ -245,7 +245,7 @@ public struct BibleBrowserSheet: View {
                         // Range selection controls
                         HStack(spacing: 5) {
                             Text("Verses:")
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.system(size: 12, weight: .bold))
                                 .foregroundColor(BroadcastColors.textSecondary)
                             
                             Picker("From", selection: $startVerse) {
@@ -257,7 +257,7 @@ public struct BibleBrowserSheet: View {
                             .frame(width: 65)
                             
                             Text("to")
-                                .font(.system(size: 11))
+                                .font(.system(size: 12))
                                 .foregroundColor(BroadcastColors.textMuted)
                             
                             Picker("To", selection: $endVerse) {
@@ -272,7 +272,7 @@ public struct BibleBrowserSheet: View {
                                 startVerse = 1
                                 endVerse = max(1, chapterVerses.count)
                             }
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 12, weight: .bold))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 3)
                             .background(BroadcastColors.cardBg)
@@ -297,14 +297,14 @@ public struct BibleBrowserSheet: View {
                                 }) {
                                     HStack(alignment: .top, spacing: 8) {
                                         Text("\(v.verse)")
-                                            .font(.system(size: 11, weight: .bold))
+                                            .font(.system(size: 12, weight: .bold))
                                             .frame(width: 30, height: 22)
                                             .background(isSelected ? BroadcastColors.accent : Color.black.opacity(0.4))
                                             .foregroundColor(isSelected ? .black : BroadcastColors.textMuted)
                                             .clipShape(RoundedRectangle(cornerRadius: 4))
                                         
                                         Text(v.text)
-                                            .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
+                                            .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
                                             .foregroundColor(isSelected ? .white : BroadcastColors.textSecondary)
                                             .multilineTextAlignment(.leading)
                                             .lineSpacing(2)
@@ -335,12 +335,12 @@ public struct BibleBrowserSheet: View {
                             HStack(spacing: 5) {
                                 Circle().fill(BroadcastColors.accent).frame(width: 5, height: 5)
                                 Text(passageCitation)
-                                    .font(.system(size: 11, weight: .bold))
+                                    .font(.system(size: 12, weight: .bold))
                                     .foregroundColor(.white)
                             }
                             
                             Text("\(selectedVerses.count) Verse\(selectedVerses.count > 1 ? "s" : "") Armed")
-                                .font(.system(size: 11))
+                                .font(.system(size: 12))
                                 .foregroundColor(BroadcastColors.textMuted)
                         }
                         
@@ -356,7 +356,7 @@ public struct BibleBrowserSheet: View {
                                 Image(systemName: "rectangle.bottomhalf.filled")
                                 Text("Lower Third")
                             }
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 12, weight: .bold))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
                             .background(BroadcastColors.overlayAmber.opacity(0.9))
@@ -376,7 +376,7 @@ public struct BibleBrowserSheet: View {
                                 Image(systemName: "play.tv.fill")
                                 Text("Go Live")
                             }
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 12, weight: .bold))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
                             .background(BroadcastColors.programRed)
@@ -400,7 +400,7 @@ public struct BibleBrowserSheet: View {
                                 Image(systemName: "plus.circle.fill")
                                 Text("Add to Schedule")
                             }
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 12, weight: .bold))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
                             .background(BroadcastColors.cardHover)
@@ -456,7 +456,7 @@ public struct TestamentTabPill: View {
     public var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 11, weight: isSelected ? .bold : .medium))
+                .font(.system(size: 12, weight: isSelected ? .bold : .medium))
                 .frame(maxWidth: .infinity, minHeight: 20)
                 .background(isSelected ? BroadcastColors.surfaceBg : Color.clear)
                 .foregroundColor(isSelected ? .white : BroadcastColors.textMuted)

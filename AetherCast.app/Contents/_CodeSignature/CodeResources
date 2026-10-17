@@ -4,18 +4,29 @@
 <dict>
 	<key>files</key>
 	<dict>
+		<key>Resources/AppIcon.icns</key>
+		<data>
+		sDn2Y7V/NNX6E5kzHHM4Tnmvrlk=
+		</data>
 		<key>Resources/bible.sqlite</key>
 		<data>
-		VxG3ot1z6EHmTyvlh5qRiSMHqiw=
+		UOfA3neQb/U/T9hjYG04zgaMgDY=
 		</data>
 	</dict>
 	<key>files2</key>
 	<dict>
+		<key>Resources/AppIcon.icns</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			/aLdhvVPdRPk6+LJ7ewXB8ByWc3Iuy4BMhCe1hgIyqE=
+			</data>
+		</dict>
 		<key>Resources/bible.sqlite</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			Sx+xCpYDBonsOTBhQGNtRO4QoWGivel2ILE4dAB+v/E=
+			J24rjj3JYGGVWE5ZF/lb1BU1ArD9QKPPIiNQS4MdMn4=
 			</data>
 		</dict>
 	</dict>

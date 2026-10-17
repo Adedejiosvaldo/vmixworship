@@ -11,7 +11,7 @@ struct BackgroundPicker: View {
     @ObservedObject private var media = MediaLibrary.shared
     @State private var customColor: Color = .black
 
-    private static let motionPatterns: [SyntheticPatternType] = [.celestialNebula, .deepOceanWaves, .goldenGlory, .royalPurpleAura]
+    private static let motionPatterns = SyntheticPatternType.backgrounds
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -19,7 +19,7 @@ struct BackgroundPicker: View {
                 if allowsThemeDefault, let themeBackground {
                     tile(label: "Theme", isSelected: selection == nil) {
                         SlideBackgroundView(background: themeBackground)
-                            .overlay(Text("Theme").font(.system(size: 11, weight: .semibold)).foregroundColor(.white))
+                            .overlay(Text("Theme").font(.system(size: 12, weight: .semibold)).foregroundColor(.white))
                     } action: { selection = nil }
                 }
                 ForEach(Self.motionPatterns) { pattern in
@@ -57,7 +57,7 @@ struct BackgroundPicker: View {
 
                 if case .color(let hex) = selection {
                     Text(hex)
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundColor(BroadcastColors.textSecondary)
                 }
             }
@@ -74,7 +74,7 @@ struct BackgroundPicker: View {
                     .aspectRatio(16/9, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 4))
                 Text(label)
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundColor(BroadcastColors.textPrimary)
                     .lineLimit(1)
             }
@@ -149,7 +149,7 @@ struct TextStyleControls: View {
                     .frame(width: 110)
                 Text("\(Int(style.sizeScale * 100))%")
                     .monospacedDigit()
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundColor(BroadcastColors.textSecondary)
                     .frame(width: 40, alignment: .trailing)
             }
@@ -176,6 +176,38 @@ struct ThemeSettings: View {
     @ObservedObject var media: MediaLibrary
 
     var body: some View {
+        SettingsGroup(title: "Logo", footnote: "Shown when you press Logo in the Presentation tab. PNGs keep their transparent background.") {
+            HStack(alignment: .top, spacing: 16) {
+                LogoSlide(settings: themes.logo, background: themes.slides.background)
+                    .aspectRatio(16/9, contentMode: .fit)
+                    .frame(width: 260)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Button(themes.logo.imageURL == nil ? "Choose Logo Image…" : "Change…") { chooseLogo() }
+                            .buttonStyle(BroadcastActionButtonStyle())
+                        if themes.logo.imageURL != nil {
+                            Button("Use Cross Symbol") { themes.logo.imageURL = nil }
+                                .buttonStyle(BroadcastActionButtonStyle())
+                        }
+                    }
+                    if let url = themes.logo.imageURL {
+                        Text(url.lastPathComponent)
+                            .font(.system(size: 12))
+                            .foregroundColor(BroadcastColors.textSecondary)
+                            .lineLimit(1)
+                    }
+                    HStack {
+                        Text("Size").font(.system(size: 12))
+                        Slider(value: $themes.logo.size, in: 0.15...0.9).frame(width: 180)
+                    }
+                    Toggle("Show over the slides background (off = black)", isOn: $themes.logo.usesThemeBackground)
+                        .toggleStyle(.checkbox)
+                        .font(.system(size: 12))
+                }
+            }
+        }
+        
         Text("Slides use these unless you give a slide its own background or font in the editor.")
             .font(.system(size: 12))
             .foregroundColor(BroadcastColors.textSecondary)
@@ -192,6 +224,14 @@ struct ThemeSettings: View {
         ), type: .song)
     }
 
+    private func chooseLogo() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.message = "Choose your church logo"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        themes.logo.imageURL = url
+    }
+    
     private func themeEditor(title: String, theme: Binding<PresentationTheme>, sample: PresentationSlide, type: ScheduleItemType) -> some View {
         SettingsGroup(title: title) {
             HStack(alignment: .top, spacing: 16) {
@@ -201,13 +241,13 @@ struct ThemeSettings: View {
                     .clipShape(RoundedRectangle(cornerRadius: 4))
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Text")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(BroadcastColors.textSecondary)
                     TextStyleControls(style: theme.textStyle)
                 }
             }
             Text("Background")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(BroadcastColors.textSecondary)
             BackgroundPicker(selection: Binding(
                 get: { theme.wrappedValue.background },

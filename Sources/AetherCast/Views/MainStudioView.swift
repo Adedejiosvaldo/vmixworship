@@ -113,17 +113,15 @@ public struct OutputWindowLauncherButton: View {
         Button(action: action) {
             HStack(spacing: 3.5) {
                 Image(systemName: icon)
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                 Text(title)
-                    .font(.system(size: 8.5, weight: .bold))
-                    .tracking(0.3)
+                    .font(.system(size: 12, weight: .bold))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                 if isActive {
                     Circle()
                         .fill(BroadcastColors.accent)
                         .frame(width: 3.5, height: 3.5)
-                        .shadow(color: BroadcastColors.accent.opacity(0.8), radius: 2)
                 }
             }
             .padding(.horizontal, 6)
@@ -161,60 +159,12 @@ public struct TopStudioToolbar: View {
                 .frame(height: 18)
                 .background(BroadcastColors.borderMedium)
             
-            // 2. PRECISION HARDWARE LOGO BADGE
-            HStack(spacing: 6) {
-                // Precision status LED
-                ZStack {
-                    Circle()
-                        .fill(BroadcastColors.previewGreen)
-                        .frame(width: 5.5, height: 5.5)
-                    Circle()
-                        .stroke(BroadcastColors.previewGreen.opacity(0.35), lineWidth: 2)
-                        .frame(width: 9.5, height: 9.5)
-                }
-                
-                HStack(spacing: 4) {
-                    Text("AETHERCAST")
-                        .font(.system(size: 11, weight: .black, design: .rounded))
-                        .tracking(1.2)
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-                        .fixedSize()
-                    
-                    Text("STUDIO")
-                        .font(.system(size: 8.5, weight: .bold))
-                        .tracking(0.8)
-                        .foregroundColor(BroadcastColors.accent)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1.5)
-                        .background(BroadcastColors.accent.opacity(0.18))
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 3)
-                                .stroke(BroadcastColors.accent.opacity(0.35), lineWidth: 0.5)
-                        )
-                        .lineLimit(1)
-                        .fixedSize()
-                    
-                    Text("1080p60")
-                        .monospacedDigit()
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundColor(BroadcastColors.textMuted)
-                        .padding(.horizontal, 3.5)
-                        .padding(.vertical, 1.5)
-                        .background(Color.white.opacity(0.04))
-                        .clipShape(RoundedRectangle(cornerRadius: 2.5))
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-            }
-            .fixedSize()
+            Text("AetherCast")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(.white)
+                .fixedSize()
             
-            Divider()
-                .frame(height: 18)
-                .background(BroadcastColors.borderMedium)
-                
-                // 3. PRESET & SETUP MENU BADGE
+            // 3. PRESET & SETUP MENU BADGE
                 Menu {
                     Section("Setup & Presets") {
                         Button {
@@ -276,18 +226,18 @@ public struct TopStudioToolbar: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "folder.fill")
-                            .font(.system(size: 10.5))
+                            .font(.system(size: 12))
                             .foregroundColor(BroadcastColors.textSecondary)
                         
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 3) {
                                 Text(appState.currentProjectName)
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.system(size: 12, weight: .semibold))
                                     .foregroundColor(.white)
                                     .lineLimit(1)
                                 
                                 Image(systemName: "chevron.down")
-                                    .font(.system(size: 8, weight: .bold))
+                                    .font(.system(size: 12, weight: .bold))
                                     .foregroundColor(BroadcastColors.textMuted)
                             }
                             
@@ -296,7 +246,7 @@ public struct TopStudioToolbar: View {
                                     .fill(appState.hasUnsavedChanges ? BroadcastColors.overlayAmber : BroadcastColors.previewGreen.opacity(0.85))
                                     .frame(width: 4, height: 4)
                                 Text(appState.hasUnsavedChanges ? "Unsaved" : appState.persistence.autoSaveStatus)
-                                    .font(.system(size: 9.5, weight: .medium))
+                                    .font(.system(size: 12, weight: .medium))
                                     .foregroundColor(appState.hasUnsavedChanges ? BroadcastColors.overlayAmber : BroadcastColors.textMuted)
                             }
                         }
@@ -319,18 +269,18 @@ public struct TopStudioToolbar: View {
                 
                 // 4. CENTER RECESSED WORKSPACE CONSOLE
                 HStack(spacing: 2) {
-                    TabButton(title: "SWITCHER", icon: "slider.horizontal.3", isSelected: appState.activeStudioTab == 0) {
+                    TabButton(title: "Switcher", icon: "slider.horizontal.3", isSelected: appState.activeStudioTab == 0) {
                         appState.activeStudioTab = 0
                     }
-                    TabButton(title: "PRESENTATION", icon: "book.closed.fill", isSelected: appState.activeStudioTab == 1) {
+                    TabButton(title: "Presentation", icon: "book.closed.fill", isSelected: appState.activeStudioTab == 1) {
                         appState.activeStudioTab = 1
                     }
                     if appState.isStageDisplayEnabled {
-                        TabButton(title: "STAGE", icon: "tv.fill", isSelected: appState.activeStudioTab == 2) {
+                        TabButton(title: "Stage", icon: "tv.fill", isSelected: appState.activeStudioTab == 2) {
                             appState.activeStudioTab = 2
                         }
                     }
-                    TabButton(title: "SETTINGS", icon: "gearshape.fill", isSelected: appState.activeStudioTab == 3) {
+                    TabButton(title: "Settings", icon: "gearshape.fill", isSelected: appState.activeStudioTab == 3) {
                         appState.activeStudioTab = 3
                     }
                 }
@@ -361,7 +311,7 @@ public struct TopStudioToolbar: View {
                     
                     // Stage Display Window
                     OutputWindowLauncherButton(
-                        title: "STAGE",
+                        title: "Stage",
                         icon: "tv",
                         tooltip: "Open Stage Confidence Monitor Window",
                         isActive: routing.isStageFullscreenActive || appState.stageAlert.isActive
@@ -384,7 +334,7 @@ public struct TopStudioToolbar: View {
                         appState.openSettings(.displays)
                     }) {
                         Image(systemName: "slider.horizontal.2.square")
-                            .font(.system(size: 9.5))
+                            .font(.system(size: 12))
                             .foregroundColor(BroadcastColors.textSecondary)
                             .frame(width: 20, height: 21)
                             .background(Color.white.opacity(0.04))
@@ -412,10 +362,10 @@ public struct TopStudioToolbar: View {
                 HStack(spacing: 3) {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text("L")
-                            .font(.system(size: 7, weight: .bold))
+                            .font(.system(size: 12, weight: .bold))
                             .foregroundColor(BroadcastColors.textMuted)
                         Text("R")
-                            .font(.system(size: 7, weight: .bold))
+                            .font(.system(size: 12, weight: .bold))
                             .foregroundColor(BroadcastColors.textMuted)
                     }
                     VStack(spacing: 2) {
@@ -448,12 +398,11 @@ public struct TopStudioToolbar: View {
                         
                         VStack(alignment: .leading, spacing: 0) {
                             Text(broadcast.isStreaming ? "ON AIR" : (broadcast.isConnectingStream ? "CONNECTING" : "STREAM"))
-                                .font(.system(size: 9.5, weight: .black))
-                                .tracking(0.6)
+                                .font(.system(size: 12, weight: .semibold))
                             if broadcast.isStreaming {
                                 Text(broadcast.formattedStreamTime)
                                     .monospacedDigit()
-                                    .font(.system(size: 8.5, weight: .bold))
+                                    .font(.system(size: 12, weight: .bold))
                             }
                         }
                         .foregroundColor(broadcast.isStreaming ? .white : BroadcastColors.textPrimary)
@@ -478,7 +427,6 @@ public struct TopStudioToolbar: View {
                                 lineWidth: 1
                             )
                     )
-                    .shadow(color: broadcast.isStreaming ? BroadcastColors.programRed.opacity(0.4) : Color.clear, radius: 4)
                 }
                 .buttonStyle(.broadcastPress(scale: 0.96))
                 .help(broadcast.isStreaming ? "Stop Live Stream (⇧⌘L)" : "Start Live Stream (⇧⌘L)")
@@ -501,12 +449,11 @@ public struct TopStudioToolbar: View {
                         
                         VStack(alignment: .leading, spacing: 0) {
                             Text(broadcast.isRecording ? "REC" : "RECORD")
-                                .font(.system(size: 9.5, weight: .black))
-                                .tracking(0.6)
+                                .font(.system(size: 12, weight: .semibold))
                             if broadcast.isRecording {
                                 Text(broadcast.formattedRecordTime)
                                     .monospacedDigit()
-                                    .font(.system(size: 8.5, weight: .bold))
+                                    .font(.system(size: 12, weight: .bold))
                             }
                         }
                         .foregroundColor(broadcast.isRecording ? .white : BroadcastColors.textPrimary)
@@ -525,7 +472,6 @@ public struct TopStudioToolbar: View {
                         RoundedRectangle(cornerRadius: 4)
                             .stroke(broadcast.isRecording ? BroadcastColors.programRed : BroadcastColors.borderMedium, lineWidth: 1)
                     )
-                    .shadow(color: broadcast.isRecording ? BroadcastColors.programRed.opacity(0.4) : Color.clear, radius: 4)
                 }
                 .buttonStyle(.broadcastPress(scale: 0.96))
                 .help(broadcast.isRecording ? "Stop Master Recording (⇧⌘R)" : "Start Master Recording (⇧⌘R)")
@@ -571,10 +517,9 @@ public struct TabButton: View {
         Button(action: action) {
             HStack(spacing: 4.5) {
                 Image(systemName: icon)
-                    .font(.system(size: 9.5, weight: isSelected ? .bold : .medium))
+                    .font(.system(size: 12, weight: isSelected ? .bold : .medium))
                 Text(title)
-                    .font(.system(size: 9.5, weight: isSelected ? .bold : .medium))
-                    .tracking(0.4)
+                    .font(.system(size: 12, weight: isSelected ? .bold : .medium))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             }
@@ -601,103 +546,40 @@ public struct TabButton: View {
     }
 }
 
-// Bottom Telemetry Status Bar (Hardware Console Telemetry)
+// Bottom status bar: clock, what's live, CPU. Only real values.
 public struct BottomStatusBar: View {
     @ObservedObject public var appState: AppState
     
     public var body: some View {
         HStack(spacing: 12) {
-            // Live Clock with Monospaced Seconds
-            HStack(spacing: 4) {
-                Image(systemName: "clock")
-                    .font(.system(size: 10))
-                    .foregroundColor(BroadcastColors.textMuted)
-                Text(appState.liveClock)
-                    .monospacedDigit()
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(BroadcastColors.textPrimary)
-            }
-            
-            Divider().frame(height: 12).background(BroadcastColors.borderSubtle)
-            
-            // SMPTE Timecode
-            HStack(spacing: 4) {
-                Text("SMPTE:")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(BroadcastColors.textMuted)
-                Text("00:00:00:00")
-                    .monospacedDigit()
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundColor(BroadcastColors.textSecondary)
-            }
-            
-            Divider().frame(height: 12).background(BroadcastColors.borderSubtle)
-            
-            // Dropped Frames / Health Status
-            HStack(spacing: 4) {
-                Circle()
-                    .fill(BroadcastColors.previewGreen)
-                    .frame(width: 4.5, height: 4.5)
-                Text("0 DROPPED")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundColor(BroadcastColors.previewGreen)
-            }
+            Text(appState.liveClock)
+                .monospacedDigit()
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(BroadcastColors.textPrimary)
             
             Spacer()
             
-            // Active slide indication (Center Projector Feed Status)
             if let slide = appState.fusion.activeSlide, let item = appState.fusion.activeItem {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(BroadcastColors.accent)
-                        .frame(width: 5, height: 5)
-                    Text("LIVE FOH: \(item.title) — \(slide.title)")
-                        .font(.system(size: 10.5, weight: .semibold))
+                HStack(spacing: 6) {
+                    Circle().fill(BroadcastColors.programRed).frame(width: 6, height: 6)
+                    Text("Live: \(item.title) — \(slide.title)")
+                        .font(.system(size: 12))
                         .foregroundColor(BroadcastColors.textPrimary)
                         .lineLimit(1)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2)
-                .background(BroadcastColors.accent.opacity(0.14))
-                .clipShape(RoundedRectangle(cornerRadius: 3))
             }
             
             Spacer()
             
-            // System Load & Frame Rate Telemetry
-            HStack(spacing: 8) {
-                HStack(spacing: 3) {
-                    Text("CPU:")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(BroadcastColors.textMuted)
-                    Text(String(format: "%.1f%%", appState.broadcast.cpuUsagePercent))
-                        .monospacedDigit()
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundColor(BroadcastColors.textSecondary)
-                }
-                
-                Text("•")
-                    .foregroundColor(BroadcastColors.textMuted)
-                
-                HStack(spacing: 3) {
-                    Text("FPS:")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(BroadcastColors.textMuted)
-                    Text("60.0")
-                        .monospacedDigit()
-                        .font(.system(size: 10.5, weight: .bold))
-                        .foregroundColor(BroadcastColors.previewGreen)
-                }
-            }
+            Text("CPU \(String(format: "%.0f%%", appState.broadcast.cpuUsagePercent))")
+                .monospacedDigit()
+                .font(.system(size: 12))
+                .foregroundColor(BroadcastColors.textSecondary)
+                .help("AetherCast's processor use (100% = one core)")
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 4)
+        .padding(.vertical, 5)
         .background(BroadcastColors.panelBg)
-        .overlay(
-            Rectangle()
-                .fill(BroadcastColors.borderSubtle)
-                .frame(height: 1),
-            alignment: .top
-        )
+        .overlay(Rectangle().fill(BroadcastColors.borderSubtle).frame(height: 1), alignment: .top)
     }
 }

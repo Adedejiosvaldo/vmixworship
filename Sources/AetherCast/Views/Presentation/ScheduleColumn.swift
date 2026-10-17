@@ -19,6 +19,7 @@ struct ScheduleColumn: View {
     @ObservedObject var appState: AppState
     @ObservedObject var fusion: FusionEngine
     @Binding var editorTarget: ScheduleEditorTarget?
+    @State private var importError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -26,17 +27,16 @@ struct ScheduleColumn: View {
             HStack(spacing: 8) {
                 HStack(spacing: 5) {
                     Image(systemName: "list.bullet.rectangle.portrait.fill")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.accent)
-                    Text("SERVICE SCHEDULE")
-                        .font(.system(size: 10.5, weight: .black))
-                        .tracking(0.5)
+                    Text("SCHEDULE")
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(BroadcastColors.textPrimary)
                 }
 
                 Text("\(fusion.schedule.count) ITEMS")
                     .monospacedDigit()
-                    .font(.system(size: 9.5, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BroadcastColors.textSecondary)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
@@ -45,12 +45,21 @@ struct ScheduleColumn: View {
 
                 Spacer()
 
-                Button(action: { editorTarget = .new }) {
+                Menu {
+                    Button("New Slides…") { editorTarget = .new }
+                    Button("Import Sermon Slides (PDF, Keynote, PowerPoint)…") { importDeck() }
+                    Button("Video…") { addVideo() }
+                    Menu("Countdown") {
+                        ForEach([1, 2, 3, 5, 10, 15], id: \.self) { minutes in
+                            Button("\(minutes) minute\(minutes == 1 ? "" : "s")") { addCountdown(minutes: minutes) }
+                        }
+                    }
+                } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "plus")
-                            .font(.system(size: 10, weight: .bold))
-                        Text("ITEM")
-                            .font(.system(size: 10, weight: .black))
+                            .font(.system(size: 12, weight: .bold))
+                        Text("Add")
+                            .font(.system(size: 12, weight: .semibold))
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
@@ -62,8 +71,10 @@ struct ScheduleColumn: View {
                             .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
                     )
                 }
-                .buttonStyle(.broadcastPress(scale: 0.95))
-                .help("Add a new schedule item (Song, Scripture, Slides)")
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Add slides, an imported sermon deck, a video or a countdown")
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 4)
@@ -80,7 +91,7 @@ struct ScheduleColumn: View {
                             .font(.system(size: 12.5, weight: .bold))
                             .foregroundColor(BroadcastColors.textPrimary)
                         Text("Click here to add a song, sermon or announcement, or select items from the library below.")
-                            .font(.system(size: 11))
+                            .font(.system(size: 12))
                             .foregroundColor(BroadcastColors.textSecondary)
                             .multilineTextAlignment(.center)
                             .lineSpacing(2)
@@ -144,9 +155,9 @@ struct ScheduleColumn: View {
                         .overlay(
                             HStack(spacing: 6) {
                                 Image(systemName: "plus.circle")
-                                    .font(.system(size: 11))
+                                    .font(.system(size: 12))
                                 Text("Click to add item · Right-click for options")
-                                    .font(.system(size: 10.5))
+                                    .font(.system(size: 12))
                             }
                             .foregroundColor(BroadcastColors.textMuted)
                         )
@@ -155,6 +166,11 @@ struct ScheduleColumn: View {
         }
         .padding(6)
         .studioCard()
+        .alert("Import failed", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(importError ?? "")
+        }
     }
 }
 
@@ -198,7 +214,7 @@ private struct ScheduleItemRow: View {
                     )
                 Text("\(index + 1)")
                     .monospacedDigit()
-                    .font(.system(size: 11, weight: .black))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.white)
             }
             .frame(width: 24, height: 24)
@@ -208,8 +224,7 @@ private struct ScheduleItemRow: View {
                 HStack(spacing: 5) {
                     // Type Badge
                     Text(item.type.shortName.uppercased())
-                        .font(.system(size: 8, weight: .black))
-                        .tracking(0.3)
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(typeColor.text)
                         .padding(.horizontal, 4.5)
                         .padding(.vertical, 1.5)
@@ -229,15 +244,15 @@ private struct ScheduleItemRow: View {
                 HStack(spacing: 4) {
                     Text("\(item.slides.count) SLIDES")
                         .monospacedDigit()
-                        .font(.system(size: 9.5, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundColor(BroadcastColors.textMuted)
 
                     if !item.subtitle.isEmpty {
                         Text("•")
-                            .font(.system(size: 9))
+                            .font(.system(size: 12))
                             .foregroundColor(BroadcastColors.textMuted.opacity(0.5))
                         Text(item.subtitle)
-                            .font(.system(size: 9.5))
+                            .font(.system(size: 12))
                             .foregroundColor(BroadcastColors.textSecondary)
                             .lineLimit(1)
                     }
@@ -251,7 +266,7 @@ private struct ScheduleItemRow: View {
                 // Quick CUE
                 Button(action: onCue) {
                     Text("CUE")
-                        .font(.system(size: 9, weight: .black))
+                        .font(.system(size: 12, weight: .semibold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3.5)
                         .background(
@@ -271,9 +286,9 @@ private struct ScheduleItemRow: View {
                 Button(action: onTakeLive) {
                     HStack(spacing: 2) {
                         Image(systemName: "play.fill")
-                            .font(.system(size: 7.5))
+                            .font(.system(size: 12))
                         Text("LIVE")
-                            .font(.system(size: 9, weight: .black))
+                            .font(.system(size: 12, weight: .semibold))
                     }
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3.5)
@@ -286,7 +301,6 @@ private struct ScheduleItemRow: View {
                         RoundedRectangle(cornerRadius: 3)
                             .stroke(Color.white.opacity(0.3), lineWidth: 0.8)
                     )
-                    .shadow(color: isLive ? BroadcastColors.tallyProgramGlow : Color.clear, radius: 2)
                 }
                 .buttonStyle(.broadcastPress(scale: 0.93))
                 .help("Send this item directly Live to Sanctuary screen")
@@ -308,11 +322,6 @@ private struct ScheduleItemRow: View {
                     (isCued ? BroadcastColors.previewGreen : BroadcastColors.borderSubtle),
                     lineWidth: (isLive || isCued) ? 1.5 : 1
                 )
-        )
-        .shadow(
-            color: isLive ? BroadcastColors.tallyProgramGlow.opacity(0.4) :
-                   (isCued ? BroadcastColors.tallyPreviewGlow.opacity(0.3) : Color.clear),
-            radius: 3
         )
         .contentShape(Rectangle())
     }
@@ -355,7 +364,7 @@ struct ScheduleItemEditor: View {
 
     private var canSave: Bool {
         !item.title.trimmingCharacters(in: .whitespaces).isEmpty
-            && item.slides.contains { !$0.bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            && item.slides.contains(where: \.hasContent)
     }
 
     var body: some View {
@@ -396,7 +405,7 @@ struct ScheduleItemEditor: View {
 
             HStack {
                 Text("Tip: a blank line in pasted text starts a new slide.")
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundColor(BroadcastColors.textSecondary)
                 Spacer()
                 Button("Cancel") { dismiss() }
@@ -425,7 +434,7 @@ struct ScheduleItemEditor: View {
                                 .aspectRatio(16/9, contentMode: .fit)
                                 .clipShape(RoundedRectangle(cornerRadius: 4))
                             Text("\(index + 1). \(slide.title)")
-                                .font(.system(size: 11))
+                                .font(.system(size: 12))
                                 .foregroundColor(BroadcastColors.textPrimary)
                                 .lineLimit(1)
                         }
@@ -467,7 +476,7 @@ struct ScheduleItemEditor: View {
             Text("Create slides from text")
                 .font(.system(size: 14, weight: .semibold))
             Text("Paste lyrics or notes. Each block separated by a blank line becomes a slide.")
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundColor(BroadcastColors.textSecondary)
             TextEditor(text: $pastedText)
                 .font(.system(size: 13))
@@ -542,7 +551,7 @@ struct ScheduleItemEditor: View {
 
     private func save() {
         item.title = item.title.trimmingCharacters(in: .whitespaces)
-        item.slides.removeAll { $0.bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        item.slides.removeAll { !$0.hasContent }
         if item.subtitle.isEmpty { item.subtitle = item.type.shortName }
         if isNew {
             fusion.addItem(item, after: fusion.cuedItem.flatMap { cued in fusion.schedule.contains { $0.id == cued.id } ? cued.id : nil })
@@ -626,9 +635,42 @@ private struct SlideEditorPane: View {
     private func field<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(BroadcastColors.textSecondary)
             content()
         }
+    }
+}
+
+// MARK: - Adding imported decks, videos and countdowns
+
+extension ScheduleColumn {
+    fileprivate func importDeck() {
+        Task {
+            do {
+                if let item = try await SlideImporter.chooseAndImport() { fusion.addItem(item) }
+            } catch {
+                importError = error.localizedDescription
+            }
+        }
+    }
+    
+    fileprivate func addVideo() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.movie]
+        panel.message = "Choose a video to play from the schedule (it plays once, with sound)"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let name = url.deletingPathExtension().lastPathComponent
+        fusion.addItem(ScheduleItem(
+            title: name, subtitle: "Video", type: .media,
+            slides: [PresentationSlide(title: name, bodyText: "", background: .feature(url))]
+        ))
+    }
+    
+    fileprivate func addCountdown(minutes: Int) {
+        fusion.addItem(ScheduleItem(
+            title: "Countdown \(minutes):00", subtitle: "Countdown", type: .countdown,
+            slides: [PresentationSlide(title: "Countdown", bodyText: "Service starts soon", countdownSeconds: minutes * 60)]
+        ))
     }
 }

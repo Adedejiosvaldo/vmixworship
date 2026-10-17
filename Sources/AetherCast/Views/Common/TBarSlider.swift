@@ -132,7 +132,7 @@ public struct TBarSlider: View {
         HStack(spacing: 2) {
             Text(label)
                 .monospacedDigit()
-                .font(.system(size: 7.5, weight: isMajor ? .bold : .medium))
+                .font(.system(size: 11, weight: isMajor ? .bold : .medium))
                 .foregroundColor(isMajor ? BroadcastColors.textSecondary : BroadcastColors.textMuted)
             Rectangle()
                 .fill(isMajor ? Color.white.opacity(0.35) : Color.white.opacity(0.18))

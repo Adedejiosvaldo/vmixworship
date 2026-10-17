@@ -26,6 +26,10 @@ public final class AppState: ObservableObject {
     // Overlays drawn over Program: the live lyric/scripture lower third and a picture-in-picture input.
     @Published public var overlays: [OverlayChannel] = AppState.defaultOverlays
     
+    /// Name straps, logo bugs and other graphics shown over Program.
+    @Published public var graphics: [Graphic] = [] { didSet { graphicsChanged(from: oldValue) } }
+    private var graphicTimers: [UUID: Task<Void, Never>] = [:]
+    
     public static let defaultOverlays = [
         OverlayChannel(id: 1, assignedInputId: nil, placement: .lowerThird, animation: .flyFromBottom, durationMs: 350, isActive: false, customTitle: "Lower Third"),
         OverlayChannel(id: 2, assignedInputId: nil, placement: .pictureInPicture, animation: .zoom, durationMs: 300, isActive: false, customTitle: "Picture-in-Picture")
@@ -79,6 +83,23 @@ public final class AppState: ObservableObject {
         
         OutputRoutingManager.shared.refreshScreens()
         
+        // Start and stop camera/screen captures as inputs are added or removed.
+        inputsObserver = $inputs
+            .map { $0.map { [$0.type.rawValue, $0.deviceID ?? ""] } }
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                guard let self else { return }
+                LiveSourceHub.shared.syncCaptures(inputs: self.inputs)
+            }
+        videoAudioObserver = $inputs
+            .map { $0.filter { $0.type == .videoFile }.map { [$0.id.uuidString, $0.name] } }
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.audio.syncVideoChannels(inputs: self.inputs)
+                self.audio.handleAudioFollowVideo(programInputID: self.programInput?.id)
+            }
+        
         // Schedule edits are part of the setup, so save them like any other change.
         scheduleObserver = fusion.$schedule
             .dropFirst()
@@ -86,6 +107,8 @@ public final class AppState: ObservableObject {
     }
     
     private var scheduleObserver: AnyCancellable?
+    private var inputsObserver: AnyCancellable?
+    private var videoAudioObserver: AnyCancellable?
     
     // MARK: - Auto-Save & Preset Management
     
@@ -123,7 +146,8 @@ public final class AppState: ObservableObject {
             isVirtualCameraActive: routing.isVirtualCameraActive,
             isNDIOutputActive: routing.isNDIOutputActive,
             ndiChannelName: routing.ndiChannelName,
-            schedule: fusion.schedule
+            schedule: fusion.schedule,
+            graphics: graphics
         )
     }
     
@@ -146,6 +170,7 @@ public final class AppState: ObservableObject {
         self.showQuickPresentationBar = preset.showQuickPresentationBar
         self.activeStudioTab = preset.activeStudioTab
         fusion.loadSchedule(preset.schedule ?? [])
+        self.graphics = preset.graphics ?? []
         
         let routing = OutputRoutingManager.shared
         routing.fohSource = preset.fohSource
@@ -308,7 +333,7 @@ public final class AppState: ObservableObject {
             }
         }
         
-        audio.handleAudioFollowVideo(activeProgramInputIndex: programInputIndex)
+        audio.handleAudioFollowVideo(programInputID: programInput?.id)
         triggerAutoSave()
     }
     
@@ -321,7 +346,7 @@ public final class AppState: ObservableObject {
         previewInputIndex = oldProgram
         tBarPosition = 0.0
         
-        audio.handleAudioFollowVideo(activeProgramInputIndex: programInputIndex)
+        audio.handleAudioFollowVideo(programInputID: programInput?.id)
     }
     
     public func performAutoTransition() {
@@ -376,7 +401,34 @@ public final class AppState: ObservableObject {
         triggerAutoSave()
     }
     
+    public func toggleGraphic(_ id: UUID) {
+        guard let idx = graphics.firstIndex(where: { $0.id == id }) else { return }
+        graphics[idx].isOnAir.toggle()
+    }
+    
+    /// Saves edits and starts/cancels auto-off timers for graphics that went on or off air.
+    private func graphicsChanged(from old: [Graphic]) {
+        for graphic in graphics {
+            let wasOn = old.first { $0.id == graphic.id }?.isOnAir ?? false
+            if graphic.isOnAir && !wasOn, let seconds = graphic.autoOffSeconds {
+                graphicTimers[graphic.id]?.cancel()
+                graphicTimers[graphic.id] = Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000)
+                    guard !Task.isCancelled, let self, let i = self.graphics.firstIndex(where: { $0.id == graphic.id }) else { return }
+                    self.graphics[i].isOnAir = false
+                }
+            } else if !graphic.isOnAir && wasOn {
+                graphicTimers[graphic.id]?.cancel()
+                graphicTimers[graphic.id] = nil
+            }
+        }
+        // On-air state isn't saved, so only save when the graphics themselves changed.
+        let strip: ([Graphic]) -> [Graphic] = { $0.map { var g = $0; g.isOnAir = false; return g } }
+        if strip(graphics) != strip(old) { triggerAutoSave() }
+    }
+    
     public func clearAllOverlays() {
+        for i in graphics.indices where graphics[i].isOnAir { graphics[i].isOnAir = false }
         for i in 0..<overlays.count {
             overlays[i].isActive = false
         }
@@ -387,10 +439,27 @@ public final class AppState: ObservableObject {
         projectScriptureLowerThird([verse])
     }
     
-    public func projectScriptureLowerThird(_ verses: [ScriptureVerse]) {
-        fusion.presentQuickScripture(verses: verses)
+    /// Puts scripture over Program as a lower third (Program stays on its current input),
+    /// starting at `startIndex`; → steps through the remaining verses.
+    public func projectScriptureLowerThird(_ verses: [ScriptureVerse], startIndex: Int = 0) {
+        fusion.presentQuickScripture(verses: verses, startIndex: startIndex)
         if let idx = overlays.firstIndex(where: { $0.placement == .lowerThird }) {
             overlays[idx].isActive = true
+        }
+    }
+    
+    public var isLowerThirdOnAir: Bool {
+        overlays.contains { $0.placement == .lowerThird && $0.isActive }
+    }
+    
+    /// The lower third is hidden while Program shows the full-screen slides.
+    public var isLowerThirdHiddenBySlides: Bool {
+        programInput?.type == .presentation
+    }
+    
+    public func setLowerThird(_ active: Bool) {
+        if let idx = overlays.firstIndex(where: { $0.placement == .lowerThird }) {
+            overlays[idx].isActive = active
         }
     }
     
@@ -415,8 +484,23 @@ public final class AppState: ObservableObject {
         fusion.cueSlide(item: item, slideIndex: max(0, min(startIndex, item.slides.count - 1)))
     }
     
+    /// Takes whatever is cued in Preview live. Scripture follows the Full Screen / Lower Third
+    /// choice; everything else (flyers, songs, slides) goes full screen.
+    public func takeCued() {
+        guard let cued = fusion.cuedItem else { return }
+        let asLowerThird = cued.type == .scripture
+            && UserDefaults.standard.string(forKey: "scriptureSendMode") == ScriptureSendMode.lowerThird.rawValue
+        fusion.goLive()
+        if asLowerThird {
+            setLowerThird(true)
+        } else {
+            setLowerThird(false)
+            showSlidesOnProgram()
+        }
+    }
+    
     /// Cuts the slides input to Program, adding one if the setup doesn't have it yet.
-    private func showSlidesOnProgram() {
+    public func showSlidesOnProgram() {
         if let pIndex = inputs.firstIndex(where: { $0.type == .presentation }) {
             selectProgramInput(pIndex + 1)
         } else {
@@ -442,7 +526,7 @@ public final class AppState: ObservableObject {
     public func selectProgramInput(_ index: Int) {
         guard index >= 1 && index <= inputs.count else { return }
         programInputIndex = index
-        audio.handleAudioFollowVideo(activeProgramInputIndex: index)
+        audio.handleAudioFollowVideo(programInputID: programInput?.id)
     }
     
     public func selectPreviewInput(_ index: Int) {

@@ -10,8 +10,23 @@ public enum SyntheticPatternType: Int, CaseIterable, Identifiable, Sendable {
     case smpteColorBars = 4
     case digitalCountdown = 5
     case broadcastCameraSweep = 6
+    case heavenlyLight = 7
+    case goldenBokeh = 8
+    case aurora = 9
+    case starryNight = 10
+    case morningMist = 11
+    case sunriseCross = 12
+    case quietSlate = 13
+    case embers = 14
     
     public var id: Int { rawValue }
+    
+    /// Patterns offered as slide backgrounds (the rest are test/input generators).
+    public static let backgrounds: [SyntheticPatternType] = [
+        .celestialNebula, .deepOceanWaves, .goldenGlory, .royalPurpleAura,
+        .heavenlyLight, .goldenBokeh, .aurora, .starryNight,
+        .morningMist, .sunriseCross, .quietSlate, .embers
+    ]
     
     public var title: String {
         switch self {
@@ -22,6 +37,14 @@ public enum SyntheticPatternType: Int, CaseIterable, Identifiable, Sendable {
         case .smpteColorBars: return "SMPTE Broadcast Color Bars"
         case .digitalCountdown: return "Dynamic Service Countdown"
         case .broadcastCameraSweep: return "Live Broadcast Studio Feed"
+        case .heavenlyLight: return "Heavenly Light (Worship)"
+        case .goldenBokeh: return "Golden Bokeh (Celebration)"
+        case .aurora: return "Aurora (Reflective)"
+        case .starryNight: return "Starry Night (Christmas)"
+        case .morningMist: return "Morning Mist (Prayer)"
+        case .sunriseCross: return "Sunrise Cross (Easter)"
+        case .quietSlate: return "Quiet Slate (Scripture)"
+        case .embers: return "Embers (Pentecost)"
         }
     }
 }
@@ -55,6 +78,9 @@ public struct MotionBackgroundView: View {
                     dynamicCountdownView(t: date)
                 case .broadcastCameraSweep:
                     cameraSweepView(t: date)
+                case .heavenlyLight, .goldenBokeh, .aurora, .starryNight,
+                     .morningMist, .sunriseCross, .quietSlate, .embers:
+                    WorshipBackgroundCanvas(pattern: pattern, t: date)
                 }
             }
         }

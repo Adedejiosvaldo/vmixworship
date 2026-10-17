@@ -33,6 +33,7 @@ struct ResourceDock: View {
             case .scriptures: ScripturePane(appState: appState)
             case .songs: SongsPane(appState: appState, store: SongStore.shared)
             case .media: MediaPane(fusion: appState.fusion, media: MediaLibrary.shared, themes: ThemeStore.shared)
+            case .flyers: FlyersPane(appState: appState, fusion: appState.fusion, store: FlyerStore.shared)
             }
         }
         .background(BroadcastColors.canvasBg)
@@ -43,7 +44,7 @@ struct ResourceDock: View {
 
 /// Fast entry: type a book, Space jumps to chapter, Space again to verse, Return goes live.
 /// The whole chapter is listed with the typed verse(s) selected, so the next verse is one click away.
-private struct ScripturePane: View {
+struct ScripturePane: View {
     @ObservedObject var appState: AppState
 
     private enum Field: Hashable { case book, chapter, verse, keyword }
@@ -59,6 +60,10 @@ private struct ScripturePane: View {
     @State private var selection: ClosedRange<Int>?
     @State private var scrollTarget: String?
     @State private var isBrowserOpen = false
+    @State private var isStyleOpen = false
+    /// How Go Live sends scripture: full-screen slides, or a lower third over Program.
+    @AppStorage("scriptureSendMode") private var sendMode: ScriptureSendMode = .fullScreen
+    @ObservedObject private var themes = ThemeStore.shared
     @FocusState private var focusedField: Field?
 
     var body: some View {
@@ -86,18 +91,20 @@ private struct ScripturePane: View {
     private var translationSidebar: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("TRANSLATION")
-                .font(.system(size: 10, weight: .bold))
-                .tracking(0.6)
+                .font(.system(size: 12, weight: .bold))
                 .foregroundColor(BroadcastColors.textMuted)
                 .padding(.horizontal, 8)
                 .padding(.top, 8)
-            ForEach(BibleTranslation.allCases) { trans in
-                translationButton(trans: trans)
+            ScrollView {
+                VStack(spacing: 2) {
+                    ForEach(BibleTranslation.allCases) { trans in
+                        translationButton(trans: trans)
+                    }
+                }
             }
-            Spacer()
         }
         .padding(.horizontal, 4)
-        .frame(width: 125)
+        .frame(width: 150)
         .background(BroadcastColors.panelBg)
     }
     
@@ -109,11 +116,11 @@ private struct ScripturePane: View {
         }) {
             HStack(spacing: 6) {
                 Text(trans.code)
-                    .font(.system(size: 11, weight: .black))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(isSelected ? .white : BroadcastColors.textSecondary)
                 
                 Text(trans.displayName)
-                    .font(.system(size: 9.5, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundColor(isSelected ? Color.white.opacity(0.85) : BroadcastColors.textMuted)
                     .lineLimit(1)
             }
@@ -156,7 +163,7 @@ private struct ScripturePane: View {
 
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundColor(BroadcastColors.textSecondary)
                 TextField("Search words e.g. faith hope love", text: $keywordText)
                     .textFieldStyle(.plain)
@@ -167,7 +174,7 @@ private struct ScripturePane: View {
                 if !keywordText.isEmpty {
                     Button(action: { keywordText = "" }) {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 11))
+                            .font(.system(size: 12))
                             .foregroundColor(BroadcastColors.textSecondary)
                     }
                     .buttonStyle(.plain)
@@ -184,9 +191,9 @@ private struct ScripturePane: View {
             Button(action: { isBrowserOpen = true }) {
                 HStack(spacing: 4) {
                     Image(systemName: "books.vertical.fill")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                     Text("Browse")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                 }
             }
             .buttonStyle(BroadcastActionButtonStyle())
@@ -224,7 +231,7 @@ private struct ScripturePane: View {
                     .font(.system(size: 12.5, weight: .bold))
                     .foregroundColor(BroadcastColors.textPrimary)
                 Text("Check the reference, or use Browse to pick a book and chapter.")
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundColor(BroadcastColors.textSecondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -238,7 +245,7 @@ private struct ScripturePane: View {
                                 // Verse Index Chip Badge
                                 Text(isKeywordResult ? "\(verse.book) \(verse.chapter):\(verse.verse)" : "\(verse.verse)")
                                     .monospacedDigit()
-                                    .font(.system(size: 11, weight: .black))
+                                    .font(.system(size: 12, weight: .semibold))
                                     .foregroundColor(isSelected ? .white : BroadcastColors.textSecondary)
                                     .padding(.horizontal, isKeywordResult ? 6 : 5)
                                     .padding(.vertical, 3)
@@ -262,7 +269,7 @@ private struct ScripturePane: View {
                                         select(index)
                                     }) {
                                         Text("CUE")
-                                            .font(.system(size: 9.5, weight: .black))
+                                            .font(.system(size: 12, weight: .semibold))
                                             .padding(.horizontal, 6)
                                             .padding(.vertical, 3.5)
                                             .background(
@@ -285,9 +292,9 @@ private struct ScripturePane: View {
                                     }) {
                                         HStack(spacing: 2.5) {
                                             Image(systemName: "play.fill")
-                                                .font(.system(size: 8))
+                                                .font(.system(size: 12))
                                             Text("LIVE")
-                                                .font(.system(size: 9.5, weight: .black))
+                                                .font(.system(size: 12, weight: .semibold))
                                         }
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 3.5)
@@ -300,7 +307,6 @@ private struct ScripturePane: View {
                                             RoundedRectangle(cornerRadius: 3)
                                                 .stroke(Color.white.opacity(0.3), lineWidth: 0.8)
                                         )
-                                        .shadow(color: BroadcastColors.tallyProgramGlow, radius: 2)
                                     }
                                     .buttonStyle(.broadcastPress(scale: 0.94))
                                     .help("Send verse directly to Sanctuary live screen")
@@ -341,12 +347,12 @@ private struct ScripturePane: View {
                     .fill(selection != nil ? BroadcastColors.accent : BroadcastColors.textMuted)
                     .frame(width: 5, height: 5)
                 Text(selectionLabel)
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BroadcastColors.textPrimary)
             }
             
             Text("• Click verse to preview · Double-click or Return to take Live · → for next verse")
-                .font(.system(size: 10.5))
+                .font(.system(size: 12))
                 .foregroundColor(BroadcastColors.textMuted)
                 .lineLimit(1)
             
@@ -356,16 +362,21 @@ private struct ScripturePane: View {
                 .buttonStyle(BroadcastActionButtonStyle())
                 .disabled(selection == nil)
             
+            sendModeControls
+            
             Button(action: { takeLive() }) {
                 HStack(spacing: 4) {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 9))
-                    Text("GO LIVE (SANCTUARY)")
-                        .font(.system(size: 11, weight: .black))
+                    Image(systemName: sendMode == .lowerThird ? "rectangle.bottomthird.inset.filled" : "play.fill")
+                        .font(.system(size: 12))
+                    Text(sendMode == .lowerThird ? "Lower Third" : "Go Live")
+                        .font(.system(size: 12, weight: .bold))
                 }
             }
             .buttonStyle(BroadcastActionButtonStyle(isDanger: true))
             .disabled(selection == nil)
+            .help(sendMode == .lowerThird
+                  ? "Show over the camera on Program (Return). → steps to the next verse."
+                  : "Show full screen on the projector and slides input (Return)")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
@@ -478,11 +489,106 @@ private struct ScripturePane: View {
     /// search results go live as just the selected verses.
     private func takeLive() {
         guard let selection, !verses.isEmpty else { return }
-        if isKeywordResult {
-            appState.projectScriptureFullScreen(selectedVerses)
-        } else {
-            appState.projectScriptureFullScreen(verses, startIndex: selection.lowerBound)
+        // A chapter goes live from the selected verse so → continues through it;
+        // search results go live as just the selected verses.
+        let passage = isKeywordResult ? selectedVerses : verses
+        let start = isKeywordResult ? 0 : selection.lowerBound
+        switch sendMode {
+        case .fullScreen:
+            appState.setLowerThird(false)
+            appState.projectScriptureFullScreen(passage, startIndex: start)
+        case .lowerThird:
+            appState.projectScriptureLowerThird(passage, startIndex: start)
         }
+    }
+    
+    // MARK: Send mode
+    
+    private var sendModeControls: some View {
+        HStack(spacing: 6) {
+            Picker("", selection: $sendMode) {
+                ForEach(ScriptureSendMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 200)
+            .help("Choose how Go Live sends scripture")
+            
+            if sendMode == .lowerThird {
+                Button(action: { isStyleOpen.toggle() }) {
+                    Image(systemName: "slider.horizontal.3")
+                }
+                .buttonStyle(BroadcastActionButtonStyle())
+                .help("Lower third position and size")
+                .popover(isPresented: $isStyleOpen, arrowEdge: .top) { lowerThirdStylePopover }
+                
+                if appState.isLowerThirdOnAir {
+                    Button("Remove") { appState.setLowerThird(false) }
+                        .buttonStyle(BroadcastActionButtonStyle())
+                        .help("Take the lower third off air (Esc)")
+                }
+            }
+        }
+    }
+    
+    private var lowerThirdStylePopover: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Lower third")
+                .font(.system(size: 13, weight: .semibold))
+            
+            styleRow("Position") {
+                Picker("", selection: $themes.lowerThird.position) {
+                    ForEach(LowerThirdStyle.Position.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 160)
+            }
+            styleRow("Size") {
+                Picker("", selection: $themes.lowerThird.size) {
+                    ForEach(LowerThirdStyle.Size.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 200)
+            }
+            styleRow("Background") {
+                Slider(value: $themes.lowerThird.opacity, in: 0.3...1).frame(width: 160)
+            }
+            Toggle("Show reference and translation", isOn: $themes.lowerThird.showsReference)
+                .toggleStyle(.checkbox)
+            
+            // Live preview of the current style.
+            ZStack {
+                LinearGradient(colors: [Color(white: 0.35), Color(white: 0.15)], startPoint: .top, endPoint: .bottom)
+                BroadcastLowerThirdView(fusion: previewFusion)
+            }
+            .aspectRatio(16/9, contentMode: .fit)
+            .frame(width: 300)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+            
+            if appState.isLowerThirdHiddenBySlides {
+                Text("Program is showing the slides, so the lower third is hidden. Cut to a camera to see it.")
+                    .font(.system(size: 12))
+                    .foregroundColor(BroadcastColors.overlayAmber)
+                    .frame(width: 300, alignment: .leading)
+            }
+        }
+        .font(.system(size: 12))
+        .padding(14)
+    }
+    
+    private func styleRow<Control: View>(_ label: String, @ViewBuilder control: () -> Control) -> some View {
+        HStack {
+            Text(label).frame(width: 80, alignment: .leading)
+            control()
+        }
+    }
+    
+    /// A throwaway engine showing a sample verse, so the style preview never touches what's live.
+    private var previewFusion: FusionEngine {
+        let engine = FusionEngine()
+        let sample = selectedVerses.first.map { [$0] } ?? []
+        engine.presentQuickScripture(verses: sample.isEmpty
+            ? BibleEngine.shared.fetchVerses(query: ScriptureQuery(book: "John", chapter: 3, startVerse: 16, endVerse: 16))
+            : sample)
+        return engine
     }
 
     private func addToSchedule() {
@@ -550,7 +656,7 @@ private struct SongsPane: View {
     private func searchField(_ placeholder: String, text: Binding<String>, onSubmit: @escaping () -> Void) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundColor(BroadcastColors.textSecondary)
             TextField(placeholder, text: text)
                 .textFieldStyle(.plain)
@@ -621,7 +727,7 @@ private struct SongsPane: View {
     private func row(title: String, subtitle: String, trailing: String, isSelected: Bool) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "music.note")
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .foregroundColor(isSelected ? .white : BroadcastColors.accent)
                 .frame(width: 20, height: 20)
                 .background(isSelected ? Color.white.opacity(0.2) : BroadcastColors.canvasBg)
@@ -633,14 +739,14 @@ private struct SongsPane: View {
                     .foregroundColor(isSelected ? .white : BroadcastColors.textPrimary)
                     .lineLimit(1)
                 Text(subtitle)
-                    .font(.system(size: 10.5))
+                    .font(.system(size: 12))
                     .foregroundColor(isSelected ? .white.opacity(0.85) : BroadcastColors.textSecondary)
                     .lineLimit(1)
             }
             Spacer()
             Text(trailing)
                 .monospacedDigit()
-                .font(.system(size: 9.5, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundColor(isSelected ? .white.opacity(0.85) : BroadcastColors.textMuted)
                 .padding(.horizontal, 4.5)
                 .padding(.vertical, 1.5)
@@ -707,8 +813,7 @@ private struct SongsPane: View {
         }()
 
         return Text(label.uppercased())
-            .font(.system(size: 8.5, weight: .black))
-            .tracking(0.4)
+            .font(.system(size: 12, weight: .semibold))
             .foregroundColor(text)
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
@@ -729,7 +834,7 @@ private struct SongsPane: View {
                         .font(.system(size: 13.5, weight: .bold))
                         .foregroundColor(.white)
                     Text("\(song.author) • \(song.sections.count) slides")
-                        .font(.system(size: 10.5))
+                        .font(.system(size: 12))
                         .foregroundColor(BroadcastColors.textSecondary)
                 }
                 Spacer()
@@ -755,7 +860,7 @@ private struct SongsPane: View {
                                     appState.fusion.cueSlide(item: item, slideIndex: secIdx)
                                 }) {
                                     Text("CUE")
-                                        .font(.system(size: 8.5, weight: .black))
+                                        .font(.system(size: 12, weight: .semibold))
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 3)
                                         .background(BroadcastColors.canvasBg)
@@ -776,16 +881,15 @@ private struct SongsPane: View {
                                 }) {
                                     HStack(spacing: 2) {
                                         Image(systemName: "play.fill")
-                                            .font(.system(size: 6.5))
+                                            .font(.system(size: 12))
                                         Text("LIVE")
-                                            .font(.system(size: 8.5, weight: .black))
+                                            .font(.system(size: 12, weight: .semibold))
                                     }
                                     .padding(.horizontal, 5)
                                     .padding(.vertical, 3)
                                     .background(BroadcastColors.programRed)
                                     .foregroundColor(.white)
                                     .clipShape(RoundedRectangle(cornerRadius: 2.5))
-                                    .shadow(color: BroadcastColors.tallyProgramGlow, radius: 2)
                                 }
                                 .buttonStyle(.broadcastPress(scale: 0.94))
                                 .help("Send this section directly to Sanctuary Live screen")
@@ -809,7 +913,7 @@ private struct SongsPane: View {
 
             if mode == .online {
                 Text("Lyrics from LRCLIB. Check your church's CCLI licence covers projecting this song.")
-                    .font(.system(size: 10))
+                    .font(.system(size: 12))
                     .foregroundColor(BroadcastColors.textMuted)
             }
         }
@@ -868,7 +972,7 @@ private struct MediaPane: View {
         case all = "All", videos = "Videos", images = "Images", motion = "Motion"
     }
     
-    private static let motionPatterns: [SyntheticPatternType] = [.celestialNebula, .deepOceanWaves, .goldenGlory, .royalPurpleAura]
+    private static let motionPatterns = SyntheticPatternType.backgrounds
     
     private var visibleItems: [MediaItem] {
         switch category {
@@ -896,7 +1000,7 @@ private struct MediaPane: View {
                 Text(fusion.activeItem == nil
                      ? "Go live with an item to change its background. Right-click to set a theme default."
                      : "Click to use for \"\(fusion.activeItem?.title ?? "")\". Right-click to set a theme default.")
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundColor(BroadcastColors.textSecondary)
                     .lineLimit(1)
                 Spacer()
@@ -928,7 +1032,7 @@ private struct MediaPane: View {
                 if visibleItems.isEmpty && category != .motion {
                     Text(category == .all ? "Drag images or videos here, or click Import, to add your own backgrounds."
                                           : "No \(category.rawValue.lowercased()) yet. Drag files here or click Import.")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundColor(BroadcastColors.textMuted)
                         .padding(.bottom, 10)
                 }
@@ -981,7 +1085,7 @@ private struct MediaPane: View {
                     if let item = removable, hoveredId == id {
                         Button(action: { pendingRemoval = item }) {
                             Image(systemName: "trash")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(.white)
                                 .padding(5)
                                 .background(Color.black.opacity(0.7))
@@ -995,11 +1099,11 @@ private struct MediaPane: View {
             HStack(spacing: 4) {
                 if let item = removable {
                     Image(systemName: item.kind == .video ? "film" : "photo")
-                        .font(.system(size: 10))
+                        .font(.system(size: 12))
                         .foregroundColor(BroadcastColors.textMuted)
                 }
                 Text(label)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundColor(BroadcastColors.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -1030,7 +1134,7 @@ private struct MediaPane: View {
     
     private func badge(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 10, weight: .semibold))
+            .font(.system(size: 12, weight: .semibold))
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
             .background(BroadcastColors.accent)
@@ -1056,4 +1160,10 @@ private struct MediaPane: View {
             fusion.activeSlide = item.currentSlide
         }
     }
+}
+
+/// How the Scriptures panel sends a passage live.
+enum ScriptureSendMode: String, CaseIterable {
+    case fullScreen = "Full Screen"
+    case lowerThird = "Lower Third"
 }

@@ -43,7 +43,7 @@ public struct SettingsView: View {
                     switch appState.settingsSection {
                     case .general: GeneralSettings(appState: appState)
                     case .video: VideoSettings(broadcast: appState.broadcast)
-                    case .audio: AudioSettings()
+                    case .audio: AudioSettings(audio: AudioMixerEngine.shared)
                     case .streaming: StreamingSettings(broadcast: appState.broadcast)
                     case .recording: RecordingSettings(broadcast: appState.broadcast)
                     case .displays: DisplaySettings(appState: appState)
@@ -70,7 +70,7 @@ struct SettingsGroup<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title.uppercased())
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(BroadcastColors.textSecondary)
             VStack(alignment: .leading, spacing: 12) {
                 content
@@ -80,7 +80,7 @@ struct SettingsGroup<Content: View>: View {
             .studioCard()
             if let footnote {
                 Text(footnote)
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundColor(BroadcastColors.textSecondary)
             }
         }
@@ -101,7 +101,7 @@ struct SettingsRow<Control: View>: View {
                     .foregroundColor(BroadcastColors.textPrimary)
                 if let detail {
                     Text(detail)
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundColor(BroadcastColors.textSecondary)
                 }
             }
@@ -185,29 +185,33 @@ private struct VideoSettings: View {
 // MARK: - Audio
 
 private struct AudioSettings: View {
-    @State private var access = AVCaptureDevice.authorizationStatus(for: .audio)
-
-    private var inputName: String {
-        AVCaptureDevice.default(for: .audio)?.localizedName ?? "No input device found"
-    }
-
+    @ObservedObject var audio: AudioMixerEngine
+    
     var body: some View {
-        SettingsGroup(title: "Microphone",
-                      footnote: "Recordings and streams use the macOS default input. Change it in System Settings → Sound → Input.") {
-            SettingsRow(label: "Input device") {
-                Text(inputName)
-                    .font(.system(size: 12))
-                    .foregroundColor(BroadcastColors.textSecondary)
-            }
-            SettingsRow(label: "Access", detail: accessDetail) {
-                switch access {
-                case .notDetermined:
-                    Button("Allow Microphone") {
-                        AVCaptureDevice.requestAccess(for: .audio) { _ in
-                            Task { @MainActor in access = AVCaptureDevice.authorizationStatus(for: .audio) }
-                        }
+        SettingsGroup(title: "Input",
+                      footnote: "Connect your sound desk's stream/aux output to this interface. Each video input adds its own channel to the mixer.") {
+            SettingsRow(label: "Audio interface") {
+                HStack {
+                    Picker("", selection: Binding(
+                        get: { audio.inputDeviceUID ?? "" },
+                        set: { audio.inputDeviceUID = $0.isEmpty ? nil : $0 }
+                    )) {
+                        Text("System default").tag("")
+                        ForEach(audio.inputDevices) { Text($0.name).tag($0.id) }
                     }
-                    .buttonStyle(BroadcastActionButtonStyle())
+                    .labelsHidden()
+                    .frame(width: 260)
+                    Button(action: { audio.refreshDevices() }) { Image(systemName: "arrow.clockwise") }
+                        .buttonStyle(.plain)
+                        .foregroundColor(BroadcastColors.textSecondary)
+                        .help("Look for newly connected audio devices")
+                }
+            }
+            SettingsRow(label: "Microphone access", detail: accessDetail) {
+                switch audio.microphoneAccess {
+                case .notDetermined:
+                    Button("Allow") { audio.requestMicrophoneAccess() }
+                        .buttonStyle(BroadcastActionButtonStyle())
                 case .denied, .restricted:
                     Button("Open Privacy Settings") {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
@@ -216,19 +220,35 @@ private struct AudioSettings: View {
                     }
                     .buttonStyle(BroadcastActionButtonStyle())
                 default:
-                    Text("Allowed")
-                        .font(.system(size: 12))
-                        .foregroundColor(BroadcastColors.textSecondary)
+                    Text("Allowed").font(.system(size: 12)).foregroundColor(BroadcastColors.textSecondary)
                 }
             }
         }
+        
+        SettingsGroup(title: "Program mix",
+                      footnote: "The mix (faders, mutes, delay) is what gets recorded and streamed.") {
+            SettingsRow(label: "Audio delay", detail: "Delays sound to line up with the picture if lips look out of sync.") {
+                HStack {
+                    Slider(value: $audio.delayMs, in: 0...500, step: 10).frame(width: 200)
+                    Text("\(Int(audio.delayMs)) ms")
+                        .monospacedDigit()
+                        .font(.system(size: 12))
+                        .foregroundColor(BroadcastColors.textSecondary)
+                        .frame(width: 60, alignment: .trailing)
+                }
+            }
+            SettingsRow(label: "Listen on this Mac",
+                        detail: "Plays the program mix through this Mac's speakers or headphones. Use headphones near a live mic to avoid feedback.") {
+                Toggle("", isOn: $audio.isMonitoring).toggleStyle(.switch).labelsHidden()
+            }
+        }
     }
-
+    
     private var accessDetail: String {
-        switch access {
-        case .authorized: return "Audio is included in recordings and streams."
-        case .notDetermined: return "You'll be asked the first time you record or stream."
-        default: return "Recordings and streams will have no audio."
+        switch audio.microphoneAccess {
+        case .authorized: return "The audio interface is in the mix."
+        case .notDetermined: return "Needed to hear the audio interface."
+        default: return "Without access the mix only contains video soundtracks."
         }
     }
 }
@@ -305,7 +325,7 @@ private struct StreamingSettings: View {
             .disabled(!broadcast.canStream)
             if !broadcast.canStream {
                 Text("Add a server URL and stream key to go live.")
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundColor(BroadcastColors.textSecondary)
             }
         }
@@ -363,6 +383,22 @@ private struct DisplaySettings: View {
             }
         }
 
+        SettingsGroup(title: "NDI output",
+                      footnote: NDIRuntime.shared.isAvailable
+                        ? "Sends Program (video and audio) on your network for OBS, vMix, another AetherCast or an NDI monitor. NDI® is a registered trademark of Vizrt NDI AB."
+                        : "Install the free NDI Tools from ndi.video to send Program over your network, then reopen AetherCast.") {
+            SettingsRow(label: "Send Program as NDI") {
+                Toggle("", isOn: $routing.isNDIOutputActive).toggleStyle(.switch).labelsHidden()
+                    .disabled(!NDIRuntime.shared.isAvailable)
+            }
+            SettingsRow(label: "Source name") {
+                TextField("AetherCast-PGM", text: $routing.ndiChannelName)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 220)
+                    .disabled(!NDIRuntime.shared.isAvailable)
+            }
+        }
+        
         SettingsGroup(title: "Stage display",
                       footnote: "A confidence monitor for the stage: current and next slide, clock, timer and alerts.") {
             SettingsRow(label: "Use a stage display", detail: "Adds the Stage tab and stage output.") {

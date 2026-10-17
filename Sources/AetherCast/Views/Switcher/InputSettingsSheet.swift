@@ -29,7 +29,7 @@ public struct InputSettingsSheet: View {
                 Button("Done") {
                     dismiss()
                 }
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 4)
                 .background(BroadcastColors.cardBg)
@@ -67,7 +67,7 @@ public struct InputSettingsSheet: View {
                 // Left 40%: Real-Time Live Inspector Preview
                 VStack(alignment: .leading, spacing: 8) {
                     Text("PREVIEW")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textMuted)
                     
                     ZStack {
@@ -84,33 +84,37 @@ public struct InputSettingsSheet: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack {
                             Text("Resolution:")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.system(size: 12, weight: .medium))
                                 .foregroundColor(BroadcastColors.textMuted)
                             Spacer()
                             Text("\(Int(input.resolution.width)) x \(Int(input.resolution.height))")
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.system(size: 12, weight: .bold))
                                 .foregroundColor(BroadcastColors.textPrimary)
                         }
                         
                         HStack {
                             Text("Frame Rate:")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.system(size: 12, weight: .medium))
                                 .foregroundColor(BroadcastColors.textMuted)
                             Spacer()
                             Text(String(format: "%.1f FPS", input.fps))
                                 .monospacedDigit()
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.system(size: 12, weight: .bold))
                                 .foregroundColor(BroadcastColors.textSecondary)
                         }
                         
                         HStack {
                             Text("Type:")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.system(size: 12, weight: .medium))
                                 .foregroundColor(BroadcastColors.textMuted)
                             Spacer()
                             Text(input.type.title)
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.system(size: 12, weight: .bold))
                                 .foregroundColor(BroadcastColors.textSecondary)
+                        }
+                        
+                        if input.type == .camera || input.type == .screen {
+                            DeviceSourcePicker(input: $input)
                         }
                     }
                     .padding(8)
@@ -156,7 +160,7 @@ public struct InputSettingsSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Input Name / Label")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BroadcastColors.textSecondary)
                 
                 TextField("Channel Name", text: $input.name)
@@ -173,22 +177,22 @@ public struct InputSettingsSheet: View {
             
             VStack(alignment: .leading, spacing: 4) {
                 Text("Channel Number Keypad Shortcut")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BroadcastColors.textSecondary)
                 
                 Text("Assigned to Key [\(input.channelIndex)]")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(BroadcastColors.textMuted)
             }
             
             if let url = input.fileURL {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Source File Location")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textSecondary)
                     
                     Text(url.path)
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundColor(BroadcastColors.textMuted)
                         .lineLimit(2)
                         .padding(6)
@@ -200,7 +204,7 @@ public struct InputSettingsSheet: View {
             if input.type == .webUrl {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("YouTube / Web Stream URL")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textSecondary)
                     
                     HStack(spacing: 6) {
@@ -209,7 +213,7 @@ public struct InputSettingsSheet: View {
                             set: { input.webURLString = $0 }
                         ))
                         .textFieldStyle(.plain)
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .padding(6)
                         .background(BroadcastColors.surfaceBg)
                         .clipShape(RoundedRectangle(cornerRadius: 4))
@@ -227,7 +231,7 @@ public struct InputSettingsSheet: View {
                                 Image(systemName: "doc.on.clipboard")
                                 Text("Paste")
                             }
-                            .font(.system(size: 10.5, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 6)
                             .background(BroadcastColors.cardBg)
@@ -245,7 +249,7 @@ public struct InputSettingsSheet: View {
                         HStack(spacing: 6) {
                             Circle().fill(Color.red).frame(width: 6, height: 6)
                             Text("Detected YouTube Video [ID: \(videoId)]")
-                                .font(.system(size: 10.5, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(BroadcastColors.textSecondary)
                         }
                         .padding(.horizontal, 6)
@@ -268,7 +272,7 @@ public struct InputSettingsSheet: View {
                     Image(systemName: "trash.fill")
                     Text("Remove Input from Studio")
                 }
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(BroadcastColors.programRed)
@@ -286,15 +290,15 @@ public struct InputSettingsSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Brightness")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textSecondary)
                     Spacer()
                     Text(String(format: "%.2f", input.brightness))
                         .monospacedDigit()
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textPrimary)
                     Button("Reset") { input.brightness = 0.0 }
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .buttonStyle(.plain)
                         .foregroundColor(BroadcastColors.textSecondary)
                 }
@@ -306,15 +310,15 @@ public struct InputSettingsSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Contrast")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textSecondary)
                     Spacer()
                     Text(String(format: "%.2f", input.contrast))
                         .monospacedDigit()
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textPrimary)
                     Button("Reset") { input.contrast = 1.0 }
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .buttonStyle(.plain)
                         .foregroundColor(BroadcastColors.textSecondary)
                 }
@@ -326,15 +330,15 @@ public struct InputSettingsSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Saturation")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textSecondary)
                     Spacer()
                     Text(String(format: "%.2f", input.saturation))
                         .monospacedDigit()
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textPrimary)
                     Button("Reset") { input.saturation = 1.0 }
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .buttonStyle(.plain)
                         .foregroundColor(BroadcastColors.textSecondary)
                 }
@@ -349,7 +353,7 @@ public struct InputSettingsSheet: View {
                 input.contrast = 1.0
                 input.saturation = 1.0
             }
-            .font(.system(size: 11, weight: .semibold))
+            .font(.system(size: 12, weight: .semibold))
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background(BroadcastColors.cardBg)
@@ -365,7 +369,7 @@ public struct InputSettingsSheet: View {
             // Aspect Ratio Mode
             VStack(alignment: .leading, spacing: 4) {
                 Text("Aspect Ratio Handling")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BroadcastColors.textSecondary)
                 
                 Picker("Aspect Ratio", selection: $input.aspectRatioMode) {
@@ -380,15 +384,15 @@ public struct InputSettingsSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Digital Zoom")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textSecondary)
                     Spacer()
                     Text(String(format: "%.1f%%", input.zoom * 100))
                         .monospacedDigit()
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textPrimary)
                     Button("100%") { input.zoom = 1.0 }
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .buttonStyle(.plain)
                         .foregroundColor(BroadcastColors.textSecondary)
                 }
@@ -400,13 +404,13 @@ public struct InputSettingsSheet: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Pan X")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textSecondary)
                     Slider(value: $input.panX, in: -150...150, step: 5)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Pan Y")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textSecondary)
                     Slider(value: $input.panY, in: -150...150, step: 5)
                 }
@@ -417,7 +421,7 @@ public struct InputSettingsSheet: View {
                 input.panY = 0
                 input.zoom = 1.0
             }
-            .font(.system(size: 11, weight: .semibold))
+            .font(.system(size: 12, weight: .semibold))
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background(BroadcastColors.cardBg)
@@ -432,7 +436,7 @@ public struct InputSettingsSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Toggle(isOn: $input.hasAudio) {
                 Text("Enable Embedded Audio")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BroadcastColors.textPrimary)
             }
             .toggleStyle(.checkbox)
@@ -440,10 +444,10 @@ public struct InputSettingsSheet: View {
             Toggle(isOn: $input.audioFollowVideo) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Audio Follows Video (AFV)")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textPrimary)
                     Text("Automatically unmute when switched to Program and mute when taken off air")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundColor(BroadcastColors.textMuted)
                 }
             }
@@ -452,12 +456,12 @@ public struct InputSettingsSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Input Gain")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textSecondary)
                     Spacer()
                     Text(String(format: "%.1f dB", input.audioGain))
                         .monospacedDigit()
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textPrimary)
                 }
                 Slider(value: $input.audioGain, in: -30.0...12.0, step: 0.5)
@@ -472,10 +476,10 @@ public struct InputSettingsSheet: View {
             Toggle(isOn: $input.isChromaKeyEnabled) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Enable GPU Chroma Key")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textPrimary)
                     Text("Removes solid green or blue backdrop for transparent overlays")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundColor(BroadcastColors.textMuted)
                 }
             }
@@ -484,13 +488,13 @@ public struct InputSettingsSheet: View {
             if input.isChromaKeyEnabled {
                 HStack(spacing: 12) {
                     Text("Preset Color:")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(BroadcastColors.textSecondary)
                     
                     Button("Green Screen") {
                         // Preset green
                     }
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(Color.green.opacity(0.8))
@@ -501,7 +505,7 @@ public struct InputSettingsSheet: View {
                     Button("Blue Screen") {
                         // Preset blue
                     }
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(Color.blue.opacity(0.8))
@@ -525,9 +529,9 @@ public struct TabPill: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                 Text(title)
-                    .font(.system(size: 11, weight: isSelected ? .bold : .medium))
+                    .font(.system(size: 12, weight: isSelected ? .bold : .medium))
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -540,5 +544,27 @@ public struct TabPill: View {
             )
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Lets a camera or screen input switch to another device after it was added.
+private struct DeviceSourcePicker: View {
+    @Binding var input: VideoInput
+    @ObservedObject private var hub = LiveSourceHub.shared
+    
+    var body: some View {
+        Picker(input.type == .camera ? "Camera:" : "Display:", selection: Binding(
+            get: { input.deviceID ?? "" },
+            set: { input.deviceID = $0.isEmpty ? nil : $0 }
+        )) {
+            Text("Default").tag("")
+            if input.type == .camera {
+                ForEach(hub.cameras) { Text($0.localizedName).tag($0.id) }
+            } else {
+                ForEach(hub.displays) { Text($0.name).tag($0.id) }
+            }
+        }
+        .font(.system(size: 12))
+        .onAppear { hub.refreshDevices() }
     }
 }

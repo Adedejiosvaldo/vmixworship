@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleExecutable</key>
+    <string>AetherCast</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.aethercast.studio</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>AetherCast Studio</string>
+    <key>CFBundleDisplayName</key>
+    <string>AetherCast Studio</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.video</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>AetherCast Studio</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSSupportsAutomaticGraphicsSwitching</key>
+    <true/>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>AetherCast finds and sends NDI video sources on your local network.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_ndi._tcp</string>
+    </array>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>AetherCast asks Keynote or PowerPoint to export sermon decks as PDF so they can be shown as slides.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>AetherCast requires access to connected cameras and capture cards for multi-camera live video mixing.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>AetherCast requires access to audio devices and microphones for live broadcast audio mixing.</string>
+</dict>
+</plist>

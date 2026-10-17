@@ -359,7 +359,7 @@ public struct InputStripView: View {
             HStack(spacing: 5) {
                 Text("\(input.channelIndex)")
                     .monospacedDigit()
-                    .font(.system(size: 11, weight: .black))
+                    .font(.system(size: 11, weight: .semibold))
                     .frame(width: 22, height: 20)
                     .background(
                         RoundedRectangle(cornerRadius: 3.5)
@@ -370,7 +370,6 @@ public struct InputStripView: View {
                         RoundedRectangle(cornerRadius: 3.5)
                             .stroke(tallyState != .off ? Color.white.opacity(0.4) : BroadcastColors.borderMedium, lineWidth: 1)
                     )
-                    .shadow(color: tallyState == .program ? BroadcastColors.tallyProgramGlow : (tallyState == .preview ? BroadcastColors.tallyPreviewGlow : Color.clear), radius: 3)
                 
                 Image(systemName: input.type.iconName)
                     .font(.system(size: 11))
@@ -386,7 +385,7 @@ public struct InputStripView: View {
                 // Settings Gear Icon
                 Button(action: onOpenSettings) {
                     Image(systemName: "gearshape.fill")
-                        .font(.system(size: 10.5))
+                        .font(.system(size: 11))
                         .foregroundColor(BroadcastColors.textMuted)
                         .padding(3)
                         .background(Color.white.opacity(0.04))
@@ -398,7 +397,7 @@ public struct InputStripView: View {
                 // Delete Input (X)
                 Button(action: onDelete) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 10.5, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(BroadcastColors.textMuted)
                         .padding(3)
                         .background(Color.white.opacity(0.04))
@@ -416,8 +415,7 @@ public struct InputStripView: View {
                 // Live Tally Badge
                 if tallyState != .off {
                     Text(tallyState.label)
-                        .font(.system(size: 9.5, weight: .black))
-                        .tracking(0.5)
+                        .font(.system(size: 11, weight: .semibold))
                         .padding(.horizontal, 4.5)
                         .padding(.vertical, 1.5)
                         .background(tallyState.color)
@@ -437,11 +435,6 @@ public struct InputStripView: View {
                         BroadcastColors.borderMedium,
                         lineWidth: isProgram || isPreview ? 2 : 1
                     )
-            )
-            .shadow(
-                color: isProgram ? BroadcastColors.tallyProgramGlow :
-                       isPreview ? BroadcastColors.tallyPreviewGlow : Color.clear,
-                radius: 5
             )
             .contentShape(Rectangle())
             .onTapGesture(count: 2) {
@@ -483,7 +476,7 @@ public struct InputStripView: View {
                 
                 if input.audioFollowVideo {
                     Text("AFV")
-                        .font(.system(size: 9.5, weight: .black))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(BroadcastColors.accent)
                         .padding(.horizontal, 3.5)
                         .padding(.vertical, 1)
@@ -493,7 +486,7 @@ public struct InputStripView: View {
                 
                 if input.isLooping && input.type == .videoFile {
                     Image(systemName: "repeat")
-                        .font(.system(size: 10))
+                        .font(.system(size: 11))
                         .foregroundColor(BroadcastColors.textMuted)
                 }
             }
@@ -507,7 +500,7 @@ public struct InputStripView: View {
                     appState.togglePictureInPicture(inputId: input.id)
                 }) {
                     Text("PiP")
-                        .font(.system(size: 10.5, weight: .black))
+                        .font(.system(size: 11, weight: .semibold))
                         .padding(.horizontal, 6)
                         .frame(height: 19)
                         .background(isPiP ? BroadcastColors.overlayAmber : Color.white.opacity(0.06))
@@ -527,7 +520,7 @@ public struct InputStripView: View {
                     appState.selectProgramInput(input.channelIndex)
                 }) {
                     Text("CUT")
-                        .font(.system(size: 10.5, weight: .black))
+                        .font(.system(size: 11, weight: .semibold))
                         .padding(.horizontal, 6)
                         .frame(height: 19)
                         .background(Color.white.opacity(0.06))
@@ -555,11 +548,6 @@ public struct InputStripView: View {
                     BroadcastColors.borderSubtle,
                     lineWidth: 1
                 )
-        )
-        .shadow(
-            color: isProgram ? BroadcastColors.tallyProgramGlow.opacity(0.3) :
-                   isPreview ? BroadcastColors.tallyPreviewGlow.opacity(0.3) : Color.clear,
-            radius: 6
         )
     }
 }
@@ -669,7 +657,7 @@ public struct InputCardView: View {
                 
                 if tallyState != .off {
                     Text(tallyState.label)
-                        .font(.system(size: 10, weight: .black))
+                        .font(.system(size: 11, weight: .semibold))
                         .padding(.horizontal, 3.5)
                         .padding(.vertical, 1)
                         .background(tallyState.color)
@@ -689,11 +677,6 @@ public struct InputCardView: View {
                     (isPreview ? BroadcastColors.previewGreen.opacity(0.7) : BroadcastColors.borderSubtle),
                     lineWidth: 1
                 )
-        )
-        .shadow(
-            color: isProgram ? BroadcastColors.tallyProgramGlow.opacity(0.25) :
-                   (isPreview ? BroadcastColors.tallyPreviewGlow.opacity(0.25) : Color.clear),
-            radius: 5
         )
     }
 }
