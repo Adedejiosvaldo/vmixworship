@@ -1,0 +1,26 @@
+---
+import { keys } from '../content';
+---
+<section class="wrap block">
+  <div class="split">
+    <div class="stack">
+      <span class="eyebrow">Made for volunteers</span>
+      <h2>Learn it before the first song ends.</h2>
+      <p class="lede">The keyboard map fits on a sticky note, and nothing that runs the service is hidden in a menu. If someone new is on the desk, the big buttons still say exactly what they do.</p>
+    </div>
+    <div class="keys" aria-label="Keyboard shortcuts">
+      {keys.map(([k, label], i) => (
+        <div class="key" data-key-index={i}><kbd>{k}</kbd>{label}</div>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  .key { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 15px; background: var(--bg); }
+  kbd {
+    font: 500 13px var(--mono); min-width: 38px; text-align: center; padding: 6px 9px; border-radius: 7px;
+    background: var(--bg-2); border: 1px solid var(--line); border-bottom-width: 3px; color: var(--ink);
+  }
+</style>

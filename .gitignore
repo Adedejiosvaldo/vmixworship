@@ -7,3 +7,13 @@ DerivedData/
 .swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
 .netrc
 /dist
+
+# Windows (Tauri) app
+windows/node_modules/
+windows/src-tauri/target/
+windows/src-tauri/gen/
+
+# Website (Astro)
+website/node_modules/
+website/dist/
+website/.astro/

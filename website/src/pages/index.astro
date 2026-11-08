@@ -1,0 +1,33 @@
+---
+import Base from '../layouts/Base.astro';
+import Closing from '../components/Closing.astro';
+import Facts from '../components/Facts.astro';
+import Faq from '../components/Faq.astro';
+import Hero from '../components/Hero.astro';
+import How from '../components/How.astro';
+import Keys from '../components/Keys.astro';
+import Marquee from '../components/Marquee.astro';
+import Nav from '../components/Nav.astro';
+import Platforms from '../components/Platforms.astro';
+import Rundown from '../components/Rundown.astro';
+---
+<Base
+  title="AetherCast Studio"
+  description="Run the whole Sunday service from one desk: lyrics, scripture, projector, stage display, camera switching, recording and livestream. For Windows and Mac."
+>
+  <Nav />
+  <main>
+    <Hero />
+    <Facts />
+    <How />
+    <Marquee />
+    <Rundown />
+    <Keys />
+    <Platforms />
+    <Faq />
+  </main>
+  <Closing />
+  <script>
+    import '../scripts/parallax';
+  </script>
+</Base>

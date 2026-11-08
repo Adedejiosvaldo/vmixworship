@@ -1,0 +1,18 @@
+---
+// Two giant rows of words that slide in opposite directions as you scroll.
+const a = 'Projector · Livestream · Stage display · ';
+const b = 'Lyrics · Scripture · Cameras · Recording · ';
+---
+<div class="marquee" aria-hidden="true">
+  <div class="row" data-marquee="-1">{a.repeat(4)}</div>
+  <div class="row outline" data-marquee="1">{b.repeat(4)}</div>
+</div>
+
+<style>
+  .marquee { padding-block: 90px 0; overflow: hidden; display: flex; flex-direction: column; gap: 4px; }
+  .row {
+    white-space: nowrap; font: 850 clamp(48px, 9vw, 128px)/1 var(--display); font-stretch: 125%;
+    letter-spacing: -.02em; text-transform: uppercase; color: var(--ink); opacity: .9; translate: -10% 0;
+  }
+  .outline { color: transparent; -webkit-text-stroke: 1.5px var(--amber); opacity: 1; translate: -30% 0; }
+</style>

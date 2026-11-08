@@ -1,0 +1,22 @@
+{
+  "$schema": "../node_modules/@companion-module/base/assets/manifest.schema.json",
+  "id": "aethercast-studio",
+  "name": "aethercast-studio",
+  "shortname": "aethercast",
+  "description": "Control AetherCast Studio on Mac or Windows: slides, service order, video switcher, overlays, stage timer and messages.",
+  "version": "0.0.0",
+  "license": "MIT",
+  "repository": "git+https://github.com/adedejiosvaldo/vmixworship.git",
+  "bugs": "https://github.com/adedejiosvaldo/vmixworship/issues",
+  "maintainers": [{ "name": "AetherCast" }],
+  "legacyIds": [],
+  "runtime": {
+    "type": "node18",
+    "api": "nodejs-ipc",
+    "apiVersion": "0.0.0",
+    "entrypoint": "../src/main.js"
+  },
+  "manufacturer": "AetherCast",
+  "products": ["AetherCast Studio"],
+  "keywords": ["church", "worship", "lyrics", "presentation", "switcher", "stage display"]
+}

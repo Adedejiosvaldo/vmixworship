@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AetherCast Studio</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img src="icon.svg" alt="" width="22" height="22"><span>AetherCast</span></div>
+    <nav class="tabs" role="tablist" aria-label="Workspaces">
+      <button role="tab" data-tab="live" aria-selected="true">Live</button>
+      <button role="tab" data-tab="present" aria-selected="false">Present</button>
+      <button role="tab" data-tab="stage" aria-selected="false">Stage</button>
+      <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
+    </nav>
+    <div class="spacer"></div>
+    <button class="out-btn" id="btnLink" title="Phone remote and linked desks"><span class="dot"></span><span id="linkLabel">Remote</span></button>
+    <div class="out-group" aria-label="Output windows">
+      <button class="out-btn" id="btnFoh" title="Open the projector window on the selected display"><span class="dot"></span>Projector</button>
+      <button class="out-btn" id="btnStageOut" title="Open the stage display window"><span class="dot"></span>Stage</button>
+    </div>
+    <button class="air-btn rec" id="btnRec" title="Record the program output (Ctrl+R)"><span class="dot"></span><span class="lbl">Record</span><span class="time" id="recTime"></span></button>
+    <button class="air-btn live" id="btnStream" title="Start streaming (Ctrl+Shift+S)"><span class="dot"></span><span class="lbl">Go live</span><span class="time" id="streamTime"></span></button>
+    <div class="clock" id="clock">--:--</div>
+  </header>
+
+  <main>
+    <!-- LIVE: switcher -->
+    <section class="view" id="view-live" data-view="live">
+      <div class="monitors">
+        <figure class="monitor pvw">
+          <figcaption><span class="tag">PVW</span><span class="mon-name" id="pvwName">—</span></figcaption>
+          <div class="screen"><canvas id="pvwCanvas" width="960" height="540"></canvas></div>
+        </figure>
+
+        <div class="trans" aria-label="Transition">
+          <button class="t-btn cut" id="btnCut" title="Cut (Space)">CUT</button>
+          <button class="t-btn auto" id="btnAuto" title="Auto transition (Enter)">AUTO</button>
+          <div class="tbar"><input type="range" id="tbar" min="0" max="1000" value="0" aria-label="T-bar"></div>
+          <select id="transType" aria-label="Transition type">
+            <option value="fade">Fade</option>
+            <option value="dip">Dip to black</option>
+            <option value="wipe">Wipe</option>
+            <option value="slide">Slide</option>
+            <option value="zoom">Zoom</option>
+          </select>
+          <select id="transDur" aria-label="Transition duration">
+            <option value="250">0.25 s</option>
+            <option value="500">0.5 s</option>
+            <option value="750" selected>0.75 s</option>
+            <option value="1000">1 s</option>
+            <option value="2000">2 s</option>
+          </select>
+          <button class="t-btn ftb" id="btnFtb" title="Fade to black (F9)">FTB</button>
+        </div>
+
+        <figure class="monitor pgm">
+          <figcaption><span class="tag">PGM</span><span class="mon-name" id="pgmName">—</span><span class="fps" id="fps"></span></figcaption>
+          <div class="screen"><canvas id="pgmCanvas" width="960" height="540"></canvas></div>
+        </figure>
+      </div>
+
+      <div class="overlay-bar" aria-label="Overlays">
+        <span class="bar-label">Overlays</span>
+        <div class="dsk-row" id="dskRow"></div>
+        <button class="ghost" id="btnClearDsk" title="Clear all overlays (Esc)">Clear all <kbd>Esc</kbd></button>
+      </div>
+
+      <div class="lower">
+        <section class="panel inputs">
+          <header class="panel-head">
+            <h2>Inputs</h2>
+            <span class="hint">Click = preview · Double-click = cut to air</span>
+            <button class="primary-ghost" id="btnAddInput">+ Add input</button>
+          </header>
+          <div class="input-grid" id="inputGrid"></div>
+        </section>
+        <section class="panel mixer">
+          <header class="panel-head">
+            <h2>Audio</h2>
+            <button class="primary-ghost" id="btnAddMic">+ Microphone</button>
+          </header>
+          <div class="strips" id="strips"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- PRESENT: lyrics & scripture -->
+    <section class="view" id="view-present" data-view="present" hidden>
+      <aside class="panel library">
+        <div class="seg seg-tabs" role="tablist" aria-label="Library">
+          <button role="tab" data-lib="schedule" aria-selected="true">Service</button>
+          <button role="tab" data-lib="songs" aria-selected="false">Songs</button>
+          <button role="tab" data-lib="bible" aria-selected="false">Bible</button>
+        </div>
+
+        <div class="lib-pane" data-pane="schedule">
+          <div class="svc-head">
+            <input id="serviceTitle" class="title-input" aria-label="Service name" placeholder="Service name" spellcheck="false">
+            <button class="ghost sm" id="btnServiceOpen" title="Open a service file from Mac or Windows (Ctrl+O)">Open</button>
+            <button class="ghost sm" id="btnServiceSave" title="Save the service as a file (Ctrl+S)">Save</button>
+            <button class="ghost sm" id="btnServiceMore" title="More: recent files, Planning Center, slides, library" aria-haspopup="menu">⋯</button>
+          </div>
+          <ol class="list schedule" id="scheduleList"></ol>
+          <div class="pane-foot">
+            <button class="ghost" id="btnAddText">+ Text</button>
+            <button class="ghost" id="btnAddDeck" title="Import a PDF or PowerPoint deck as slides">+ PDF / PowerPoint</button>
+            <button class="ghost danger" id="btnClearSchedule" title="Remove every item">Clear</button>
+          </div>
+        </div>
+
+        <div class="lib-pane" data-pane="songs" hidden>
+          <div class="search-row">
+            <input type="search" id="songSearch" placeholder="Search title, author or lyrics" aria-label="Search songs">
+            <button class="primary-ghost" id="btnNewSong">New</button>
+          </div>
+          <ul class="list" id="songList"></ul>
+        </div>
+
+        <div class="lib-pane" data-pane="bible" hidden>
+          <form class="search-row" id="bibleForm">
+            <input id="bibleRef" placeholder="John 3:16-18 or words to search" aria-label="Scripture reference or search" autocomplete="off">
+            <select id="bibleTrans" aria-label="Translation"></select>
+          </form>
+          <div class="chips" id="bibleChips"></div>
+          <div class="bible-head" id="bibleHead"></div>
+          <ul class="list verses" id="bibleResults"></ul>
+          <div class="pane-foot">
+            <button class="primary" id="btnBibleShow" disabled>Show passage</button>
+            <button class="ghost" id="btnBibleAdd" disabled>+ Service</button>
+          </div>
+        </div>
+      </aside>
+
+      <section class="panel slides">
+        <header class="panel-head">
+          <div class="item-head">
+            <h2 id="itemTitle">Pick a song or passage</h2>
+            <p id="itemMeta" class="hint"></p>
+          </div>
+          <div class="nav-btns">
+            <button class="ghost" id="btnPrev" title="Previous slide (← or Page Up)">◀ Prev</button>
+            <button class="ghost" id="btnNext" title="Next slide (→, Page Down or Space)">Next ▶</button>
+          </div>
+        </header>
+        <div class="slide-grid" id="slideGrid">
+          <div class="empty">
+            <p>Choose a song from <b>Songs</b>, look up a passage in <b>Bible</b>, or pick an item from the <b>Service</b> list.</p>
+            <p class="hint">Click a slide to put it on screen. Clickers and arrow keys move through slides.</p>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel live-side">
+        <div class="follow-banner" id="followBanner" hidden>
+          <span class="dot"></span><span id="followText">Following</span>
+          <button class="ghost sm" id="btnUnfollow">Stop</button>
+        </div>
+        <div class="mini">
+          <span class="tag live">ON SCREEN</span>
+          <canvas id="fohCanvas" width="640" height="360"></canvas>
+        </div>
+        <div class="next-box">
+          <span class="tag">NEXT</span>
+          <p id="nextPreview">—</p>
+        </div>
+        <div class="btn-row">
+          <button class="toggle" id="btnClearText" aria-pressed="false" title="Hide text, keep background (C)">Clear text <kbd>C</kbd></button>
+          <button class="toggle" id="btnBlack" aria-pressed="false" title="Black out the projector (B)">Black <kbd>B</kbd></button>
+        </div>
+        <div class="field">
+          <label>Show text on</label>
+          <div class="seg" id="modeSeg">
+            <button data-mode="both" aria-pressed="true">Both</button>
+            <button data-mode="foh" aria-pressed="false">Projector</button>
+            <button data-mode="stream" aria-pressed="false">Stream</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Background</label>
+          <div class="swatches" id="bgSwatches"></div>
+        </div>
+        <div class="field">
+          <label for="fontSel">Text</label>
+          <div class="text-ctl">
+            <select id="fontSel"></select>
+            <input type="range" id="fontScale" min="0.6" max="1.4" step="0.05" value="1" aria-label="Text size">
+          </div>
+          <div class="checks">
+            <label><input type="checkbox" id="optUpper"> All caps</label>
+            <label><input type="checkbox" id="optShadow" checked> Shadow</label>
+          </div>
+        </div>
+        <div class="field">
+          <label>Output windows</label>
+          <div class="out-rows">
+            <div class="out-row"><span>Projector</span><select id="fohMonitor"></select></div>
+            <div class="out-row"><span>Stage</span><select id="stageMonitor"></select></div>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- STAGE: confidence monitor -->
+    <section class="view" id="view-stage" data-view="stage" hidden>
+      <section class="panel stage-preview">
+        <header class="panel-head"><h2>Stage display preview</h2><span class="hint">What singers and the preacher see</span></header>
+        <div class="stage-frame"><iframe src="stage.html" title="Stage display preview" tabindex="-1"></iframe></div>
+      </section>
+      <aside class="panel stage-ctl">
+        <div class="field">
+          <label for="stageMsg">Message to stage</label>
+          <textarea id="stageMsg" rows="2" placeholder="e.g. Parent of child #104 needed in nursery"></textarea>
+          <div class="chips" id="msgChips"></div>
+          <div class="btn-row">
+            <button class="primary" id="btnSendMsg">Send</button>
+            <button class="ghost" id="btnClearMsg">Clear message</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="timerTitle">Timer</label>
+          <input id="timerTitle" value="Sermon" aria-label="Timer title">
+          <div class="timer-big" id="timerReadout">0:00</div>
+          <div class="seg" id="timerDir">
+            <button data-dir="down" aria-pressed="true">Count down</button>
+            <button data-dir="up" aria-pressed="false">Count up</button>
+          </div>
+          <div class="chips" id="timerPresets"></div>
+          <div class="btn-row">
+            <button class="primary" id="btnTimerStart">Start</button>
+            <button class="ghost" id="btnTimerReset">Reset</button>
+          </div>
+        </div>
+        <div class="field checks">
+          <label><input type="checkbox" id="optStageClock" checked> Show clock</label>
+          <label><input type="checkbox" id="optStageNext" checked> Show next slide</label>
+        </div>
+      </aside>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="view" id="view-settings" data-view="settings" hidden>
+      <div class="settings-grid">
+        <section class="panel card">
+          <h2>Streaming</h2>
+          <div class="field"><label for="stPlatform">Platform</label>
+            <select id="stPlatform">
+              <option value="youtube">YouTube Live</option>
+              <option value="facebook">Facebook Live</option>
+              <option value="twitch">Twitch</option>
+              <option value="custom">Custom RTMP / SRT</option>
+            </select>
+          </div>
+          <div class="field"><label for="stServer">Server URL</label><input id="stServer" spellcheck="false"></div>
+          <div class="field"><label for="stKey">Stream key</label><input id="stKey" type="password" spellcheck="false" autocomplete="off"></div>
+          <div class="field"><label for="stBitrate">Video bitrate (kbps)</label><input id="stBitrate" type="number" min="1000" max="12000" step="500" value="4500"></div>
+          <div class="field"><label for="stFfmpeg">ffmpeg location <span class="hint">(optional)</span></label>
+            <div class="search-row"><input id="stFfmpeg" placeholder="Uses ffmpeg on PATH" spellcheck="false"><button class="ghost" id="btnFfmpeg">Check</button></div>
+            <p class="hint" id="ffmpegStatus">Streaming uses ffmpeg, which keeps this app small. Install it once with <code>winget install ffmpeg</code>.</p>
+          </div>
+        </section>
+        <section class="panel card">
+          <h2>Output &amp; recording</h2>
+          <div class="field"><label for="stRes">Program resolution</label>
+            <select id="stRes"><option value="1280x720">1280 × 720 (lighter)</option><option value="1920x1080">1920 × 1080</option></select>
+          </div>
+          <div class="field"><label for="stFps">Frame rate</label>
+            <select id="stFps"><option value="30">30 fps</option><option value="60">60 fps</option></select>
+          </div>
+          <div class="field"><label>Recordings</label>
+            <p class="hint">Saved to <b>Videos\AetherCast</b> as MP4 (or WebM on older WebView2).</p>
+            <button class="ghost" id="btnOpenRecs">Open recordings folder</button>
+          </div>
+          <h2>Presentation</h2>
+          <div class="field"><label for="stLines">Max lines per lyric slide</label>
+            <select id="stLines"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select>
+          </div>
+        </section>
+        <section class="panel card" id="libraryCard">
+          <h2>Shared song library</h2>
+          <p class="hint">Keep the song library in a folder that OneDrive, iCloud Drive, Dropbox or a network share syncs, and every AetherCast computer, Mac or Windows, gets the same songs. Edits merge; the newest change wins. Saved services go in its <b>Services</b> folder.</p>
+          <div class="field"><label>Folder</label>
+            <div class="search-row"><input id="libFolder" readonly placeholder="Not shared"><button class="ghost" id="btnLibChoose">Choose…</button><button class="ghost danger" id="btnLibStop">Stop</button></div>
+          </div>
+          <p class="hint" id="libStatus"></p>
+        </section>
+        <section class="panel card" id="linkCard">
+          <h2>Phone remote &amp; linked desks</h2>
+          <label class="toggle-row"><input type="checkbox" id="lkEnabled"> <span><b>Let phones and other desks connect</b><br><span class="hint">Anyone on this network with the PIN can control slides, the switcher and the stage timer.</span></span></label>
+          <div class="lk-grid">
+            <div class="field"><label for="lkName">Desk name</label><input id="lkName" placeholder="Booth PC" maxlength="40"></div>
+            <div class="field"><label for="lkPort">Port</label><input id="lkPort" type="number" min="1024" max="65535" value="7420"></div>
+            <div class="field"><label for="lkPin">PIN</label><div class="search-row"><input id="lkPin" maxlength="8" spellcheck="false" inputmode="numeric"><button class="ghost sm" id="lkNewPin" title="Make a new PIN">New</button></div></div>
+          </div>
+          <div class="lk-remote" id="lkRemote" hidden>
+            <div class="lk-qr" id="lkQr" aria-label="QR code for the phone remote"></div>
+            <div class="lk-urls">
+              <p><b>Phone remote</b>: scan the code, or open one of these on a phone on the same Wi-Fi:</p>
+              <ul id="lkUrls"></ul>
+              <p class="hint">Companion / Stream Deck and other tools use the same address. See docs/AETHERLINK.md.</p>
+            </div>
+          </div>
+          <p class="hint" id="lkStatus"></p>
+          <h2>Follow another desk</h2>
+          <p class="hint">Linked desks run one show: this computer shows the lead desk's live slide on its own projector, stream and stage display, and its slide keys move the lead. Video and audio stay separate.</p>
+          <div class="btn-row"><button class="ghost" id="lkFind">Find desks on this network</button></div>
+          <ul class="list lk-peers" id="lkPeers"></ul>
+          <div class="field"><label for="lkUrl">Lead desk address and PIN</label>
+            <div class="search-row"><input id="lkUrl" placeholder="http://192.168.1.20:7420" spellcheck="false"><input id="lkLeadPin" placeholder="PIN" maxlength="8" style="max-width:80px"><button class="primary" id="lkFollow">Follow</button></div>
+          </div>
+          <p class="hint" id="lkFollowStatus"></p>
+          <div class="btn-row" id="lkFollowActions" hidden>
+            <button class="ghost" id="lkCopyService">Copy service from lead</button>
+            <button class="ghost danger" id="lkStop">Stop following</button>
+          </div>
+        </section>
+        <section class="panel card">
+          <h2>Keyboard</h2>
+          <table class="keys">
+            <tr><td><kbd>Space</kbd></td><td>Cut (Live) · Next slide (Present)</td></tr>
+            <tr><td><kbd>Enter</kbd></td><td>Auto transition</td></tr>
+            <tr><td><kbd>1</kbd>–<kbd>9</kbd></td><td>Put input on preview</td></tr>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>1</kbd>–<kbd>9</kbd></td><td>Cut input to air</td></tr>
+            <tr><td><kbd>→</kbd> <kbd>PgDn</kbd></td><td>Next slide</td></tr>
+            <tr><td><kbd>←</kbd> <kbd>PgUp</kbd></td><td>Previous slide</td></tr>
+            <tr><td><kbd>C</kbd> / <kbd>B</kbd></td><td>Clear text / Black screen</td></tr>
+            <tr><td><kbd>F9</kbd></td><td>Fade to black</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td>Clear all overlays</td></tr>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>R</kbd></td><td>Start / stop recording</td></tr>
+            <tr><td><kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>4</kbd></td><td>Switch workspace</td></tr>
+          </table>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span id="stRes2">720p30</span>
+    <span id="stAudio">Audio: off</span>
+    <span id="stStatus" class="grow"></span>
+    <span class="hint">Space Cut · Enter Auto · ←/→ Slides · C Clear · B Black</span>
+  </footer>
+
+  <!-- Dialogs -->
+  <dialog id="songDialog" class="dlg wide">
+    <form method="dialog" id="songForm">
+      <h2 id="songDlgTitle">New song</h2>
+      <div class="grid-2">
+        <div class="field"><label for="sgTitle">Title</label><input id="sgTitle" required></div>
+        <div class="field"><label for="sgAuthor">Author</label><input id="sgAuthor"></div>
+        <div class="field"><label for="sgKey">Key</label><input id="sgKey" maxlength="4"></div>
+        <div class="field"><label for="sgCcli">CCLI #</label><input id="sgCcli"></div>
+      </div>
+      <div class="field"><label for="sgLyrics">Lyrics <span class="hint">— blank line between sections; start a section with “Verse 1”, “Chorus”, “Bridge”…</span></label>
+        <textarea id="sgLyrics" rows="14" spellcheck="false"></textarea></div>
+      <div class="dlg-foot">
+        <button type="button" class="ghost danger" id="sgDelete">Delete</button>
+        <span class="spacer"></span>
+        <button type="button" class="ghost" value="cancel" id="sgCancel">Cancel</button>
+        <button type="submit" class="primary" value="save">Save song</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="inputDialog" class="dlg">
+    <form method="dialog">
+      <h2>Add input</h2>
+      <div class="type-grid" id="inputTypes"></div>
+      <div class="field" id="camField" hidden><label for="camSelect">Camera / capture card</label><select id="camSelect"></select></div>
+      <div class="dlg-foot"><span class="spacer"></span><button class="ghost" value="cancel">Close</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="overlayDialog" class="dlg">
+    <form method="dialog" id="overlayForm">
+      <h2 id="ovTitle">Overlay</h2>
+      <div id="ovBody"></div>
+      <div class="dlg-foot"><span class="spacer"></span><button class="primary" value="ok">Done</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="textDialog" class="dlg">
+    <form method="dialog" id="textForm">
+      <h2>Text slide</h2>
+      <div class="field"><label for="txTitle">Title</label><input id="txTitle" placeholder="Welcome" required></div>
+      <div class="field"><label for="txBody">Slides <span class="hint">— blank line starts a new slide</span></label><textarea id="txBody" rows="8"></textarea></div>
+      <div class="dlg-foot"><span class="spacer"></span><button type="button" class="ghost" id="txCancel">Cancel</button><button class="primary" value="ok">Add to service</button></div>
+    </form>
+  </dialog>
+
+  <input type="file" id="filePick" hidden>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+---
+import { facts } from '../content';
+---
+<div class="facts" aria-label="At a glance">
+  <div class="wrap grid">
+    {facts.map((f) => (
+      <div class="fact"><strong data-count={f.n}>{f.n}</strong><span>{f.label}</span></div>
+    ))}
+  </div>
+</div>
+
+<style>
+  .facts { border-block: 1px solid var(--line); margin-top: 60px; background: var(--bg); position: relative; }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .fact { padding: 26px 18px 26px 0; display: flex; flex-direction: column; gap: 4px; }
+  .fact + .fact { padding-left: 18px; border-left: 1px solid var(--line); }
+  strong { font: 800 40px/1 var(--display); font-stretch: 120%; font-variant-numeric: tabular-nums; }
+  span { color: var(--ink-2); font-size: 15px; }
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .fact:nth-child(3) { padding-left: 0; border-left: 0; }
+    .fact:nth-child(n+3) { border-top: 1px solid var(--line); }
+  }
+  @media (max-width: 560px) { strong { font-size: 32px; } }
+</style>

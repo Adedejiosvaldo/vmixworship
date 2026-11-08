@@ -82,8 +82,20 @@ public final class FusionEngine: ObservableObject {
     @Published public var lowerThirdSubtitle: String = ""
     @Published public var lowerThirdBadge: String = ""
     
+    /// Set while following a linked desk: slide keys drive the lead desk instead.
+    public var slideForwarder: ((String) -> Void)?
+    
     /// Starts with an empty schedule; schedules come from the open setup file.
     public init() {}
+    
+    /// Shows a slide received from a linked lead desk (no schedule changes).
+    public func showLinked(item: ScheduleItem?, clear: Bool, black: Bool) {
+        activeItem = item
+        activeSlide = item?.currentSlide
+        isTextCleared = clear
+        isBlackout = black
+        updateLowerThirdFormatted()
+    }
     
     // MARK: - Schedule editing
     
@@ -214,6 +226,7 @@ public final class FusionEngine: ObservableObject {
     }
     
     public func nextSlide() {
+        if let forward = slideForwarder { forward("slide.next"); return }
         guard let item = activeItem else { return }
         let nextIdx = item.activeSlideIndex + 1
         if nextIdx < item.slides.count {
@@ -229,6 +242,7 @@ public final class FusionEngine: ObservableObject {
     }
     
     public func previousSlide() {
+        if let forward = slideForwarder { forward("slide.prev"); return }
         guard let item = activeItem else { return }
         let prevIdx = item.activeSlideIndex - 1
         if prevIdx >= 0 {

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Main control window and the projector / stage output windows",
+  "windows": ["main", "foh", "stage"],
+  "permissions": ["core:default"]
+}

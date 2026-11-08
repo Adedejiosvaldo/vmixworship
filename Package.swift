@@ -25,7 +25,8 @@ let package = Package(
             ],
             path: "Sources/AetherCast",
             resources: [
-                .copy("Resources/bible.sqlite")
+                .copy("Resources/bible.sqlite"),
+                .copy("Resources/remote.html")
             ],
             swiftSettings: [
                 .enableExperimentalFeature("StrictConcurrency")

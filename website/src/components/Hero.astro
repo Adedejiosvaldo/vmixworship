@@ -1,0 +1,63 @@
+---
+import { DOWNLOAD_URL } from '../content';
+import Demo from './Demo.astro';
+---
+<section class="hero" id="top">
+  <!-- Parallax sky: projector beams and glows drift at different depths -->
+  <div class="sky" aria-hidden="true">
+    <div class="beam b1" data-speed="0.35"></div>
+    <div class="beam b2" data-speed="0.55"></div>
+    <div class="glow g1" data-speed="0.2"></div>
+    <div class="glow g2" data-speed="0.7"></div>
+    <div class="dust" data-speed="0.45"></div>
+  </div>
+
+  <div class="wrap copy">
+    <span class="eyebrow" data-speed="0.12">For church media teams</span>
+    <h1 class="headline">
+      <span class="ln" data-speed="0.18">Run the whole</span>
+      <span class="ln" data-speed="0.1">service from</span>
+      <span class="ln" data-speed="0.03">one desk.</span>
+    </h1>
+    <p class="lede">Lyrics, scripture, the sanctuary projector, the stage monitor, camera switching, recording and the livestream, in one app that a single volunteer can drive.</p>
+    <div class="ctas">
+      <a class="btn solid" href={DOWNLOAD_URL}>Download for Windows <small>10 / 11</small></a>
+      <a class="btn" href={DOWNLOAD_URL}>Mac <small>Apple silicon</small></a>
+      <span class="fine">Bible works offline · 11 translations</span>
+    </div>
+  </div>
+
+  <div class="wrap stage-wrap">
+    <Demo />
+  </div>
+</section>
+
+<style>
+  .hero { position: relative; padding-block: 40px 28px; isolation: isolate; }
+  .copy { display: grid; gap: 26px; position: relative; }
+  .headline { display: flex; flex-direction: column; }
+  .ln { display: block; }
+  .ctas { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .fine { font: 400 13px var(--mono); color: var(--ink-2); }
+  .stage-wrap { margin-top: 44px; perspective: 1400px; }
+
+  .sky { position: absolute; inset: -80px 0 30% 0; z-index: -1; overflow: hidden; pointer-events: none; }
+  .beam {
+    position: absolute; top: -10%; width: 46vw; height: 130%;
+    background: linear-gradient(180deg, var(--beam), transparent 75%);
+    clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%);
+    filter: blur(6px);
+  }
+  .b1 { right: -6vw; transform-origin: top; rotate: 14deg; }
+  .b2 { right: 22vw; width: 30vw; rotate: -10deg; opacity: .7; background: linear-gradient(180deg, var(--beam-2), transparent 70%); }
+  .glow { position: absolute; border-radius: 50%; filter: blur(60px); }
+  .g1 { width: 520px; height: 520px; right: 4%; top: 6%; background: var(--beam); }
+  .g2 { width: 340px; height: 340px; right: 36%; top: 48%; background: var(--beam-2); }
+  .dust {
+    position: absolute; inset: 0;
+    background-image: radial-gradient(var(--line) 1px, transparent 1.4px);
+    background-size: 34px 34px;
+    mask-image: linear-gradient(180deg, #000, transparent 80%);
+    opacity: .7;
+  }
+</style>

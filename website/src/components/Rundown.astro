@@ -1,0 +1,56 @@
+---
+import { rundown } from '../content';
+---
+<section class="wrap block" id="features">
+  <div class="stack intro">
+    <span class="eyebrow">Sunday rundown</span>
+    <h2>Everything the service needs, in the order you need it.</h2>
+  </div>
+  <div class="layout">
+    <!-- Sticky service clock: follows the row you are reading -->
+    <aside class="rail" aria-hidden="true">
+      <div class="clock">
+        <span class="time" data-clock-time>{rundown[0].time}</span>
+        <span class="cue" data-clock-cue>{rundown[0].cue}</span>
+        <div class="track"><div class="fill" data-clock-fill></div></div>
+      </div>
+    </aside>
+    <div class="rows">
+      {rundown.map((r) => (
+        <article class="row" data-time={r.time} data-cue={r.cue}>
+          <span class="tc">{r.time} · {r.cue.toUpperCase()}</span>
+          <div class="stack">
+            <h3>{r.title}</h3>
+            <p>{r.body}</p>
+            {r.verse && <p class="verse">{r.verse.text}<cite>{r.verse.cite}</cite></p>}
+          </div>
+          <ul>{r.tags.map((t) => <li>{t}</li>)}</ul>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .intro { margin-bottom: 40px; }
+  .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 48px; align-items: start; }
+  .rail { position: sticky; top: 18vh; }
+  .clock { display: flex; flex-direction: column; gap: 8px; }
+  .time { font: 500 clamp(56px, 6vw, 84px)/1 var(--mono); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+  .cue { font: 500 13px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--amber-ink); }
+  .track { height: 3px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+  .fill { height: 100%; width: 100%; background: var(--amber); transform-origin: left; transform: scaleX(0.14); }
+  .rows { border-top: 1px solid var(--ink); }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .8fr); gap: 32px; padding-block: 34px; border-bottom: 1px solid var(--line); align-items: start; }
+  .tc { grid-column: 1 / -1; font: 500 13px var(--mono); color: var(--amber-ink); font-variant-numeric: tabular-nums; }
+  .row p { color: var(--ink-2); }
+  ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 7px; align-content: start; }
+  li { font: 500 12.5px var(--mono); border: 1px solid var(--line); border-radius: 99px; padding: 5px 11px; }
+  .verse { font: italic 500 21px/1.45 var(--verse); color: var(--ink) !important; }
+  cite { display: block; font: 500 12px var(--mono); font-style: normal; color: var(--ink-2); margin-top: 6px; letter-spacing: .06em; }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; gap: 0; }
+    .rail { display: none; }
+    .row { grid-template-columns: 1fr; gap: 12px; }
+  }
+</style>

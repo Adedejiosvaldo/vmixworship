@@ -1,0 +1,10 @@
+{
+  "name": "aethercast-studio",
+  "version": "1.0.0",
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "main": "src/main.js",
+  "license": "MIT",
+  "scripts": { "test": "node --test test/*.test.js" },
+  "dependencies": { "@companion-module/base": "~1.10.0" }
+}

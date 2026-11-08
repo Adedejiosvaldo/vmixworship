@@ -1,0 +1,22 @@
+/* Confidence monitor: maximum legibility from across a stage. */
+:root { color-scheme: dark; --fg: #f4f4f2; --muted: #8a8d94; --amber: #f2b54a; --red: #ff4a3d; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; color: var(--fg); font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+.stage { height: 100vh; display: grid; grid-template-rows: auto auto 1fr auto; padding: 2.2vh 3vw; gap: 1.6vh; }
+.top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.clock { font-size: 6.2vh; font-weight: 600; font-variant-numeric: tabular-nums; }
+.item { font-size: 2.8vh; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.timer { justify-self: end; text-align: right; display: flex; flex-direction: column; }
+.t-title { font-size: 2vh; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.t-val { font-size: 6.2vh; font-weight: 700; font-variant-numeric: tabular-nums; }
+.timer.over .t-val { color: var(--red); }
+.timer.warn .t-val { color: var(--amber); }
+.message { background: var(--amber); color: #111; font-size: 4.4vh; font-weight: 700; padding: 1.2vh 2vw; border-radius: 1vh; text-align: center; animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .78; } }
+.label { font-size: 2.2vh; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; margin-bottom: .8vh; }
+.current { display: flex; flex-direction: column; min-height: 0; border-top: 2px solid #222; padding-top: 1.4vh; }
+.current .text { flex: 1; font-size: 7.4vh; line-height: 1.18; font-weight: 600; white-space: pre-line; overflow: hidden; }
+.current .text.cleared { color: var(--muted); font-style: italic; font-size: 4vh; }
+.next { border-top: 2px solid #222; padding-top: 1.2vh; max-height: 26vh; overflow: hidden; }
+.next .text { font-size: 4.2vh; line-height: 1.2; color: #c9cbcf; white-space: pre-line; }
+.next[hidden] { display: none; }

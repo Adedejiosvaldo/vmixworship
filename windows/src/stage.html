@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stage Display</title>
+  <link rel="stylesheet" href="css/stage.css">
+</head>
+<body>
+  <div class="stage">
+    <header class="top">
+      <div class="clock" id="clock">--:--</div>
+      <div class="item" id="item"></div>
+      <div class="timer" id="timer"><span class="t-title" id="timerTitle"></span><span class="t-val" id="timerVal"></span></div>
+    </header>
+    <div class="message" id="message" hidden></div>
+    <main class="current">
+      <div class="label" id="curLabel">Current</div>
+      <div class="text" id="curText"></div>
+    </main>
+    <section class="next" id="nextBox">
+      <div class="label" id="nextLabel">Next</div>
+      <div class="text" id="nextText"></div>
+    </section>
+  </div>
+  <script type="module" src="js/stage.js"></script>
+</body>
+</html>
