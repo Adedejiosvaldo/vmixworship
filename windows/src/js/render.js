@@ -1,4 +1,5 @@
 // Shared drawing for slides, motion backgrounds and lower thirds.
+import { bitmapNow } from './media.js';
 // Used by the projector window, the switcher's program feed and the previews,
 // so what the operator sees is exactly what goes out.
 
@@ -180,6 +181,19 @@ function applyCase(text, style) {
   return style.upper ? text.toUpperCase() : text;
 }
 
+/** Imported slide image (PDF / PowerPoint page), letterboxed on black. Returns true if drawn. */
+export function drawSlideMedia(ctx, w, h, slide, alpha = 1) {
+  const img = slide?.media ? bitmapNow(slide.media) : null;
+  if (!img || alpha <= 0) return false;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, w, h);
+  drawContain(ctx, img, 0, 0, w, h, img.width, img.height);
+  ctx.restore();
+  return true;
+}
+
 /** Full-screen slide text (projector + "Slides" switcher input). */
 export function drawSlideText(ctx, w, h, slide, style = DEFAULT_STYLE, alpha = 1) {
   if (!slide || !slide.text || alpha <= 0) return;
@@ -276,7 +290,9 @@ export function drawProjector(ctx, w, h, pres, t, textAlpha = 1, slideOverride) 
   }
   drawBackground(ctx, w, h, pres.bg, t);
   if (pres.clear || pres.mode === 'stream') return;
-  drawSlideText(ctx, w, h, slideOverride ?? pres.slide, pres.style, textAlpha);
+  const slide = slideOverride ?? pres.slide;
+  drawSlideMedia(ctx, w, h, slide, textAlpha);
+  if (!slide?.media || slide.text) drawSlideText(ctx, w, h, slide, pres.style, textAlpha);
 }
 
 export function formatClock(date = new Date()) {

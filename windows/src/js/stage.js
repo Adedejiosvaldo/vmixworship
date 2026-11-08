@@ -28,7 +28,8 @@ function render() {
     cur.textContent = pres.slide ? 'Text cleared' : 'Nothing on screen';
     cur.className = 'text cleared';
   } else {
-    cur.textContent = pres.slide.text + (pres.slide.ref ? `\n— ${pres.slide.ref}` : '');
+    cur.textContent = (pres.slide.text || (pres.slide.media ? `[${pres.slide.label} — image slide]` : ''))
+      + (pres.slide.ref ? `\n— ${pres.slide.ref}` : '');
     cur.className = 'text';
   }
   fitText(cur, 7.4);

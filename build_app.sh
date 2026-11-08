@@ -15,6 +15,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/AetherCast "$APP/Contents/MacOS/AetherCast"
 cp Support/Info.plist "$APP/Contents/Info.plist"
 cp Sources/AetherCast/Resources/bible.sqlite "$APP/Contents/Resources/bible.sqlite"
+cp Sources/AetherCast/Resources/remote.html "$APP/Contents/Resources/remote.html"
 
 # App icon: draw at 1024 px, then scale to every size macOS wants.
 ICONSET=$(mktemp -d)/AppIcon.iconset

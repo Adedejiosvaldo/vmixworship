@@ -15,6 +15,52 @@ function syncTimerUi() {
   $('timerTitle').value = t.title;
 }
 
+// Timer actions, shared by the buttons and the remote control.
+export function startTimer() {
+  const t = timer();
+  if (t.running) return;
+  t.startedAt = Date.now();
+  t.running = true;
+  pushPres();
+  syncTimerUi();
+}
+
+export function pauseTimer() {
+  const t = timer();
+  if (!t.running) return;
+  t.accumulated += Date.now() - t.startedAt;
+  t.running = false;
+  pushPres();
+  syncTimerUi();
+}
+
+export function resetTimer() {
+  Object.assign(timer(), { accumulated: 0, running: false });
+  pushPres();
+  syncTimerUi();
+}
+
+export function setTimer({ minutes, countDown, title } = {}) {
+  const t = timer();
+  if (minutes != null) {
+    const m = Number(minutes);
+    if (!Number.isFinite(m) || m < 0 || m > 600) throw new Error('minutes must be between 0 and 600');
+    t.durationMs = m * 60000;
+  }
+  if (countDown != null) t.countDown = Boolean(countDown);
+  if (title != null) t.title = String(title).slice(0, 60);
+  Object.assign(t, { accumulated: 0, running: false });
+  pushPres();
+  syncTimerUi();
+}
+
+export function setStageMessage(text) {
+  pres.stage.message = String(text || '').slice(0, 200);
+  const box = document.getElementById('stageMsg');
+  if (box) box.value = pres.stage.message;
+  pushPres();
+}
+
 export function tickStageUi() {
   const v = timerValue(timer());
   const r = $('timerReadout');
@@ -36,23 +82,8 @@ export function initStage() {
     });
     $('timerPresets').append(b);
   }
-  $('btnTimerStart').addEventListener('click', () => {
-    const t = timer();
-    if (t.running) {
-      t.accumulated += Date.now() - t.startedAt;
-      t.running = false;
-    } else {
-      t.startedAt = Date.now();
-      t.running = true;
-    }
-    pushPres();
-    syncTimerUi();
-  });
-  $('btnTimerReset').addEventListener('click', () => {
-    Object.assign(timer(), { accumulated: 0, running: false });
-    pushPres();
-    syncTimerUi();
-  });
+  $('btnTimerStart').addEventListener('click', () => (timer().running ? pauseTimer() : startTimer()));
+  $('btnTimerReset').addEventListener('click', resetTimer);
   for (const b of $('timerDir').children) {
     b.addEventListener('click', () => {
       timer().countDown = b.dataset.dir === 'down';
@@ -72,15 +103,8 @@ export function initStage() {
     b.addEventListener('click', () => { $('stageMsg').value = m; });
     $('msgChips').append(b);
   }
-  $('btnSendMsg').addEventListener('click', () => {
-    pres.stage.message = $('stageMsg').value.trim();
-    pushPres();
-  });
-  $('btnClearMsg').addEventListener('click', () => {
-    pres.stage.message = '';
-    $('stageMsg').value = '';
-    pushPres();
-  });
+  $('btnSendMsg').addEventListener('click', () => setStageMessage($('stageMsg').value.trim()));
+  $('btnClearMsg').addEventListener('click', () => setStageMessage(''));
   $('stageMsg').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();

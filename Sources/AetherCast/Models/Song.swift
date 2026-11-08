@@ -48,6 +48,8 @@ public struct Song: Identifiable, Hashable, Sendable, Codable {
     public var ccliNumber: String
     public var sections: [SongSection]
     public var defaultBackgroundMotionIndex: Int
+    /// Last edit time; the newer copy wins when libraries from two computers are merged.
+    public var updatedAt: Date?
     
     public init(
         id: UUID = UUID(),
@@ -57,7 +59,8 @@ public struct Song: Identifiable, Hashable, Sendable, Codable {
         tempo: Int = 72,
         ccliNumber: String = "",
         sections: [SongSection],
-        defaultBackgroundMotionIndex: Int = 0
+        defaultBackgroundMotionIndex: Int = 0,
+        updatedAt: Date? = nil
     ) {
         self.id = id
         self.title = title
@@ -67,5 +70,6 @@ public struct Song: Identifiable, Hashable, Sendable, Codable {
         self.ccliNumber = ccliNumber
         self.sections = sections
         self.defaultBackgroundMotionIndex = defaultBackgroundMotionIndex
+        self.updatedAt = updatedAt
     }
 }

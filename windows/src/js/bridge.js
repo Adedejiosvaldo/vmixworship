@@ -10,8 +10,8 @@ export const isNative = Boolean(T);
 const channel = new BroadcastChannel('aethercast');
 channel.unref?.(); // Node (unit tests) only: don't keep the process alive
 
-export function invoke(cmd, args) {
-  if (isNative) return T.core.invoke(cmd, args);
+export function invoke(cmd, args, options) {
+  if (isNative) return T.core.invoke(cmd, args, options);
   return mock(cmd, args);
 }
 
@@ -29,6 +29,13 @@ export function listen(event, handler) {
   });
   if (isNative) return T.event.listen(event, (e) => handler(e.payload));
   return Promise.resolve(() => {});
+}
+
+let versionPromise;
+/** The app's version (from tauri.conf.json). */
+export function appVersion() {
+  versionPromise ??= isNative ? T.app.getVersion().catch(() => 'dev') : Promise.resolve('preview');
+  return versionPromise;
 }
 
 // ---- storage helpers
@@ -110,7 +117,50 @@ async function mock(cmd, args = {}) {
       return null;
     case 'stream_start':
       throw new Error('Streaming needs the desktop app.');
+    case 'pick_open':
+      return browserPick(args.filters);
+    case 'pick_save':
+      return `browser-save:${args.fileName}`;
+    case 'pick_folder':
+      return null;
+    case 'file_read_text': {
+      const f = picked.get(args.path);
+      if (!f) throw new Error('File not found');
+      return f.text();
+    }
+    case 'file_read_bytes': {
+      const f = picked.get(args.path);
+      if (!f) throw new Error('File not found');
+      return f.arrayBuffer();
+    }
+    case 'file_write_text': {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([args.text], { type: 'application/json' }));
+      a.download = args.path.replace(/^browser-save:/, '');
+      a.click();
+      return null;
+    }
+    case 'file_mtime':
+      return null;
     default:
       throw new Error(`no mock for ${cmd}`);
   }
+}
+
+// Browser preview: a hidden file input stands in for the native open dialog.
+const picked = new Map();
+function browserPick(filters = []) {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = filters.flatMap((f) => f.extensions.map((e) => `.${e}`)).join(',');
+    input.onchange = () => {
+      const file = input.files[0];
+      if (!file) return resolve(null);
+      const key = `browser:${file.name}:${Date.now()}`;
+      picked.set(key, file);
+      resolve(key);
+    };
+    input.click();
+  });
 }

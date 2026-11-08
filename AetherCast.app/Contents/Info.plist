@@ -37,6 +37,7 @@
     <key>NSBonjourServices</key>
     <array>
         <string>_ndi._tcp</string>
+        <string>_aethercast._tcp</string>
     </array>
     <key>NSAppleEventsUsageDescription</key>
     <string>AetherCast asks Keynote or PowerPoint to export sermon decks as PDF so they can be shown as slides.</string>

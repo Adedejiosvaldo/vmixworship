@@ -16,6 +16,7 @@
       <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
     </nav>
     <div class="spacer"></div>
+    <button class="out-btn" id="btnLink" title="Phone remote and linked desks"><span class="dot"></span><span id="linkLabel">Remote</span></button>
     <div class="out-group" aria-label="Output windows">
       <button class="out-btn" id="btnFoh" title="Open the projector window on the selected display"><span class="dot"></span>Projector</button>
       <button class="out-btn" id="btnStageOut" title="Open the stage display window"><span class="dot"></span>Stage</button>
@@ -96,10 +97,17 @@
         </div>
 
         <div class="lib-pane" data-pane="schedule">
+          <div class="svc-head">
+            <input id="serviceTitle" class="title-input" aria-label="Service name" placeholder="Service name" spellcheck="false">
+            <button class="ghost sm" id="btnServiceOpen" title="Open a service file from Mac or Windows (Ctrl+O)">Open</button>
+            <button class="ghost sm" id="btnServiceSave" title="Save the service as a file (Ctrl+S)">Save</button>
+            <button class="ghost sm" id="btnServiceMore" title="More: recent files, Planning Center, slides, library" aria-haspopup="menu">⋯</button>
+          </div>
           <ol class="list schedule" id="scheduleList"></ol>
           <div class="pane-foot">
-            <button class="ghost" id="btnAddText">+ Text slide</button>
-            <button class="ghost danger" id="btnClearSchedule">Clear service</button>
+            <button class="ghost" id="btnAddText">+ Text</button>
+            <button class="ghost" id="btnAddDeck" title="Import a PDF or PowerPoint deck as slides">+ PDF / PowerPoint</button>
+            <button class="ghost danger" id="btnClearSchedule" title="Remove every item">Clear</button>
           </div>
         </div>
 
@@ -146,6 +154,10 @@
       </section>
 
       <aside class="panel live-side">
+        <div class="follow-banner" id="followBanner" hidden>
+          <span class="dot"></span><span id="followText">Following</span>
+          <button class="ghost sm" id="btnUnfollow">Stop</button>
+        </div>
         <div class="mini">
           <span class="tag live">ON SCREEN</span>
           <canvas id="fohCanvas" width="640" height="360"></canvas>
@@ -264,6 +276,36 @@
           <h2>Presentation</h2>
           <div class="field"><label for="stLines">Max lines per lyric slide</label>
             <select id="stLines"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select>
+          </div>
+        </section>
+        <section class="panel card" id="linkCard">
+          <h2>Phone remote &amp; linked desks</h2>
+          <label class="toggle-row"><input type="checkbox" id="lkEnabled"> <span><b>Let phones and other desks connect</b><br><span class="hint">Anyone on this network with the PIN can control slides, the switcher and the stage timer.</span></span></label>
+          <div class="lk-grid">
+            <div class="field"><label for="lkName">Desk name</label><input id="lkName" placeholder="Booth PC" maxlength="40"></div>
+            <div class="field"><label for="lkPort">Port</label><input id="lkPort" type="number" min="1024" max="65535" value="7420"></div>
+            <div class="field"><label for="lkPin">PIN</label><div class="search-row"><input id="lkPin" maxlength="8" spellcheck="false" inputmode="numeric"><button class="ghost sm" id="lkNewPin" title="Make a new PIN">New</button></div></div>
+          </div>
+          <div class="lk-remote" id="lkRemote" hidden>
+            <div class="lk-qr" id="lkQr" aria-label="QR code for the phone remote"></div>
+            <div class="lk-urls">
+              <p><b>Phone remote</b>: scan the code, or open one of these on a phone on the same Wi-Fi:</p>
+              <ul id="lkUrls"></ul>
+              <p class="hint">Companion / Stream Deck and other tools use the same address. See docs/AETHERLINK.md.</p>
+            </div>
+          </div>
+          <p class="hint" id="lkStatus"></p>
+          <h2>Follow another desk</h2>
+          <p class="hint">Linked desks run one show: this computer shows the lead desk's live slide on its own projector, stream and stage display, and its slide keys move the lead. Video and audio stay separate.</p>
+          <div class="btn-row"><button class="ghost" id="lkFind">Find desks on this network</button></div>
+          <ul class="list lk-peers" id="lkPeers"></ul>
+          <div class="field"><label for="lkUrl">Lead desk address and PIN</label>
+            <div class="search-row"><input id="lkUrl" placeholder="http://192.168.1.20:7420" spellcheck="false"><input id="lkLeadPin" placeholder="PIN" maxlength="8" style="max-width:80px"><button class="primary" id="lkFollow">Follow</button></div>
+          </div>
+          <p class="hint" id="lkFollowStatus"></p>
+          <div class="btn-row" id="lkFollowActions" hidden>
+            <button class="ghost" id="lkCopyService">Copy service from lead</button>
+            <button class="ghost danger" id="lkStop">Stop following</button>
           </div>
         </section>
         <section class="panel card">

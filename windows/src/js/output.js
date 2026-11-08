@@ -1,6 +1,6 @@
 // Front-of-house projector window: background + slide text, full screen.
 import { emit, listen } from './bridge.js';
-import { drawBackground, drawSlideText } from './render.js';
+import { drawBackground, drawSlideMedia, drawSlideText } from './render.js';
 
 const canvas = document.getElementById('out');
 const ctx = canvas.getContext('2d');
@@ -47,8 +47,14 @@ function frame(now) {
   if (pres.mode === 'stream') return; // stream-only: projector shows the background
   // Old text fades out while the new text fades in over the same background.
   const p = Math.min(1, (now - fadeStart) / FADE_MS);
-  if (p < 1 && prevSlide) drawSlideText(ctx, w, h, prevSlide, pres.style, 1 - p);
-  if (!pres.clear) drawSlideText(ctx, w, h, pres.slide, pres.style, p);
+  if (p < 1 && prevSlide) {
+    drawSlideMedia(ctx, w, h, prevSlide, 1 - p);
+    drawSlideText(ctx, w, h, prevSlide, pres.style, 1 - p);
+  }
+  if (!pres.clear) {
+    drawSlideMedia(ctx, w, h, pres.slide, p);
+    drawSlideText(ctx, w, h, pres.slide, pres.style, p);
+  }
 }
 requestAnimationFrame(frame);
 

@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#121316">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>AetherCast Remote</title>
+<!-- Served by both the Mac and Windows apps (docs/AETHERLINK.md). No external files: works without internet. -->
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #121316; --panel: #1b1c20; --card: #25272d; --hover: #2f3238; --line: rgba(255,255,255,.08);
+    --text: #eceef1; --text-2: #a9adb5; --muted: #6f737c;
+    --pgm: #e5322d; --pvw: #22a454; --ovl: #f2a33a; --accent: #4c8df0;
+    --font: -apple-system, "Segoe UI", system-ui, Roboto, sans-serif;
+    --mono: ui-monospace, "SF Mono", Consolas, monospace;
+    --pad: max(14px, env(safe-area-inset-left));
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 15px/1.4 var(--font); }
+  body { display: grid; grid-template-rows: auto auto 1fr auto; height: 100dvh; overflow: hidden; }
+  button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; cursor: pointer; touch-action: manipulation; }
+  button:active { transform: scale(.97); background: var(--hover); }
+  input, textarea { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; width: 100%; }
+  input:focus, textarea:focus { outline: 2px solid var(--accent); }
+  [hidden] { display: none !important; }
+
+  header { display: flex; align-items: center; gap: 10px; padding: calc(env(safe-area-inset-top) + 10px) var(--pad) 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+  header.ok .dot { background: var(--pvw); }
+  header.bad .dot { background: var(--pgm); }
+  header h1 { font-size: 15px; margin: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .air { font: 700 11px var(--font); letter-spacing: .08em; padding: 4px 7px; border-radius: 5px; background: var(--pgm); color: #fff; }
+
+  nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 8px var(--pad); background: var(--panel); }
+  nav button { padding: 9px 4px; border-radius: 9px; background: transparent; border-color: transparent; color: var(--text-2); font-size: 14px; }
+  nav button[aria-selected=true] { background: var(--card); color: var(--text); border-color: var(--line); }
+
+  main { overflow: auto; padding: 14px var(--pad); }
+  .view { display: flex; flex-direction: column; gap: 12px; }
+  .label { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .now { background: #000; border: 2px solid var(--pgm); border-radius: 14px; padding: 16px; min-height: 160px; display: flex; flex-direction: column; gap: 8px; }
+  .now .tag { align-self: flex-start; font: 700 10px var(--font); letter-spacing: .08em; background: var(--pgm); color: #fff; padding: 3px 6px; border-radius: 4px; }
+  .now .txt { font-size: 21px; font-weight: 600; line-height: 1.3; white-space: pre-line; }
+  .now .ref { color: var(--text-2); font-size: 13px; }
+  .now.cleared .txt { color: var(--muted); font-style: italic; font-size: 16px; }
+  .next { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; color: var(--text-2); white-space: pre-line; font-size: 14px; }
+  .next b { color: var(--pvw); font-size: 11px; letter-spacing: .08em; display: block; margin-bottom: 4px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .toggle[aria-pressed=true] { background: var(--pgm); border-color: var(--pgm); color: #fff; }
+
+  footer { padding: 10px var(--pad) calc(env(safe-area-inset-bottom) + 10px); background: var(--panel); border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+  footer button { padding: 20px 10px; font-size: 18px; font-weight: 700; }
+  footer .go { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .list button { width: 100%; text-align: left; display: flex; gap: 10px; align-items: center; }
+  .list .k { font: 700 10px var(--font); letter-spacing: .06em; color: var(--muted); width: 42px; flex: none; }
+  .list .live { border-color: var(--pgm); box-shadow: inset 4px 0 0 var(--pgm); }
+
+  .inputs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .inputs button { min-height: 70px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: 6px; text-align: left; font-size: 13px; position: relative; }
+  .inputs .n { font: 700 12px var(--mono); color: var(--muted); }
+  .inputs .is-pvw { border: 2px solid var(--pvw); }
+  .inputs .is-pgm { border: 2px solid var(--pgm); }
+  .inputs .t { position: absolute; top: 8px; right: 8px; font: 700 9px var(--font); letter-spacing: .06em; padding: 2px 4px; border-radius: 3px; color: #fff; }
+  .inputs .is-pvw .t { background: var(--pvw); }
+  .inputs .is-pgm .t { background: var(--pgm); }
+  .trans { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .trans button { padding: 18px 6px; font-weight: 700; letter-spacing: .05em; }
+  .trans .on { background: var(--pgm); border-color: var(--pgm); color: #fff; }
+  .ovl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ovl button { text-align: left; }
+  .ovl .on { border-color: var(--ovl); background: rgba(242,163,58,.16); color: var(--ovl); }
+
+  .timer { font: 600 52px var(--mono); text-align: center; padding: 10px; background: var(--panel); border-radius: 12px; border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .timer.over { color: var(--pgm); }
+  .timer.warn { color: var(--ovl); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { padding: 8px 12px; border-radius: 99px; font-size: 13px; }
+  .primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+  .login { max-width: 360px; margin: 10vh auto 0; display: flex; flex-direction: column; gap: 14px; text-align: center; }
+  .login input { text-align: center; font-size: 28px; letter-spacing: .3em; font-family: var(--mono); }
+  .err { color: #ff8a83; min-height: 1.4em; }
+  .empty { color: var(--muted); text-align: center; padding: 30px 10px; }
+</style>
+</head>
+<body>
+<header id="hdr"><span class="dot"></span><h1 id="deskName">AetherCast</h1><span class="air" id="recBadge" hidden>REC</span><span class="air" id="liveBadge" hidden>LIVE</span></header>
+<nav id="tabs" hidden>
+  <button data-v="slides" aria-selected="true">Slides</button>
+  <button data-v="service" aria-selected="false">Service</button>
+  <button data-v="switcher" aria-selected="false">Switcher</button>
+  <button data-v="stage" aria-selected="false">Stage</button>
+</nav>
+<main>
+  <form class="login" id="login" hidden>
+    <h2 style="margin:0">Enter the PIN</h2>
+    <p style="color:var(--text-2);margin:0">It's shown in AetherCast under Settings › Phone remote.</p>
+    <input id="pin" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN">
+    <button class="primary" type="submit">Connect</button>
+    <p class="err" id="loginErr"></p>
+  </form>
+
+  <section class="view" data-view="slides">
+    <div class="label" id="itemTitle">Nothing on screen</div>
+    <div class="now" id="now"><span class="tag">ON SCREEN</span><div class="txt" id="nowText">—</div><div class="ref" id="nowRef"></div></div>
+    <div class="next" id="next"><b>NEXT</b><span id="nextText">—</span></div>
+    <div class="row">
+      <button class="toggle" id="clear" aria-pressed="false">Clear text</button>
+      <button class="toggle" id="black" aria-pressed="false">Black screen</button>
+    </div>
+  </section>
+
+  <section class="view" data-view="service" hidden>
+    <ul class="list" id="service"></ul>
+  </section>
+
+  <section class="view" data-view="switcher" hidden>
+    <div class="label">Tap for preview · double-tap to cut to air</div>
+    <div class="inputs" id="inputs"></div>
+    <div class="trans">
+      <button id="cut">CUT</button>
+      <button id="auto">AUTO</button>
+      <button id="ftb">FTB</button>
+    </div>
+    <div class="label">Overlays</div>
+    <div class="ovl" id="overlays"></div>
+    <button id="clearOverlays">Clear all overlays</button>
+  </section>
+
+  <section class="view" data-view="stage" hidden>
+    <div class="label" id="timerTitle">Timer</div>
+    <div class="timer" id="timer">0:00</div>
+    <div class="trans">
+      <button id="tStart">Start</button>
+      <button id="tReset">Reset</button>
+      <button id="tSet">Set…</button>
+    </div>
+    <div class="chips" id="presets"></div>
+    <div class="label">Message to the stage</div>
+    <textarea id="msg" rows="2" placeholder="Type a message"></textarea>
+    <div class="chips" id="quick"></div>
+    <div class="row">
+      <button class="primary" id="send">Send</button>
+      <button id="clearMsg">Clear message</button>
+    </div>
+  </section>
+</main>
+<footer id="foot" hidden>
+  <button id="prev" aria-label="Previous slide">◀ Prev</button>
+  <button id="nextBtn" class="go" aria-label="Next slide">Next ▶</button>
+</footer>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  let pin = params.get('pin') || localStorage.getItem('aethercast-pin') || '';
+  let state = null;
+  let stateAt = 0;
+  let source = null;
+  let poll = null;
+
+  const buzz = () => navigator.vibrate && navigator.vibrate(8);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+  function setConn(ok) {
+    $('hdr').classList.toggle('ok', ok === true);
+    $('hdr').classList.toggle('bad', ok === false);
+  }
+
+  async function send(cmd, args = {}) {
+    buzz();
+    try {
+      const r = await fetch(`/api/command?pin=${encodeURIComponent(pin)}`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cmd, args }),
+      });
+      if (r.status === 401) return showLogin('The PIN changed. Enter the new one.');
+      const j = await r.json().catch(() => ({}));
+      if (!j.ok && j.error) flash(j.error);
+    } catch { setConn(false); }
+  }
+
+  let flashTimer;
+  function flash(text) {
+    const t = $('deskName');
+    const before = state?.name || 'AetherCast';
+    t.textContent = text;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { t.textContent = before; }, 2500);
+  }
+
+  // ------------------------------------------------------------ render
+  function fmt(sec) {
+    const neg = sec < 0; sec = Math.abs(sec);
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    const body = h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+    return (neg ? '-' : '') + body;
+  }
+
+  function render() {
+    if (!state) return;
+    $('deskName').textContent = state.name || 'AetherCast';
+    $('recBadge').hidden = !state.output?.recording;
+    $('liveBadge').hidden = !state.output?.streaming;
+    const p = state.presentation || {};
+    $('itemTitle').textContent = p.item ? `${p.item.title}${p.slide ? ` · ${p.slide.index + 1} / ${p.slide.count}` : ''}` : 'Nothing on screen';
+    const now = $('now');
+    const cleared = !p.slide || p.clear || p.black;
+    now.classList.toggle('cleared', cleared);
+    $('nowText').textContent = p.black ? 'Screen is black' : p.clear ? 'Text cleared' : p.slide ? (p.slide.text || (p.slide.image ? `${p.slide.label} (image slide)` : p.slide.label)) : 'Nothing on screen';
+    $('nowRef').textContent = !cleared && p.slide?.ref ? p.slide.ref : '';
+    $('nextText').textContent = p.next ? `${p.next.label ? p.next.label + ' — ' : ''}${p.next.text || ''}` : '—';
+    $('clear').setAttribute('aria-pressed', String(Boolean(p.clear)));
+    $('black').setAttribute('aria-pressed', String(Boolean(p.black)));
+
+    const list = $('service');
+    list.replaceChildren();
+    (state.service || []).forEach((item, i) => {
+      const li = el('li');
+      const b = el('button');
+      if (p.item && p.item.index === i) b.classList.add('live');
+      b.append(el('span', 'k', ({ song: 'SONG', scripture: 'BIBLE', text: 'TEXT', deck: 'DECK', slides: 'SLIDES' })[item.type] || item.type.toUpperCase()), el('span', null, item.title));
+      b.onclick = () => send('item.goto', { index: i });
+      li.append(b);
+      list.append(li);
+    });
+    if (!state.service?.length) list.append(el('li', 'empty', 'The service is empty.'));
+
+    const sw = state.switcher;
+    const inputs = $('inputs');
+    inputs.replaceChildren();
+    if (sw) {
+      sw.inputs.forEach((input) => {
+        const b = el('button');
+        const isPgm = input.number === sw.program;
+        const isPvw = input.number === sw.preview && !isPgm;
+        if (isPgm) b.classList.add('is-pgm');
+        if (isPvw) b.classList.add('is-pvw');
+        b.append(el('span', 'n', String(input.number)), el('span', null, input.name));
+        if (isPgm || isPvw) b.append(el('span', 't', isPgm ? 'PGM' : 'PVW'));
+        let last = 0;
+        b.onclick = () => {
+          const now2 = Date.now();
+          if (now2 - last < 350) send('switcher.cut', { input: input.number });
+          else send('switcher.preview', { input: input.number });
+          last = now2;
+        };
+        inputs.append(b);
+      });
+      $('ftb').classList.toggle('on', Boolean(sw.ftb));
+      const ov = $('overlays');
+      ov.replaceChildren();
+      sw.overlays.forEach((o) => {
+        const b = el('button', o.on ? 'on' : '', `${o.number} · ${o.name}${o.on ? ' (on)' : ''}`);
+        b.onclick = () => send('overlay.toggle', { number: o.number });
+        ov.append(b);
+      });
+    } else {
+      inputs.append(el('p', 'empty', 'This desk has no switcher.'));
+    }
+    renderTimer();
+  }
+
+  function renderTimer() {
+    const t = state?.stage?.timer;
+    if (!t) return;
+    let sec = t.seconds;
+    if (t.running) {
+      const elapsed = Math.floor((Date.now() - stateAt) / 1000);
+      sec = t.countDown ? sec - elapsed : sec + elapsed;
+    }
+    $('timerTitle').textContent = t.title || 'Timer';
+    const box = $('timer');
+    box.textContent = fmt(sec);
+    box.classList.toggle('over', t.countDown && sec < 0);
+    box.classList.toggle('warn', t.countDown && sec >= 0 && sec < 60);
+    $('tStart').textContent = t.running ? 'Pause' : 'Start';
+  }
+
+  // ------------------------------------------------------------ connection
+  function accept(json) {
+    try {
+      state = JSON.parse(json);
+      stateAt = Date.now();
+      setConn(true);
+      render();
+    } catch {}
+  }
+
+  function connect() {
+    source?.close();
+    clearInterval(poll);
+    const q = `pin=${encodeURIComponent(pin)}`;
+    if ('EventSource' in window) {
+      source = new EventSource(`/api/events?${q}`);
+      source.addEventListener('state', (e) => accept(e.data));
+      source.onerror = async () => {
+        setConn(false);
+        // EventSource can't see status codes: check whether the PIN was refused.
+        const r = await fetch(`/api/state?${q}`).catch(() => null);
+        if (r && r.status === 401) { source.close(); showLogin('That PIN is not right.'); }
+      };
+    } else {
+      poll = setInterval(async () => {
+        const r = await fetch(`/api/state?${q}`).catch(() => null);
+        if (r?.ok) accept(await r.text()); else setConn(false);
+      }, 1000);
+    }
+  }
+
+  function showLogin(error = '') {
+    $('login').hidden = false;
+    $('tabs').hidden = true;
+    $('foot').hidden = true;
+    document.querySelectorAll('.view').forEach((v) => { v.hidden = true; });
+    $('loginErr').textContent = error;
+    $('pin').value = '';
+    $('pin').focus();
+  }
+
+  async function start() {
+    const r = await fetch(`/api/state?pin=${encodeURIComponent(pin)}`).catch(() => null);
+    if (!r || r.status === 401) return showLogin(pin && r ? 'That PIN is not right.' : '');
+    localStorage.setItem('aethercast-pin', pin);
+    if (params.has('pin')) history.replaceState(null, '', location.pathname);
+    $('login').hidden = true;
+    $('tabs').hidden = false;
+    $('foot').hidden = false;
+    show(localStorage.getItem('aethercast-tab') || 'slides');
+    accept(await r.text());
+    connect();
+  }
+
+  function show(name) {
+    document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.v === name)));
+    document.querySelectorAll('.view').forEach((v) => { v.hidden = v.dataset.view !== name; });
+    localStorage.setItem('aethercast-tab', name);
+  }
+
+  // ------------------------------------------------------------ controls
+  $('login').onsubmit = (e) => { e.preventDefault(); pin = $('pin').value.trim(); start(); };
+  document.querySelectorAll('#tabs button').forEach((b) => { b.onclick = () => show(b.dataset.v); });
+  $('prev').onclick = () => send('slide.prev');
+  $('nextBtn').onclick = () => send('slide.next');
+  $('clear').onclick = () => send('text.clear');
+  $('black').onclick = () => send('screen.black');
+  $('cut').onclick = () => send('switcher.cut');
+  $('auto').onclick = () => send('switcher.auto');
+  $('ftb').onclick = () => send('switcher.ftb');
+  $('clearOverlays').onclick = () => send('overlay.clear');
+  $('tStart').onclick = () => send(state?.stage?.timer?.running ? 'timer.pause' : 'timer.start');
+  $('tReset').onclick = () => send('timer.reset');
+  $('tSet').onclick = () => {
+    const m = prompt('Minutes', '30');
+    if (m && !isNaN(Number(m))) send('timer.set', { minutes: Number(m) });
+  };
+  [5, 10, 25, 30, 40, 45].forEach((m) => {
+    const b = el('button', null, `${m} min`);
+    b.onclick = () => send('timer.set', { minutes: m });
+    $('presets').append(b);
+  });
+  ['Please wrap up', '5 minutes left', 'Repeat the chorus', 'Go to the bridge', 'Parent needed in nursery'].forEach((m) => {
+    const b = el('button', null, m);
+    b.onclick = () => { $('msg').value = m; };
+    $('quick').append(b);
+  });
+  $('send').onclick = () => send('stage.message', { text: $('msg').value.trim() });
+  $('clearMsg').onclick = () => { $('msg').value = ''; send('stage.message', { text: '' }); };
+  // Volume keys aren't available to web pages; arrow keys work with a Bluetooth keyboard or clicker.
+  addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); send('slide.next'); }
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); send('slide.prev'); }
+  });
+  setInterval(renderTimer, 500);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && $('login').hidden) connect(); });
+  start();
+})();
+</script>
+</body>
+</html>

@@ -3,8 +3,10 @@
 import { invoke, loadData, saveData } from './bridge.js';
 import { CANONICAL_BOOKS, formatReference, parseReference } from './bible-ref.js';
 import { BACKGROUNDS, FONTS, drawBackground, drawProjector } from './render.js';
-import { defaultSongs, searchSongs, sectionBadge, songToSlides, uid } from './songs.js';
-import { notify, pres, pushPres, settings } from './store.js';
+import { defaultSongs, isUuid, searchSongs, sectionBadge, songId, songToSlides, uid } from './songs.js';
+import { nowIso } from './interchange.js';
+import { mediaUrl } from './media.js';
+import { notify, pres, pushPres, saveSettings, settings } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -15,7 +17,10 @@ const el = (tag, cls, text) => {
 };
 
 let songs = [];
+let deletedSongs = []; // [{ id, at }] so a shared library doesn't bring deleted songs back
 let schedule = [];
+const libraryListeners = new Set();
+let slideForwarder = null; // set while following a linked desk
 let books = CANONICAL_BOOKS.map((name) => ({ name }));
 let translation = 'KJV';
 
@@ -65,6 +70,17 @@ function textItem(entry, scheduleId) {
   };
 }
 
+function deckItem(entry, scheduleId) {
+  return {
+    key: `deck:${entry.id}`,
+    kind: 'deck',
+    title: entry.title,
+    meta: `${entry.slides.length} slide${entry.slides.length === 1 ? '' : 's'}`,
+    slides: entry.slides.map((s, i) => ({ label: s.label || `Slide ${i + 1}`, text: s.text || '', media: s.media })),
+    scheduleId,
+  };
+}
+
 function itemFromSchedule(entry) {
   if (entry.type === 'song') {
     const song = songs.find((s) => s.id === entry.songId);
@@ -72,6 +88,7 @@ function itemFromSchedule(entry) {
   }
   if (entry.type === 'scripture') return scriptureItem(entry, entry.id);
   if (entry.type === 'text') return textItem(entry, entry.id);
+  if (entry.type === 'deck') return deckItem(entry, entry.id);
   return null;
 }
 
@@ -120,7 +137,13 @@ function prevScheduleItem() {
   return null;
 }
 
+/** While following a linked desk, slide keys drive the lead desk instead. */
+export function setSlideForwarder(fn) {
+  slideForwarder = fn;
+}
+
 export function nextSlide() {
+  if (slideForwarder) return slideForwarder('slide.next');
   // Nothing live yet: start the item that's open.
   if (!live || (current && live.key !== current.key && liveIndex < 0)) {
     if (current?.slides.length) setLive(current, 0);
@@ -135,6 +158,7 @@ export function nextSlide() {
 }
 
 export function prevSlide() {
+  if (slideForwarder) return slideForwarder('slide.prev');
   if (!live) return;
   if (liveIndex > 0) return setLive(live, liveIndex - 1);
   const prev = prevScheduleItem();
@@ -186,7 +210,14 @@ function renderSlides() {
     head.append(el('span', 'sl-badge', current.kind === 'song' ? sectionBadge(s.label) : current.kind === 'scripture' ? s.label : String(i + 1)));
     head.append(el('span', null, current.kind === 'song' ? s.label : ''));
     head.append(el('span', 'sl-n', String(i + 1)));
-    b.append(head, el('div', 'sl-text', s.text));
+    b.append(head);
+    if (s.media) {
+      const img = el('img', 'sl-img');
+      img.alt = s.label;
+      mediaUrl(s.media).then((url) => { img.src = url; });
+      b.append(img);
+    }
+    if (s.text || !s.media) b.append(el('div', 'sl-text', s.text));
     b.addEventListener('click', () => setLive(current, i));
     grid.append(b);
   });
@@ -235,7 +266,7 @@ function renderSchedule() {
     const li = el('li');
     if (current?.scheduleId === entry.id) li.classList.add('sel');
     if (live?.scheduleId === entry.id) li.classList.add('live-item');
-    const kind = { song: 'SONG', scripture: 'BIBLE', text: 'TEXT' }[entry.type];
+    const kind = { song: 'SONG', scripture: 'BIBLE', text: 'TEXT', deck: 'DECK' }[entry.type];
     const song = entry.type === 'song' ? songs.find((s) => s.id === entry.songId) : null;
     const title = song ? song.title : entry.title || entry.ref;
     const main = el('div', 'li-main');
@@ -280,6 +311,125 @@ function addToSchedule(entry) {
   saveSchedule();
 }
 
+// ------------------------------------------------------------------ API for other modules
+
+export function getSongs() {
+  return songs;
+}
+
+export function getDeletedSongs() {
+  return deletedSongs;
+}
+
+export function onLibraryChanged(fn) {
+  libraryListeners.add(fn);
+}
+
+function libraryChanged() {
+  saveData('songs', songs);
+  saveData('songs-deleted', deletedSongs);
+  for (const fn of libraryListeners) fn();
+}
+
+/** Replace the library. Sync listeners only hear about it when `notify` is set. */
+export function replaceLibrary(newSongs, newDeleted, { notify: tell = false } = {}) {
+  songs = newSongs;
+  deletedSongs = newDeleted;
+  if (tell) libraryChanged();
+  else {
+    saveData('songs', songs);
+    saveData('songs-deleted', deletedSongs);
+  }
+  if (current?.kind === 'song') refreshSlides();
+  renderSongs();
+  renderSchedule();
+}
+
+/** Add a song (online lyrics, Planning Center) or update the copy with the same title + author. */
+export function upsertSong(song) {
+  const norm = (x) => String(x || '').trim().toLowerCase();
+  const existing = songs.find((s) => s.id === song.id)
+    || songs.find((s) => norm(s.title) === norm(song.title) && norm(s.author) === norm(song.author));
+  if (existing) {
+    if (song.lyrics?.trim()) Object.assign(existing, { ...song, id: existing.id, updatedAt: nowIso() });
+    libraryChanged();
+    renderSongs();
+    return existing;
+  }
+  const added = { ...song, id: isUuid(song.id) ? song.id : songId(), updatedAt: nowIso() };
+  songs.push(added);
+  songs.sort((a, b) => a.title.localeCompare(b.title));
+  libraryChanged();
+  renderSongs();
+  return added;
+}
+
+export function getSchedule() {
+  return schedule;
+}
+
+export function getServiceTitle() {
+  return settings.serviceTitle || 'Service';
+}
+
+/** Replace the service, or append to it. */
+export function setSchedule(entries, { append = false, title } = {}) {
+  schedule = append ? [...schedule, ...entries] : entries;
+  if (title && !append) {
+    settings.serviceTitle = title;
+    saveSettings();
+    const input = document.getElementById('serviceTitle');
+    if (input) input.value = title;
+  }
+  saveSchedule();
+  if (!append && schedule.length) {
+    const first = itemFromSchedule(schedule[0]);
+    if (first) openItem(first);
+  }
+}
+
+export function addScheduleEntry(entry) {
+  addToSchedule(entry);
+  const item = itemFromSchedule(schedule[schedule.length - 1]);
+  if (item) openItem(item);
+}
+
+/** Remote control: take a service item live (index into the service order). */
+export function gotoItem(index, slide = 0) {
+  const entry = schedule[index];
+  const item = entry && itemFromSchedule(entry);
+  if (!item?.slides.length) throw new Error(`There is no service item ${index + 1}`);
+  current = item;
+  setLive(item, Math.max(0, Math.min(slide, item.slides.length - 1)));
+}
+
+/** Remote control: go to a slide of the live (or open) item. */
+export function gotoSlide(index) {
+  const item = live || current;
+  if (!item?.slides[index]) throw new Error(`There is no slide ${index + 1}`);
+  current = item;
+  setLive(item, index);
+}
+
+/** What's live, for the remote control and linked desks. */
+export function liveInfo() {
+  const itemIndex = live?.scheduleId ? schedule.findIndex((e) => e.id === live.scheduleId) : -1;
+  return {
+    itemIndex,
+    itemTitle: live?.title || '',
+    itemKind: live?.kind || '',
+    slideIndex: live ? liveIndex : -1,
+    slideCount: live?.slides.length || 0,
+  };
+}
+
+export function serviceSummary() {
+  return schedule.map((entry) => {
+    const song = entry.type === 'song' ? songs.find((s) => s.id === entry.songId) : null;
+    return { title: song ? song.title : entry.title || entry.ref || '', type: entry.type };
+  });
+}
+
 function saveSchedule() {
   saveData('schedule', schedule);
   renderSchedule();
@@ -318,13 +468,13 @@ function saveSongFromDialog() {
   };
   if (!data.title) return;
   let song = songs.find((s) => s.id === dlg.dataset.id);
-  if (song) Object.assign(song, data);
+  if (song) Object.assign(song, data, { updatedAt: nowIso() });
   else {
-    song = { id: uid(), ...data };
+    song = { id: songId(), ...data, updatedAt: nowIso() };
     songs.push(song);
   }
   songs.sort((a, b) => a.title.localeCompare(b.title));
-  saveData('songs', songs);
+  libraryChanged();
   openItem(songItem(song, current?.scheduleId));
   renderSongs();
   renderSchedule();
@@ -475,6 +625,8 @@ export async function initPresent(opts) {
     saveData('songs', songs);
   }
   schedule = await loadData('schedule', []);
+  deletedSongs = await loadData('songs-deleted', []);
+  migrateSongIds();
 
   try {
     const [b, trans] = await Promise.all([invoke('bible_books'), invoke('bible_translations')]);
@@ -506,8 +658,9 @@ export async function initPresent(opts) {
     const song = songs.find((s) => s.id === id);
     if (!song || !confirm(`Delete “${song.title}” from the library?`)) return;
     songs = songs.filter((s) => s.id !== id);
+    deletedSongs = [...deletedSongs.filter((d) => d.id !== id), { id, at: nowIso() }];
     schedule = schedule.filter((e) => e.songId !== id);
-    saveData('songs', songs);
+    libraryChanged();
     saveSchedule();
     $('songDialog').close();
     renderSongs();
@@ -577,10 +730,27 @@ export async function initPresent(opts) {
   $('optShadow').checked = pres.style.shadow;
   $('optShadow').addEventListener('change', (e) => { pres.style.shadow = e.target.checked; pushPres(); });
 
+  // A linked lead desk changed the live slide.
+  document.addEventListener('aether-follow-slide', syncToggles);
   drawSwatches();
   renderSongs();
   renderSchedule();
   syncToggles();
+}
+
+/** Songs share ids with the Mac app, which uses UUIDs; give older songs one. */
+function migrateSongIds() {
+  const renamed = new Map();
+  for (const song of songs) {
+    if (isUuid(song.id)) continue;
+    const id = songId();
+    renamed.set(song.id, id);
+    song.id = id;
+  }
+  if (!renamed.size) return;
+  for (const entry of schedule) if (renamed.has(entry.songId)) entry.songId = renamed.get(entry.songId);
+  saveData('songs', songs);
+  saveData('schedule', schedule);
 }
 
 /** Re-split song slides after "lines per slide" changes. */

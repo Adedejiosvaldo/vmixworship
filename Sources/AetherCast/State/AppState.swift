@@ -577,6 +577,7 @@ public enum SettingsSection: String, CaseIterable, Identifiable {
     case streaming = "Streaming"
     case recording = "Recording"
     case displays = "Displays"
+    case remote = "Remote & Link"
     case themes = "Themes"
     
     public var id: String { rawValue }
@@ -589,6 +590,7 @@ public enum SettingsSection: String, CaseIterable, Identifiable {
         case .streaming: return "antenna.radiowaves.left.and.right"
         case .recording: return "record.circle"
         case .displays: return "display.2"
+        case .remote: return "iphone.radiowaves.left.and.right"
         case .themes: return "paintpalette"
         }
     }

@@ -98,13 +98,17 @@ public final class SongStore: ObservableObject {
     public static let shared = SongStore()
     
     @Published public private(set) var songs: [Song] = []
+    /// Songs deleted on this computer, so a shared library doesn't bring them back.
+    public private(set) var deleted: [LibraryDeletion] = []
     
-    private var fileURL: URL {
+    private var folder: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("AetherCast", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("songs.json")
+        return dir
     }
+    private var fileURL: URL { folder.appendingPathComponent("songs.json") }
+    private var deletedURL: URL { folder.appendingPathComponent("songs-deleted.json") }
     
     public init() {
         if let data = try? Data(contentsOf: fileURL), let saved = try? JSONDecoder().decode([Song].self, from: data) {
@@ -112,14 +116,26 @@ public final class SongStore: ObservableObject {
         } else {
             songs = SongLibrary.shared.defaultSongs
         }
+        if let data = try? Data(contentsOf: deletedURL), let saved = try? JSONDecoder().decode([LibraryDeletion].self, from: data) {
+            deleted = saved
+        }
     }
     
     public func contains(title: String, author: String) -> Bool {
         songs.contains { $0.title.caseInsensitiveCompare(title) == .orderedSame && $0.author.caseInsensitiveCompare(author) == .orderedSame }
     }
     
+    /// Finds the library copy of a song: same id, else same title and author.
+    public func match(_ song: Song) -> Song? {
+        songs.first { $0.id == song.id }
+            ?? songs.first { $0.title.caseInsensitiveCompare(song.title) == .orderedSame
+                && $0.author.caseInsensitiveCompare(song.author) == .orderedSame }
+    }
+    
     @discardableResult
     public func save(_ song: Song) -> Song {
+        var song = song
+        song.updatedAt = Date()
         if let idx = songs.firstIndex(where: { $0.id == song.id }) {
             songs[idx] = song
         } else {
@@ -132,12 +148,46 @@ public final class SongStore: ObservableObject {
     
     public func delete(_ song: Song) {
         songs.removeAll { $0.id == song.id }
+        deleted.removeAll { $0.id == song.id.uuidString }
+        deleted.append(LibraryDeletion(id: song.id.uuidString, at: Interchange.isoString(Date())))
+        persist()
+    }
+    
+    /// Adds a song from another computer, or replaces the local copy if the incoming one is newer.
+    /// Returns the library copy to use.
+    @discardableResult
+    public func merge(_ incoming: Song) -> Song {
+        if let existing = match(incoming) {
+            let newer = (incoming.updatedAt ?? .distantPast) > (existing.updatedAt ?? .distantPast)
+            guard newer, let idx = songs.firstIndex(where: { $0.id == existing.id }) else { return existing }
+            let replacement = Song(id: existing.id, title: incoming.title, author: incoming.author, key: incoming.key,
+                               tempo: incoming.tempo, ccliNumber: incoming.ccliNumber, sections: incoming.sections,
+                               defaultBackgroundMotionIndex: existing.defaultBackgroundMotionIndex,
+                               updatedAt: incoming.updatedAt)
+            songs[idx] = replacement
+            persist()
+            return replacement
+        }
+        songs.append(incoming)
+        songs.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        persist()
+        return incoming
+    }
+    
+    /// Replaces the whole library (used by the shared library folder after a merge).
+    public func replaceAll(songs newSongs: [Song], deleted newDeleted: [LibraryDeletion]) {
+        songs = newSongs.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        deleted = newDeleted
         persist()
     }
     
     private func persist() {
-        if let data = try? JSONEncoder().encode(songs) {
-            try? data.write(to: fileURL)
+        let encoder = JSONEncoder()
+        if let data = try? encoder.encode(songs) {
+            try? data.write(to: fileURL, options: .atomic)
+        }
+        if let data = try? encoder.encode(deleted) {
+            try? data.write(to: deletedURL, options: .atomic)
         }
     }
 }

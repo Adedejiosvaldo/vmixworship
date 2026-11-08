@@ -11,6 +11,15 @@
 
 const SECTION_RE = /^(verse|chorus|pre-?chorus|bridge|tag|intro|outro|ending|interlude|refrain)\s*(\d+)?\s*:?$/i;
 
+/** Song ids are UUIDs so the Mac and Windows apps agree on them. */
+export function songId() {
+  return globalThis.crypto.randomUUID().toUpperCase();
+}
+
+export function isUuid(id) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id || ''));
+}
+
 export function uid() {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 }
@@ -217,7 +226,7 @@ const SEED =
 
 export function defaultSongs() {
   return SEED.map((s) => ({
-    id: uid(), title: s.title, author: s.author, key: s.key, tempo: s.tempo, ccli: s.ccli,
+    id: songId(), title: s.title, author: s.author, key: s.key, tempo: s.tempo, ccli: s.ccli,
     lyrics: toLyrics(s.sections),
   }));
 }

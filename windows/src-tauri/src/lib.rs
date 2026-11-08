@@ -5,6 +5,9 @@
 //! save the library to disk, write recordings, push the program feed to an
 //! RTMP/SRT server through ffmpeg, and place output windows on monitors.
 
+mod files;
+mod link;
+
 use std::{
     fs::{self, File},
     io::{BufRead, BufReader, Write},
@@ -510,10 +513,12 @@ fn close_output(app: AppHandle, kind: String) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(Sinks::default())
         .setup(|app| {
             let conn = open_bible(app.handle());
             app.manage(Bible(Mutex::new(conn)));
+            app.manage(link::Link::new(app.handle().clone()));
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -551,12 +556,33 @@ pub fn run() {
             list_monitors,
             open_output,
             close_output,
+            files::pick_open,
+            files::pick_save,
+            files::pick_folder,
+            files::file_read_text,
+            files::file_write_text,
+            files::file_read_bytes,
+            files::file_mtime,
+            files::media_save,
+            files::media_load,
+            link::link_configure,
+            link::link_publish_state,
+            link::link_publish_image,
+            link::link_reply,
+            link::link_discover,
+            link::link_qr,
+            link::link_follow,
+            link::link_unfollow,
+            link::link_lead_command,
+            link::link_lead_fetch,
+            link::link_lead_image,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AetherCast");
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
+            handle.state::<link::Link>().shutdown();
             stop_stream(&handle.state::<Sinks>());
             if let Some((mut f, _)) = handle.state::<Sinks>().recording.lock().unwrap().take() {
                 let _ = f.flush();

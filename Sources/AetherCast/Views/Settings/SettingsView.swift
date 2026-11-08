@@ -47,6 +47,7 @@ public struct SettingsView: View {
                     case .streaming: StreamingSettings(broadcast: appState.broadcast)
                     case .recording: RecordingSettings(broadcast: appState.broadcast)
                     case .displays: DisplaySettings(appState: appState)
+                    case .remote: RemoteLinkSettings(link: AetherLink.shared)
                     case .themes: ThemeSettings(themes: ThemeStore.shared, media: MediaLibrary.shared)
                     }
                 }
@@ -107,6 +108,97 @@ struct SettingsRow<Control: View>: View {
             }
             Spacer(minLength: 12)
             control
+        }
+    }
+}
+
+// MARK: - Remote & Link
+
+/// Phone remote, Companion / Stream Deck access, and linked desks (docs/AETHERLINK.md).
+private struct RemoteLinkSettings: View {
+    @ObservedObject var link: AetherLink
+    @State private var followAddress = ""
+    @State private var followPin = ""
+    @State private var followName = ""
+
+    var body: some View {
+        SettingsGroup(title: "Phone remote",
+                      footnote: "Anyone on this network with the PIN can move slides, switch inputs and run the stage timer. Companion and Stream Deck use the same address.") {
+            SettingsRow(label: "Let phones and other desks connect") {
+                Toggle("", isOn: Binding(get: { link.enabled }, set: { link.enabled = $0; link.applyServer() }))
+                    .toggleStyle(.switch).labelsHidden()
+            }
+            SettingsRow(label: "Desk name", detail: "Shown on phones and to other desks.") {
+                TextField(link.displayName, text: $link.deskName, onCommit: { link.applyServer() })
+                    .textFieldStyle(.roundedBorder).frame(width: 220)
+            }
+            SettingsRow(label: "Port") {
+                TextField("7420", value: $link.port, format: .number.grouping(.never), onCommit: { link.applyServer() })
+                    .textFieldStyle(.roundedBorder).frame(width: 90)
+            }
+            SettingsRow(label: "PIN") {
+                HStack {
+                    Text(link.pin).font(.system(size: 16, weight: .semibold, design: .monospaced)).foregroundColor(.white)
+                    Button("New PIN") { link.newPin() }
+                }
+            }
+            if link.running, let first = link.remoteURLs.first {
+                HStack(alignment: .top, spacing: 16) {
+                    if let qr = link.qrImage(for: first) {
+                        Image(nsImage: qr).interpolation(.none).resizable().frame(width: 132, height: 132)
+                            .background(Color.white).clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Scan with a phone on the same Wi-Fi, or open:")
+                            .font(.system(size: 12)).foregroundColor(BroadcastColors.textSecondary)
+                        ForEach(link.remoteURLs, id: \.self) { url in
+                            Text(url).font(.system(size: 12, design: .monospaced)).textSelection(.enabled).foregroundColor(.white)
+                        }
+                    }
+                }
+            } else if let error = link.errorText {
+                Text(error).font(.system(size: 12)).foregroundColor(BroadcastColors.programRed)
+            } else if link.enabled {
+                Text("Starting…").font(.system(size: 12)).foregroundColor(BroadcastColors.textSecondary)
+            }
+        }
+        SettingsGroup(title: "Follow another desk",
+                      footnote: "Linked desks run one show: this Mac shows the lead desk's live slide on its projector, stream and stage display, and its arrow keys and clicker move the lead. Video and audio stay separate.") {
+            if link.isFollowing {
+                HStack {
+                    Circle().fill(link.followConnected ? BroadcastColors.previewGreen : BroadcastColors.overlayAmber).frame(width: 8, height: 8)
+                    Text(link.followConnected ? "Following \(link.leadName.isEmpty ? link.leadURL : link.leadName)" : link.followStatus)
+                        .font(.system(size: 12)).foregroundColor(.white)
+                    Spacer()
+                    Button("Copy Service from Lead") { Task { await link.copyServiceFromLead() } }
+                    Button("Stop Following") { link.stopFollowing() }
+                }
+            } else {
+                HStack {
+                    Button(link.isSearching ? "Looking…" : "Find Desks on This Network") { link.discover() }
+                        .disabled(link.isSearching)
+                    Spacer()
+                }
+                ForEach(link.peers) { peer in
+                    HStack {
+                        Text(peer.name).foregroundColor(.white)
+                        Text("\(peer.platform == "macos" ? "Mac" : peer.platform == "windows" ? "Windows" : peer.platform) · \(peer.url)")
+                            .font(.system(size: 11)).foregroundColor(BroadcastColors.textSecondary)
+                        Spacer()
+                        Button("Use") { followAddress = peer.url; followName = peer.name }
+                    }
+                }
+                HStack {
+                    TextField("http://192.168.1.20:7420", text: $followAddress).textFieldStyle(.roundedBorder)
+                    TextField("PIN", text: $followPin).textFieldStyle(.roundedBorder).frame(width: 70)
+                    Button("Follow") { link.follow(url: followAddress, pin: followPin, name: followName) }
+                        .disabled(followAddress.isEmpty || followPin.isEmpty)
+                }
+            }
+        }
+        .onAppear {
+            if followAddress.isEmpty { followAddress = link.leadURL }
+            if followPin.isEmpty { followPin = link.leadPin }
         }
     }
 }

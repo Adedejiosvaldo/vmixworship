@@ -2,7 +2,7 @@
 // Everything is drawn with Canvas 2D (GPU-accelerated in WebView2), which is
 // plenty for a 720p/1080p church stream and keeps the app tiny.
 import {
-  drawBackground, drawContain, drawCover, drawLowerThird, drawSlideText,
+  drawBackground, drawContain, drawCover, drawLowerThird, drawSlideMedia, drawSlideText,
   formatDuration, roundRect, timerValue, BACKGROUNDS,
 } from './render.js';
 import { uid } from './songs.js';
@@ -133,7 +133,10 @@ export class Input {
           ctx.fillRect(0, 0, w, h);
         } else {
           drawBackground(ctx, w, h, pres.bg, t);
-          if (!pres.clear) drawSlideText(ctx, w, h, pres.slide, pres.style);
+          if (!pres.clear) {
+            drawSlideMedia(ctx, w, h, pres.slide);
+            drawSlideText(ctx, w, h, pres.slide, pres.style);
+          }
         }
         break;
       }
@@ -467,7 +470,7 @@ export class Switcher {
     // 1: lyrics / scripture lower third
     const pres = env.pres;
     const pgmInput = this.get(this.pgm);
-    const showLyrics = pres.slide && !pres.clear && pres.mode !== 'foh' && pgmInput?.type !== 'slides';
+    const showLyrics = pres.slide?.text && !pres.clear && pres.mode !== 'foh' && pgmInput?.type !== 'slides';
     if (A.lyrics > 0 && showLyrics) {
       drawLowerThird(ctx, w, h, pres.slide, pres.style, A.lyrics, A.ticker > 0 ? tickerH * A.ticker : 0);
     }

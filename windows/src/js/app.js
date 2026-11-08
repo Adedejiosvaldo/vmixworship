@@ -11,6 +11,10 @@ import {
 } from './present.js';
 import { formatClock, formatDuration } from './render.js';
 import { initStage, tickStageUi } from './stage-ui.js';
+import { openServiceFile, saveServiceFile } from './files.js';
+import { initServiceUi } from './service-ui.js';
+import { initLink } from './link.js';
+import { initLinkUi } from './link-ui.js';
 import { pres, pushPres, saveSettings, settings } from './store.js';
 import { Switcher } from './switcher.js';
 
@@ -156,10 +160,10 @@ async function toggleRecording() {
   }
 }
 
-async function toggleStreaming() {
+async function toggleStreaming(skipConfirm = false) {
   const btn = $('btnStream');
   if (btn.classList.contains('busy')) return;
-  if (!outputs.live.running && !confirm(`Go live to ${$('stPlatform').selectedOptions[0].textContent}?`)) return;
+  if (!outputs.live.running && !skipConfirm && !confirm(`Go live to ${$('stPlatform').selectedOptions[0].textContent}?`)) return;
   btn.classList.add('busy');
   try {
     mixer.ensure();
@@ -196,6 +200,16 @@ function onKey(e) {
   const view = document.querySelector('[data-view]:not([hidden])')?.dataset.view;
 
   // Always-on shortcuts
+  if (ctrl && !e.shiftKey && e.key.toLowerCase() === 'o') {
+    e.preventDefault();
+    openServiceFile();
+    return;
+  }
+  if (ctrl && !e.shiftKey && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    saveServiceFile();
+    return;
+  }
   if (ctrl && e.key.toLowerCase() === 'r') {
     e.preventDefault();
     toggleRecording();
@@ -321,16 +335,23 @@ async function start() {
   };
 
   await initPresent({ toast });
+  initServiceUi();
   await initLive({ sw, mixer, toast, saved: await loadData('live', null) });
   initStage();
   await fillMonitorSelects();
   bindSettings();
+  const linkStatus = await initLink({
+    sw,
+    outputs,
+    actions: { record: () => toggleRecording(), stream: () => toggleStreaming(true) },
+  });
+  await initLinkUi(linkStatus);
 
   for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => showTab(b.dataset.tab));
   $('btnFoh').addEventListener('click', () => toggleOutput('foh'));
   $('btnStageOut').addEventListener('click', () => toggleOutput('stage'));
   $('btnRec').addEventListener('click', toggleRecording);
-  $('btnStream').addEventListener('click', toggleStreaming);
+  $('btnStream').addEventListener('click', () => toggleStreaming());
   addEventListener('keydown', onKey);
   if (isNative) addEventListener('contextmenu', (e) => { if (!e.target.closest('input, textarea')) e.preventDefault(); });
 

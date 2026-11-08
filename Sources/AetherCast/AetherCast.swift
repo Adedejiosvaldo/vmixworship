@@ -16,6 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             Self.handleHotkey(event) ? nil : event
         }
+        // Phone remote, Companion and linked desks (off until turned on in Settings).
+        Task { @MainActor in AetherLink.shared.start() }
     }
 
     @MainActor
@@ -87,6 +89,26 @@ struct AetherCastApp: App {
                     appState.saveSetupAs()
                 }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
+                
+                Divider()
+                
+                Button("Open Service File…") {
+                    Interchange.importServiceWithPanel(appState)
+                }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+                
+                Button("Export Service File…") {
+                    Interchange.exportServiceWithPanel(appState)
+                }
+                .keyboardShortcut("e", modifiers: [.command, .shift])
+                
+                Button("Import Song Library…") {
+                    Interchange.importLibraryWithPanel()
+                }
+                
+                Button("Export Song Library…") {
+                    Interchange.exportLibraryWithPanel()
+                }
                 
                 Divider()
                 
