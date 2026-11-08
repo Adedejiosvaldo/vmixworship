@@ -48,6 +48,7 @@ public struct SettingsView: View {
                     case .recording: RecordingSettings(broadcast: appState.broadcast)
                     case .displays: DisplaySettings(appState: appState)
                     case .remote: RemoteLinkSettings(link: AetherLink.shared)
+                    case .library: LibrarySyncSettings(sync: LibrarySync.shared)
                     case .themes: ThemeSettings(themes: ThemeStore.shared, media: MediaLibrary.shared)
                     }
                 }
@@ -112,6 +113,38 @@ struct SettingsRow<Control: View>: View {
     }
 }
 
+// MARK: - Library & Sync
+
+private struct LibrarySyncSettings: View {
+    @ObservedObject var sync: LibrarySync
+
+    var body: some View {
+        SettingsGroup(title: "Shared song library",
+                      footnote: "Keep the library in a folder that iCloud Drive, OneDrive, Dropbox or a network share syncs, and every AetherCast computer, Mac or Windows, gets the same songs. Edits merge; the newest change wins. Service files you export go in its Services folder.") {
+            SettingsRow(label: "Folder", detail: sync.folder?.path ?? "Not shared") {
+                HStack {
+                    Button(sync.folder == nil ? "Choose Folder…" : "Change…") { sync.chooseFolder() }
+                    if sync.folder != nil {
+                        Button("Sync Now") { sync.syncNow() }
+                        Button("Stop Sharing") { sync.stopSharing() }
+                    }
+                }
+            }
+            if !sync.status.isEmpty {
+                Text(sync.status).font(.system(size: 12)).foregroundColor(BroadcastColors.textSecondary)
+            }
+        }
+        SettingsGroup(title: "Files", footnote: "Service and library files open in AetherCast on Mac and Windows.") {
+            HStack {
+                Button("Open Service File…") { Interchange.importServiceWithPanel(AppState.shared) }
+                Button("Export Service File…") { Interchange.exportServiceWithPanel(AppState.shared) }
+                Button("Import Song Library…") { Interchange.importLibraryWithPanel() }
+                Button("Export Song Library…") { Interchange.exportLibraryWithPanel() }
+            }
+        }
+    }
+}
+
 // MARK: - Remote & Link
 
 /// Phone remote, Companion / Stream Deck access, and linked desks (docs/AETHERLINK.md).
@@ -133,8 +166,9 @@ private struct RemoteLinkSettings: View {
                     .textFieldStyle(.roundedBorder).frame(width: 220)
             }
             SettingsRow(label: "Port") {
-                TextField("7420", value: $link.port, format: .number.grouping(.never), onCommit: { link.applyServer() })
+                TextField("7420", value: $link.port, format: .number.grouping(.never))
                     .textFieldStyle(.roundedBorder).frame(width: 90)
+                    .onSubmit { link.applyServer() }
             }
             SettingsRow(label: "PIN") {
                 HStack {

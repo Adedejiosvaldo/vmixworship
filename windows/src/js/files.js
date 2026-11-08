@@ -8,6 +8,7 @@ import {
   getDeletedSongs, getSchedule, getServiceTitle, getSongs, replaceLibrary, setSchedule,
 } from './present.js';
 import { saveSettings, settings } from './store.js';
+import { servicesFolder } from './sync.js';
 import { choose, toast } from './ui.js';
 
 const SERVICE_FILTERS = [{ name: 'AetherCast service', extensions: ['aetherservice', 'json'] }];
@@ -54,7 +55,7 @@ export async function importServiceDoc(doc, { ask = true } = {}) {
 
 export async function openServiceFile(path) {
   try {
-    const target = path || await invoke('pick_open', { title: 'Open service', filters: SERVICE_FILTERS });
+    const target = path || await invoke('pick_open', { title: 'Open service', filters: SERVICE_FILTERS, directory: servicesFolder() });
     if (!target) return;
     const doc = JSON.parse(await invoke('file_read_text', { path: target }));
     const result = await importServiceDoc(doc);
@@ -78,6 +79,7 @@ export async function saveServiceFile() {
   try {
     const path = await invoke('pick_save', {
       title: 'Save service', fileName: `${safeName(getServiceTitle())}.aetherservice`, filters: SERVICE_FILTERS,
+      directory: servicesFolder(),
     });
     if (!path) return;
     const doc = await buildServiceDoc();

@@ -15,6 +15,8 @@ import { openServiceFile, saveServiceFile } from './files.js';
 import { initServiceUi } from './service-ui.js';
 import { initLink } from './link.js';
 import { initLinkUi } from './link-ui.js';
+import { chooseLibraryFolder, initSync, libraryFolder, onSyncStatus, stopSharing, syncNow } from './sync.js';
+import { addServiceMenuItems } from './service-ui.js';
 import { pres, pushPres, saveSettings, settings } from './store.js';
 import { Switcher } from './switcher.js';
 
@@ -315,6 +317,32 @@ function bindSettings() {
   $('btnOpenRecs').addEventListener('click', () => invoke('open_recordings_folder').catch((e) => toast(String(e), true)));
 }
 
+// ------------------------------------------------------------------ shared library
+
+function initLibraryCard() {
+  const show = () => {
+    $('libFolder').value = libraryFolder();
+    $('btnLibStop').disabled = !libraryFolder();
+  };
+  onSyncStatus((text) => { $('libStatus').textContent = text; });
+  $('btnLibChoose').addEventListener('click', async () => {
+    if (await chooseLibraryFolder()) toast('Song library is now shared');
+    show();
+  });
+  $('btnLibStop').addEventListener('click', () => {
+    stopSharing();
+    show();
+  });
+  addServiceMenuItems(() => [
+    { heading: 'Shared library' },
+    libraryFolder()
+      ? { label: 'Sync songs now', action: syncNow }
+      : { label: 'Share the song library…', action: () => { document.querySelector('[data-tab=settings]').click(); $('libraryCard').scrollIntoView(); } },
+  ]);
+  show();
+  initSync();
+}
+
 // ------------------------------------------------------------------ start
 
 async function start() {
@@ -346,6 +374,7 @@ async function start() {
     actions: { record: () => toggleRecording(), stream: () => toggleStreaming(true) },
   });
   await initLinkUi(linkStatus);
+  initLibraryCard();
 
   for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => showTab(b.dataset.tab));
   $('btnFoh').addEventListener('click', () => toggleOutput('foh'));

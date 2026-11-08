@@ -31,9 +31,23 @@ fn path_string(p: Option<tauri_plugin_dialog::FilePath>) -> Option<String> {
     p.and_then(|p| p.into_path().ok()).map(|p| p.to_string_lossy().into_owned())
 }
 
+/// Starts the dialog in `directory` (created if needed), e.g. the shared library's Services folder.
+fn in_directory<R: tauri::Runtime>(
+    d: tauri_plugin_dialog::FileDialogBuilder<R>,
+    directory: Option<String>,
+) -> tauri_plugin_dialog::FileDialogBuilder<R> {
+    match directory.filter(|d| !d.is_empty()) {
+        Some(dir) => {
+            let _ = fs::create_dir_all(&dir);
+            d.set_directory(dir)
+        }
+        None => d,
+    }
+}
+
 #[tauri::command]
-pub async fn pick_open(app: AppHandle, title: Option<String>, filters: Vec<Filter>) -> Option<String> {
-    let mut d = with_filters(app.dialog().file(), &filters);
+pub async fn pick_open(app: AppHandle, title: Option<String>, filters: Vec<Filter>, directory: Option<String>) -> Option<String> {
+    let mut d = in_directory(with_filters(app.dialog().file(), &filters), directory);
     if let Some(t) = title {
         d = d.set_title(t);
     }
@@ -41,8 +55,14 @@ pub async fn pick_open(app: AppHandle, title: Option<String>, filters: Vec<Filte
 }
 
 #[tauri::command]
-pub async fn pick_save(app: AppHandle, title: Option<String>, file_name: String, filters: Vec<Filter>) -> Option<String> {
-    let mut d = with_filters(app.dialog().file(), &filters).set_file_name(file_name);
+pub async fn pick_save(
+    app: AppHandle,
+    title: Option<String>,
+    file_name: String,
+    filters: Vec<Filter>,
+    directory: Option<String>,
+) -> Option<String> {
+    let mut d = in_directory(with_filters(app.dialog().file(), &filters), directory).set_file_name(file_name);
     if let Some(t) = title {
         d = d.set_title(t);
     }

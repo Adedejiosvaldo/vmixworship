@@ -278,6 +278,14 @@
             <select id="stLines"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select>
           </div>
         </section>
+        <section class="panel card" id="libraryCard">
+          <h2>Shared song library</h2>
+          <p class="hint">Keep the song library in a folder that OneDrive, iCloud Drive, Dropbox or a network share syncs, and every AetherCast computer, Mac or Windows, gets the same songs. Edits merge; the newest change wins. Saved services go in its <b>Services</b> folder.</p>
+          <div class="field"><label>Folder</label>
+            <div class="search-row"><input id="libFolder" readonly placeholder="Not shared"><button class="ghost" id="btnLibChoose">Choose…</button><button class="ghost danger" id="btnLibStop">Stop</button></div>
+          </div>
+          <p class="hint" id="libStatus"></p>
+        </section>
         <section class="panel card" id="linkCard">
           <h2>Phone remote &amp; linked desks</h2>
           <label class="toggle-row"><input type="checkbox" id="lkEnabled"> <span><b>Let phones and other desks connect</b><br><span class="hint">Anyone on this network with the PIN can control slides, the switcher and the stage timer.</span></span></label>

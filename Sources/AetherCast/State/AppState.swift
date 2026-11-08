@@ -578,6 +578,7 @@ public enum SettingsSection: String, CaseIterable, Identifiable {
     case recording = "Recording"
     case displays = "Displays"
     case remote = "Remote & Link"
+    case library = "Library & Sync"
     case themes = "Themes"
     
     public var id: String { rawValue }
@@ -591,6 +592,7 @@ public enum SettingsSection: String, CaseIterable, Identifiable {
         case .recording: return "record.circle"
         case .displays: return "display.2"
         case .remote: return "iphone.radiowaves.left.and.right"
+        case .library: return "books.vertical"
         case .themes: return "paintpalette"
         }
     }

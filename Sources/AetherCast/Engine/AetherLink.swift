@@ -179,8 +179,9 @@ final class LinkHTTPServer: @unchecked Sendable {
             let id = ObjectIdentifier(conn)
             sseClients[id] = conn
             conn.stateUpdateHandler = { [weak self] state in
+                guard let server = self else { return }
                 switch state {
-                case .failed, .cancelled: self?.queue.async { self?.sseClients[id] = nil }
+                case .failed, .cancelled: server.queue.async { server.sseClients[id] = nil }
                 default: break
                 }
             }
@@ -334,7 +335,7 @@ public final class AetherLink: ObservableObject {
                flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0 {
                 var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
                 if getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
-                    let ip = String(cString: host)
+                    let ip = String(decoding: host.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
                     if !ip.hasPrefix("169.254.") && !result.contains(ip) { result.append(ip) }
                 }
             }

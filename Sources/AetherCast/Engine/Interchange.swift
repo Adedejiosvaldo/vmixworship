@@ -82,12 +82,13 @@ public enum Interchange {
 
     // MARK: Dates and ids
 
-    private static let isoFractional: ISO8601DateFormatter = {
+    // Formatters are only read after creation, which is thread-safe.
+    nonisolated(unsafe) private static let isoFractional: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return f
     }()
-    private static let isoPlain = ISO8601DateFormatter()
+    nonisolated(unsafe) private static let isoPlain = ISO8601DateFormatter()
 
     public static func isoString(_ date: Date) -> String { isoFractional.string(from: date) }
 
@@ -330,6 +331,10 @@ public enum Interchange {
         panel.allowedContentTypes = [serviceType]
         panel.nameFieldStringValue = "\(appState.currentProjectName == "Untitled Setup" ? "Service" : appState.currentProjectName).aetherservice"
         panel.message = "Save the order of service so it can be opened in AetherCast on a Mac or Windows PC"
+        if let folder = LibrarySync.shared.servicesFolder {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            panel.directoryURL = folder
+        }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let doc = service(title: url.deletingPathExtension().lastPathComponent, items: appState.fusion.schedule)
@@ -345,6 +350,9 @@ public enum Interchange {
         panel.allowedContentTypes = [serviceType, .json]
         panel.allowsMultipleSelection = false
         panel.message = "Open an AetherCast service file from a Mac or Windows PC"
+        if let folder = LibrarySync.shared.servicesFolder, FileManager.default.fileExists(atPath: folder.path) {
+            panel.directoryURL = folder
+        }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let doc = try decodeService(Data(contentsOf: url))

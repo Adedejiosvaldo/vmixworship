@@ -17,7 +17,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Self.handleHotkey(event) ? nil : event
         }
         // Phone remote, Companion and linked desks (off until turned on in Settings).
-        Task { @MainActor in AetherLink.shared.start() }
+        Task { @MainActor in
+            AetherLink.shared.start()
+            LibrarySync.shared.start()
+        }
     }
 
     @MainActor
