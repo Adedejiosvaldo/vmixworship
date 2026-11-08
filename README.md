@@ -1,5 +1,7 @@
 # AetherCast Studio — Unified macOS Live Production & Church Presentation Suite
 
+> **Now on Windows too:** a lightweight Tauri build lives in [`windows/`](windows/README.md). Landing page: [`website/`](website/index.html). Design research: [`docs/DESIGN_RESEARCH.md`](docs/DESIGN_RESEARCH.md).
+
 A native macOS application designed from the ground up for Apple Silicon to intertwine **vMix-grade broadcast switching** with **EasyWorship-grade church presentation** into a single, high-performance, unified workflow.
 
 ---

@@ -1,0 +1,176 @@
+// Audio mixer on Web Audio: microphones / capture-card audio and video-file
+// audio, each with fader, mute, audio-follow-video and a peak meter.
+// The master bus feeds recording/streaming; speakers only when "Listen" is on.
+import { uid } from './songs.js';
+
+const dbFromGain = (g) => (g <= 0.0001 ? -Infinity : 20 * Math.log10(g));
+
+export class Mixer {
+  constructor() {
+    this.ctx = null;
+    this.channels = [];
+    this.master = { vol: 1, mute: false, monitor: false, level: -Infinity, peak: -Infinity };
+    this.onChange = () => {};
+    this.buf = null;
+  }
+
+  ensure() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      return this.ctx;
+    }
+    const ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+    this.ctx = ctx;
+    this.masterGain = ctx.createGain();
+    this.masterAnalyser = ctx.createAnalyser();
+    this.masterAnalyser.fftSize = 1024;
+    this.dest = ctx.createMediaStreamDestination();
+    this.monitorGain = ctx.createGain();
+    this.monitorGain.gain.value = 0;
+    this.masterGain.connect(this.masterAnalyser);
+    this.masterGain.connect(this.dest);
+    this.masterGain.connect(this.monitorGain).connect(ctx.destination);
+    this.buf = new Float32Array(1024);
+    this.applyMaster();
+    return ctx;
+  }
+
+  /** Audio track(s) for recording / streaming. */
+  get stream() {
+    this.ensure();
+    return this.dest.stream;
+  }
+
+  wire(ch, sourceNode) {
+    const ctx = this.ctx;
+    ch.src = sourceNode;
+    ch.gain = ctx.createGain();
+    ch.analyser = ctx.createAnalyser();
+    ch.analyser.fftSize = 1024;
+    sourceNode.connect(ch.gain);
+    ch.gain.connect(ch.analyser);
+    ch.gain.connect(this.masterGain);
+  }
+
+  async addMic({ deviceId, name, vol = 1, mute = false, afv = false, id } = {}) {
+    this.ensure();
+    const ch = { id: id || uid(), kind: 'mic', name: name || 'Microphone', deviceId, vol, mute, afv, inputId: null, level: -Infinity, peak: -Infinity };
+    try {
+      const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+      if (deviceId) audio.deviceId = { exact: deviceId };
+      ch.stream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
+      const track = ch.stream.getAudioTracks()[0];
+      if (!name && track) ch.name = shortName(track.label);
+      this.wire(ch, this.ctx.createMediaStreamSource(ch.stream));
+    } catch (e) {
+      ch.error = 'Not available';
+      console.warn('mic failed', e);
+    }
+    this.channels.push(ch);
+    this.onChange();
+    return ch;
+  }
+
+  /** Audio from a video-file input. Follows video by default: only heard when on air. */
+  addMedia(input) {
+    this.ensure();
+    const ch = { id: uid(), kind: 'media', name: input.name, inputId: input.id, vol: 1, mute: false, afv: true, level: -Infinity, peak: -Infinity };
+    this.wire(ch, this.ctx.createMediaElementSource(input.el));
+    this.channels.push(ch);
+    this.onChange();
+    return ch;
+  }
+
+  remove(id) {
+    const ch = this.channels.find((c) => c.id === id);
+    if (!ch) return;
+    ch.stream?.getTracks().forEach((t) => t.stop());
+    try { ch.gain?.disconnect(); } catch { /* already gone */ }
+    this.channels = this.channels.filter((c) => c !== ch);
+    this.onChange();
+  }
+
+  removeForInput(inputId) {
+    this.channels.filter((c) => c.inputId === inputId).forEach((c) => this.remove(c.id));
+  }
+
+  applyMaster() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.masterGain.gain.setTargetAtTime(this.master.mute ? 0 : this.master.vol, t, 0.02);
+    this.monitorGain.gain.setTargetAtTime(this.master.monitor ? 1 : 0, t, 0.02);
+  }
+
+  /** Called every frame with the inputs currently on air (program + incoming transition). */
+  update(onAir) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    for (const ch of this.channels) {
+      if (!ch.gain) continue;
+      const live = !ch.afv || (ch.inputId ? onAir.has(ch.inputId) : true);
+      ch.gain.gain.setTargetAtTime(ch.mute || !live ? 0 : ch.vol, t, 0.05);
+      ch.level = this.measure(ch.analyser);
+      ch.peak = Math.max(ch.level, (ch.peak ?? -Infinity) - 0.6);
+    }
+    this.master.level = this.measure(this.masterAnalyser);
+    this.master.peak = Math.max(this.master.level, this.master.peak - 0.6);
+  }
+
+  measure(analyser) {
+    if (!analyser) return -Infinity;
+    analyser.getFloatTimeDomainData(this.buf);
+    let peak = 0;
+    for (let i = 0; i < this.buf.length; i++) {
+      const v = Math.abs(this.buf[i]);
+      if (v > peak) peak = v;
+    }
+    return dbFromGain(peak);
+  }
+
+  toJSON() {
+    return {
+      master: { vol: this.master.vol, mute: this.master.mute },
+      mics: this.channels.filter((c) => c.kind === 'mic').map(({ id, name, deviceId, vol, mute, afv }) => ({ id, name, deviceId, vol, mute, afv })),
+    };
+  }
+}
+
+function shortName(label) {
+  return (label || 'Microphone').replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)/i, '').replace(/^(Default|Communications) - /, '').slice(0, 24);
+}
+
+/** Draw a vertical meter: -60 dB..+6 dB, green/yellow/red with peak hold line. */
+export function drawMeter(canvas, level, peak) {
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.fillStyle = '#0b0c0e';
+  ctx.fillRect(0, 0, w, h);
+  const norm = (db) => Math.max(0, Math.min(1, (db + 60) / 66));
+  const lh = norm(level) * h;
+  const g = ctx.createLinearGradient(0, h, 0, 0);
+  g.addColorStop(0, '#1fa34f');
+  g.addColorStop(0.72, '#1fa34f');
+  g.addColorStop(0.78, '#e2b31b');
+  g.addColorStop(0.9, '#e2b31b');
+  g.addColorStop(0.92, '#e5322d');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, h - lh, w, lh);
+  const ph = norm(peak) * h;
+  if (ph > 1) {
+    ctx.fillStyle = peak > -0.5 ? '#ff4a3d' : '#d9dbe0';
+    ctx.fillRect(0, h - ph, w, 2);
+  }
+  // 0 dB tick
+  ctx.fillStyle = 'rgba(255,255,255,0.25)';
+  ctx.fillRect(0, h - norm(0) * h, w, 1);
+}
+
+export function formatDb(db) {
+  if (!Number.isFinite(db)) return '-∞';
+  return (db > 0 ? '+' : '') + db.toFixed(1);
+}
+
+export function gainToDb(g) {
+  return formatDb(dbFromGain(g));
+}

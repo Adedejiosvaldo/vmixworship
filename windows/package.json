@@ -1,0 +1,17 @@
+{
+  "name": "aethercast-studio",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "description": "AetherCast Studio for Windows - live switcher and church presentation in one lightweight app (Tauri)",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "test": "node --test test/*.test.js",
+    "preview": "node scripts/serve.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.4"
+  }
+}

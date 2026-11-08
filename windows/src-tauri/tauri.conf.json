@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AetherCast Studio",
+  "version": "1.0.0",
+  "identifier": "app.aethercast.studio",
+  "build": {
+    "frontendDist": "../src"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "AetherCast Studio",
+        "url": "index.html",
+        "width": 1480,
+        "height": 900,
+        "minWidth": 1180,
+        "minHeight": 720,
+        "maximized": true,
+        "backgroundColor": "#121316"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' ipc: http://ipc.localhost; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "resources": {
+      "../../Sources/AetherCast/Resources/bible.sqlite": "bible.sqlite"
+    },
+    "shortDescription": "Live switcher and church presentation",
+    "longDescription": "AetherCast Studio runs the whole Sunday service from one desk: lyrics, scripture, projector and stage displays, camera switching, recording and streaming.",
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "installMode": "currentUser" }
+    }
+  }
+}
