@@ -19,7 +19,7 @@ are grouped by where they were applied.
 
 | Finding | Source | Applied |
 | --- | --- | --- |
-| A one-sentence hero naming the buyer and the outcome, with the live product above the fold. | [Veza Digital](https://vezadigital.com/post/best-saas-landing-page-examples), [Krishaweb](https://www.krishaweb.com/blog/saas-homepage-conversion-best-practices/) | Hero: "Run the whole service from one desk." with an interactive demo of the three outputs. |
+| A one-sentence hero naming the buyer and the outcome, with the live product above the fold. | [Veza Digital](https://vezadigital.com/post/best-saas-landing-page-examples), [Krishaweb](https://www.krishaweb.com/blog/saas-homepage-conversion-best-practices/) | Hero: "Run the whole service from one desk." with an interactive demo of the three outputs. Built with Astro; parallax via GSAP ScrollTrigger + Lenis, disabled for reduced-motion users. |
 | Proof strip directly under the hero; order: hero → proof → features as outcomes → demo → FAQ → closing CTA. | [Indie Hackers – SaaS patterns](https://www.indiehackers.com/post/common-design-patterns-used-by-successful-saas-landing-pages-3ac5ce41c6), [SaaS Hero](https://www.saashero.net/?p=13203) | Facts strip (real product numbers, no invented logos or testimonials), before/after, features as a Sunday rundown, platforms, FAQ, CTA. |
 | Clarity beats effects; one strong moment instead of scattered animation. | [Line25 – 2026 examples](https://line25.com/articles/best-landing-page-design-examples-2026/) | One interactive moment (click a slide → all screens change); everything else is static. |
 
