@@ -120,6 +120,30 @@ Connecting them requires messy NDI networks, HDMI capture cards, two volunteer o
 
 ---
 
+---
+
+## 📦 Releases (macOS + Windows)
+
+Push a version tag and GitHub Actions builds both apps and publishes a release:
+
+```bash
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+The **Release** workflow (`.github/workflows/release.yml`) then:
+1. Builds and tests the macOS app on Apple silicon → `AetherCast-Studio-1.2.0-macOS-AppleSilicon.dmg`
+2. Builds and tests the Windows app → `…-Windows-x64-setup.exe` and `…-Windows-x64.msi`
+3. Publishes a GitHub Release with both, SHA-256 checksums and generated release notes.
+
+You can also run it from **Actions → Release → Run workflow** with a version number (creates a draft release by default). Tags with a suffix such as `v1.2.0-beta.1` become pre-releases.
+
+**Optional Mac signing.** Add these repository secrets to have the Mac build signed with your Developer ID and notarized, so it opens with a normal double-click: `MACOS_CERT_P12` (base64 of a *Developer ID Application* .p12), `MACOS_CERT_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` (an app-specific password). Without them the build is ad-hoc signed and users right-click → **Open** the first time.
+
+Every push also runs build checks: **macOS app**, **Windows app** and **Website**.
+
+---
+
 ## ⌨️ Keyboard Shortcuts
 
 | Shortcut | Action |

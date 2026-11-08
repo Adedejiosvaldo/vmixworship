@@ -20,10 +20,10 @@ Twitch or any RTMP/RTMPS/SRT server. Install ffmpeg once with
 
 ## Get the installer
 
-Every push that touches `windows/` runs the **Windows app** GitHub Action,
-which builds an `.exe` (NSIS, per-user, no admin) and an `.msi`. Download them
-from the run's *Artifacts*. Pushing a tag like `v1.0.0` attaches them to a
-GitHub Release.
+Push a tag like `v1.2.0` and the **Release** workflow publishes the Windows
+`.exe` (per-user, no admin) and `.msi` next to the Mac `.dmg` on a GitHub
+Release. Every push that touches `windows/` also runs the **Windows app**
+workflow, whose run page has the installer under *Artifacts*.
 
 ## Develop
 
