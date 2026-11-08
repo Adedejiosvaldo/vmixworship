@@ -1,6 +1,5 @@
 import Foundation
 import AppKit
-import CryptoKit
 import UniformTypeIdentifiers
 
 // The file formats shared with AetherCast for Windows (docs/FORMAT.md).
@@ -97,15 +96,33 @@ public enum Interchange {
         return isoFractional.date(from: string) ?? isoPlain.date(from: string)
     }
 
-    /// Song ids are UUIDs in both apps. Anything else maps to a stable UUID so repeated syncs agree.
+    /// Song ids are UUIDs in both apps. Anything else (e.g. a Planning Center song id) maps to a
+    /// stable UUID, computed exactly like `stableUuid` in the Windows app (songs.js), so both
+    /// apps give the same song the same id: two 64-bit FNV-1a hashes, version-5 style bits.
     public static func uuid(_ string: String?) -> UUID {
         guard let string, !string.isEmpty else { return UUID() }
         if let uuid = UUID(uuidString: string) { return uuid }
-        let digest = Array(Insecure.MD5.hash(data: Data(string.utf8)))
-        return UUID(uuid: (digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
-                           digest[8], digest[9], digest[10], digest[11], digest[12], digest[13], digest[14], digest[15]))
+        return stableUUID(string)
     }
-
+    
+    public static func stableUUID(_ text: String) -> UUID {
+        func fnv(_ s: String) -> UInt64 {
+            var h: UInt64 = 0xcbf29ce484222325
+            for b in s.utf8 {
+                h ^= UInt64(b)
+                h = h &* 0x100000001b3
+            }
+            return h
+        }
+        var b: [UInt8] = []
+        for h in [fnv(text), fnv("x" + text)] {
+            for i in stride(from: 56, through: 0, by: -8) { b.append(UInt8((h >> UInt64(i)) & 0xff)) }
+        }
+        b[6] = (b[6] & 0x0f) | 0x50
+        b[8] = (b[8] & 0x3f) | 0x80
+        return UUID(uuid: (b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]))
+    }
+    
     // MARK: Songs
 
     public static func song(_ song: Song) -> InterchangeSong {

@@ -71,3 +71,11 @@ test('service round-trips with songs, scripture, text and image slides', async (
   assert.throws(() => libraryFromInterchange({}), /not an AetherCast library/);
   await assert.rejects(serviceFromInterchange({ format: 'x' }, []), /not an AetherCast service/);
 });
+
+test('stable ids match the Mac app', async () => {
+  const { stableUuid } = await import('../src/js/songs.js');
+  assert.equal(stableUuid('pco-song-12345'), '3F3CB0AB-DC86-5D73-A93E-C8D19E4F4485');
+  assert.equal(stableUuid('hello'), 'A430D846-80AA-5D0B-BB28-7355D8BEFDFD');
+  const s = songFromInterchange({ id: 'pco-song-12345', title: 'X', sections: [] });
+  assert.equal(s.id, '3F3CB0AB-DC86-5D73-A93E-C8D19E4F4485');
+});

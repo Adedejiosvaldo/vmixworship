@@ -1,7 +1,7 @@
 // Converts between the Windows app's own data and the shared file format
 // read by both the Mac and Windows apps (see docs/FORMAT.md).
 // Pure module (no DOM) apart from the optional media callbacks.
-import { isUuid, parseLyrics, songId, uid } from './songs.js';
+import { isUuid, parseLyrics, songId, stableUuid, uid } from './songs.js';
 
 export const SECTION_TYPES = ['Verse', 'Chorus', 'Pre-Chorus', 'Bridge', 'Tag', 'Intro', 'Outro'];
 
@@ -42,7 +42,7 @@ export function songToInterchange(song) {
 export function songFromInterchange(s) {
   const sections = Array.isArray(s.sections) ? s.sections : [];
   return {
-    id: isUuid(s.id) ? String(s.id).toUpperCase() : String(s.id || songId()),
+    id: isUuid(s.id) ? String(s.id).toUpperCase() : s.id ? stableUuid(s.id) : songId(),
     title: String(s.title || 'Untitled'),
     author: String(s.author || ''),
     key: String(s.key || ''),

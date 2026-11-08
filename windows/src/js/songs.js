@@ -20,6 +20,28 @@ export function isUuid(id) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id || ''));
 }
 
+/**
+ * A UUID derived from any string (e.g. a Planning Center song id), identical in
+ * the Mac app (Interchange.uuid), so both apps give the same song the same id.
+ * Two 64-bit FNV-1a hashes of the UTF-8 text ("" and "x" prefixes), version 5 style bits.
+ */
+export function stableUuid(text) {
+  const fnv = (str) => {
+    let h = 0xcbf29ce484222325n;
+    for (const b of new TextEncoder().encode(str)) {
+      h ^= BigInt(b);
+      h = (h * 0x100000001b3n) & 0xffffffffffffffffn;
+    }
+    return h;
+  };
+  const hex = fnv(String(text)).toString(16).padStart(16, '0') + fnv(`x${text}`).toString(16).padStart(16, '0');
+  const bytes = hex.match(/../g).map((x) => parseInt(x, 16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x50;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const h = bytes.map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 export function uid() {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 }
