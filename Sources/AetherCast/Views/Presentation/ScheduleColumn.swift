@@ -29,8 +29,8 @@ struct ScheduleColumn: View {
         VStack(alignment: .leading, spacing: 0) {
             // Pane Header Bar (matches Preview & Live 34pt headers)
             HStack(spacing: 7) {
-                Text("Schedule")
-                    .font(.system(size: 12, weight: .medium))
+                Text("Order of Service")
+                    .font(AetherType.ui(12, .semibold))
                     .foregroundColor(BroadcastColors.textSecondary)
 
                 Text("\(fusion.schedule.count)")
@@ -219,97 +219,49 @@ private struct ScheduleItemRow: View {
     var onTakeLive: () -> Void = {}
 
     var body: some View {
-        HStack(spacing: 8) {
-            // Subtle monochrome index keycap (with status dot if live/cued)
-            ZStack {
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(Color.white.opacity(0.05))
-                Text("\(index + 1)")
-                    .monospacedDigit()
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor((isLive || isCued) ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
-            }
-            .frame(width: 22, height: 22)
+        HStack(alignment: .top, spacing: 12) {
+            Text("\(index + 1)")
+                .monospacedDigit()
+                .font(AetherType.content(13, .medium))
+                .foregroundColor(isLive ? BroadcastColors.programRed : (isCued ? BroadcastColors.brass : BroadcastColors.textMuted))
+                .frame(width: 18, alignment: .trailing)
+                .padding(.top, 1)
 
-            // Content Info
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(item.title)
-                    .font(.system(size: 12, weight: (isLive || isCued) ? .semibold : .medium))
+                    .font(AetherType.content(15, (isLive || isCued) ? .semibold : .regular))
                     .foregroundColor((isLive || isCued) ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
 
-                HStack(spacing: 4) {
+                HStack(spacing: 5) {
+                    AetherIcon(item.type.glyph, size: 11)
                     Text(item.type.shortName)
-                        .font(.system(size: 11))
-                        .foregroundColor(BroadcastColors.textMuted)
-
                     Text("·")
-                        .font(.system(size: 11))
-                        .foregroundColor(BroadcastColors.textMuted.opacity(0.5))
-
-                    Text("\(item.slides.count) slide\(item.slides.count == 1 ? "" : "s")")
-                        .monospacedDigit()
-                        .font(.system(size: 11))
-                        .foregroundColor(BroadcastColors.textMuted)
+                    Text("\(item.slides.count) slide\(item.slides.count == 1 ? "" : "s")").monospacedDigit()
                 }
+                .font(AetherType.ui(11))
+                .foregroundColor(BroadcastColors.textMuted)
             }
 
-            Spacer()
+            Spacer(minLength: 0)
 
-            // Status / Action indicator (only on active/cued row — no wall of buttons)
             if isLive {
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(BroadcastColors.programRed)
-                        .frame(width: 5.5, height: 5.5)
-                    Text("Live")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(BroadcastColors.textPrimary)
-                }
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(Color.white.opacity(0.06))
-                )
+                Text("Live")
+                    .font(AetherType.ui(11, .semibold))
+                    .foregroundColor(BroadcastColors.programRed)
+                    .padding(.top, 2)
             } else if isCued {
-                Button(action: onTakeLive) {
-                    HStack(spacing: 4) {
-                        Circle()
-                            .fill(BroadcastColors.previewGreen)
-                            .frame(width: 5.5, height: 5.5)
-                        Text("Go Live")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(BroadcastColors.textPrimary)
-                    }
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(BroadcastColors.cardHover)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(BroadcastColors.borderBright, lineWidth: 1)
-                    )
-                }
-                .buttonStyle(.broadcastPress)
-                .help("Send this cued item live")
+                Text("Next")
+                    .font(AetherType.ui(11, .semibold))
+                    .foregroundColor(BroadcastColors.brass)
+                    .padding(.top, 2)
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
         .background(
-            RoundedRectangle(cornerRadius: 5)
-                .fill((isLive || isCued) ? BroadcastColors.cardBg : Color.clear)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 5)
-                .stroke(
-                    isLive ? BroadcastColors.programRed.opacity(0.55) :
-                    (isCued ? BroadcastColors.borderBright : Color.clear),
-                    lineWidth: 1
-                )
+            RoundedRectangle(cornerRadius: 7)
+                .fill(isLive ? BroadcastColors.programRed.opacity(0.10) : (isCued ? BroadcastColors.brassSoft : Color.clear))
         )
         .contentShape(Rectangle())
     }
