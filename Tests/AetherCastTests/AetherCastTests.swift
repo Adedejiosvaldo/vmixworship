@@ -748,9 +748,14 @@ struct AetherCastTests {
         #expect(writer.status == .completed)
 
         func wait(_ what: Comment, until done: () -> Bool) async throws {
+            // One reading decides: asking again after it passes could see a later moment.
             let deadline = Date().addingTimeInterval(8)
-            while !done() && Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
-            #expect(done(), what)
+            var passed = done()
+            while !passed && Date() < deadline {
+                try await Task.sleep(nanoseconds: 20_000_000)
+                passed = done()
+            }
+            #expect(passed, what)
         }
 
         let engine = VideoPlayerEngine()
@@ -779,6 +784,8 @@ struct AetherCastTests {
         // Repeat on: it goes round and keeps playing.
         engine.setNonLooping([])
         engine.playFromStart(id, url: url)
+        // Seeking is asynchronous: until it lands, the player still reports the old end position.
+        try await wait("goes back to the start") { engine.status(for: id).time < 0.3 }
         try await wait("gets near the end") { engine.status(for: id).time > 0.7 }
         try await wait("repeats") { engine.status(for: id).time < 0.5 && engine.status(for: id).isPlaying }
         engine.setOnAir([])

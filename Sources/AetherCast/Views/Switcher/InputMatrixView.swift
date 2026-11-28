@@ -50,12 +50,12 @@ public struct InputMatrixView: View {
         let fitting = max(1, Int((width + spacing) / (tile + spacing)))
         let count = filteredInputs.count
         guard count < fitting else {
-            return Array(repeating: GridItem(.flexible(), spacing: spacing), count: fitting)
+            return Array(repeating: GridItem(.flexible(), spacing: spacing, alignment: .top), count: fitting)
         }
         let byWidth = (width - CGFloat(count - 1) * spacing) / CGFloat(count)
         let byHeight = (size.height - 2 * spacing - InputTile.controlsHeight) * 16 / 9
         let grown = max(tile, min(byWidth, byHeight, tile * 2.4))
-        return Array(repeating: GridItem(.fixed(grown), spacing: spacing), count: count)
+        return Array(repeating: GridItem(.fixed(grown), spacing: spacing, alignment: .top), count: count)
     }
 
     private func bindingForInput(id: UUID) -> Binding<VideoInput> {
@@ -250,7 +250,7 @@ public struct InputMatrixView: View {
 /// One input: its picture, number and name. Click = Preview, double-click = live.
 /// Everything else is in one menu (also on right-click), away from the live actions.
 private struct InputTile: View {
-    static let controlsHeight: CGFloat = 70
+    static let controlsHeight: CGFloat = 74
 
     let input: VideoInput
     @ObservedObject var appState: AppState
@@ -369,6 +369,8 @@ private struct TileLevel: View {
             ConsoleMeter(level: max(channel.peakLevelLeft, channel.peakLevelRight))
                 .padding(.horizontal, 8)
                 .padding(.top, 5)
+        } else {
+            Color.clear.frame(height: 11) // same height, so silent and sounding tiles line up
         }
     }
 }
