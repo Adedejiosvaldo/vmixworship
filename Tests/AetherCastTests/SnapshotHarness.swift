@@ -8,26 +8,30 @@ import Testing
 /// so AppKit-backed controls (ScrollView, HSplitView, Menu, TextField) render
 /// accurately without needing macOS Screen Recording permission.
 @MainActor
-private func renderSnapshot(_ name: String, width: CGFloat = 1440, height: CGFloat = 900, @ViewBuilder content: () -> some View) throws {
+private func renderSnapshot(_ name: String, width: CGFloat = 1440, height: CGFloat = 900, titled: Bool = false, @ViewBuilder content: () -> some View) throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("aethercast-snapshots", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
+    let scheme = AppTheme.current.colorScheme
+    let appearance = NSAppearance(named: scheme == .light ? .aqua : .darkAqua)
     let rootView = content()
         .frame(width: width, height: height)
-        .preferredColorScheme(.dark)
-        .environment(\.colorScheme, .dark)
+        .tint(BroadcastColors.accent)
+        .preferredColorScheme(scheme)
+        .environment(\.colorScheme, scheme)
 
     let hosting = NSHostingView(rootView: rootView)
     hosting.frame = NSRect(x: 0, y: 0, width: width, height: height)
-    hosting.appearance = NSAppearance(named: .darkAqua)
+    hosting.appearance = appearance
+    hosting.sceneBridgingOptions = [.toolbars, .title]
 
     let window = NSWindow(
         contentRect: NSRect(x: -10000, y: -10000, width: width, height: height),
-        styleMask: [.borderless],
+        styleMask: titled ? [.titled, .closable, .miniaturizable, .resizable] : [.borderless],
         backing: .buffered,
         defer: false
     )
-    window.appearance = NSAppearance(named: .darkAqua)
+    window.appearance = appearance
     window.contentView = hosting
     window.displayIfNeeded()
     hosting.layoutSubtreeIfNeeded()
@@ -36,11 +40,14 @@ private func renderSnapshot(_ name: String, width: CGFloat = 1440, height: CGFlo
     RunLoop.main.run(until: Date().addingTimeInterval(0.08))
     hosting.layoutSubtreeIfNeeded()
 
-    guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else {
+    // Titled windows: capture the whole frame so the title bar and toolbar are included.
+    let target: NSView = titled ? (window.contentView?.superview ?? hosting) : hosting
+    target.layoutSubtreeIfNeeded()
+    guard let rep = target.bitmapImageRepForCachingDisplay(in: target.bounds) else {
         Issue.record("Could not allocate bitmap rep for \(name)")
         return
     }
-    hosting.cacheDisplay(in: hosting.bounds, to: rep)
+    target.cacheDisplay(in: target.bounds, to: rep)
 
     guard let png = rep.representation(using: .png, properties: [:]) else {
         Issue.record("Could not encode PNG for \(name)")
@@ -89,6 +96,14 @@ func testSnapshotHarness() throws {
     }
 
     try renderSnapshot("add-input", width: 660, height: 440) { AddInputSheet(appState: state) }
+
+    // Whole window with the native toolbar, in each theme.
+    state.activeStudioTab = StudioTab.presentation.rawValue
+    for theme in AppTheme.allCases {
+        AppTheme.apply(theme)
+        try renderSnapshot("window-\(theme.rawValue)", titled: true) { MainStudioView(appState: state) }
+    }
+    AppTheme.apply(.sanctuary)
 }
 
 

@@ -8,30 +8,19 @@ struct ResourceDock: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 18) {
-                ForEach(PresentationWorkspaceView.ResourceTab.allCases) { tab in
-                    let isSelected = selectedTab == tab
-                    Button(action: { selectedTab = tab }) {
-                        HStack(spacing: 6) {
-                            AetherIcon(tab.glyph, size: 13)
-                            Text(tab.rawValue)
-                                .font(AetherType.ui(13, isSelected ? .semibold : .regular))
-                        }
-                        .foregroundColor(isSelected ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
-                        .frame(height: 38)
-                        .overlay(alignment: .bottom) {
-                            Rectangle()
-                                .fill(isSelected ? BroadcastColors.brass : Color.clear)
-                                .frame(height: 2)
-                        }
-                        .contentShape(Rectangle())
+            HStack {
+                Picker("Library", selection: $selectedTab) {
+                    ForEach(PresentationWorkspaceView.ResourceTab.allCases) { tab in
+                        Text(tab.rawValue).tag(tab)
                     }
-                    .buttonStyle(.plain)
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
                 Spacer()
             }
-            .padding(.horizontal, 16)
-            .frame(height: 38)
+            .padding(.horizontal, 14)
+            .frame(height: 40)
             .background(BroadcastColors.panelBg)
 
             Rectangle()
@@ -262,21 +251,14 @@ struct ScripturePane: View {
 
                 sendModeControls
 
-                Button(action: { addToSchedule() }) {
-                    Text("Add to Service")
-                        .fixedSize()
-                        .font(AetherType.ui(12, .medium))
-                        .foregroundColor(selection != nil ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(BroadcastColors.cardBg))
-                }
-                .buttonStyle(.broadcastPress)
+                Button("Add to Service") { addToSchedule() }
+                    .buttonStyle(.bordered)
+                    .fixedSize()
                 .disabled(selection == nil)
                 .help("Add the selected verses to the order of service")
             }
             .padding(.horizontal, 16)
-            .frame(height: 44)
+            .frame(height: 48)
             .background(BroadcastColors.panelBg)
         }
     }
@@ -414,50 +396,25 @@ struct ScripturePane: View {
     
     private var sendModeControls: some View {
         HStack(spacing: 6) {
-            HStack(spacing: 2) {
-                ForEach(ScriptureSendMode.allCases, id: \.self) { mode in
-                    let isSelected = sendMode == mode
-                    Button(action: { appState.applyScriptureSendMode(mode) }) {
-                        Text(mode.rawValue)
-                            .fixedSize()
-                            .font(.system(size: 11, weight: isSelected ? .medium : .regular))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3.5)
-                            .background(
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(isSelected ? BroadcastColors.cardBg : Color.clear)
-                            )
-                            .foregroundColor(isSelected ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 4)
-                                    .stroke(isSelected ? BroadcastColors.borderMedium : Color.clear, lineWidth: 1)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
+            Picker("Send as", selection: Binding(get: { sendMode }, set: { appState.applyScriptureSendMode($0) })) {
+                ForEach(ScriptureSendMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
-            .padding(2)
-            .background(
-                RoundedRectangle(cornerRadius: 5)
-                    .fill(BroadcastColors.canvasBg)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 5)
-                    .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
-            )
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
             .help("Choose how Go Live sends scripture — switches live output immediately if a verse is on air")
             
             if sendMode == .lowerThird {
                 Button(action: { isStyleOpen.toggle() }) {
                     Image(systemName: "slider.horizontal.3")
                 }
-                .buttonStyle(BroadcastActionButtonStyle())
+                .buttonStyle(.bordered)
                 .help("Lower third position and size")
                 .popover(isPresented: $isStyleOpen, arrowEdge: .top) { lowerThirdStylePopover }
                 
                 if appState.isLowerThirdOnAir {
                     Button("Remove") { appState.setLowerThird(false) }
-                        .buttonStyle(BroadcastActionButtonStyle())
+                        .buttonStyle(.bordered)
                         .help("Take the lower third off air (Esc)")
                 }
             }

@@ -169,13 +169,11 @@ private struct PresentationToolbar: View {
                     Button(appState.stageAlert.isActive ? "Stage Message…  (showing)" : "Stage Message…") { onOpenAlerts() }
                 }
             } label: {
-                Text(fusion.isTextCleared ? "More · text hidden" : "More")
-                    .font(AetherType.ui(12, .medium))
-                    .foregroundColor(fusion.isTextCleared ? BroadcastColors.brass : BroadcastColors.textSecondary)
+                Text(fusion.isTextCleared ? "More · Text Hidden" : "More")
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .tint(fusion.isTextCleared ? BroadcastColors.brass : nil)
             .fixedSize()
-            .padding(.horizontal, 6)
 
             Rectangle().fill(BroadcastColors.borderMedium).frame(width: 1, height: 18)
 
@@ -183,48 +181,29 @@ private struct PresentationToolbar: View {
             let cam = appState.returnVideoInput
             let canReturn = cam != nil && appState.isStreamShowingPresentation
             Button(action: { appState.backToCamera() }) {
-                HStack(spacing: 6) {
-                    AetherIcon(.camera, size: 13)
-                    Text(cam.map { canReturn ? "Back to \($0.name)" : "On \($0.name)" } ?? "No camera")
-                        .font(AetherType.ui(12, .semibold))
-                        .lineLimit(1)
-                    if canReturn {
-                        Text("esc").font(AetherType.ui(10, .medium)).opacity(0.55)
-                    }
-                }
-                .foregroundColor(canReturn ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
-                .padding(.horizontal, 12)
-                .frame(height: 28)
-                .background(RoundedRectangle(cornerRadius: 6).fill(canReturn ? BroadcastColors.cardHover : BroadcastColors.surfaceBg))
+                Label(cam.map { canReturn ? "Back to \($0.name)" : "On \($0.name)" } ?? "No Camera",
+                      systemImage: "video")
+                    .lineLimit(1)
             }
-            .buttonStyle(.broadcastPress)
+            .buttonStyle(.bordered)
+            .fixedSize()
             .disabled(!canReturn)
             .help(canReturn
                   ? "Done with the words: put \(cam?.name ?? "the camera") back on the stream and take the lower third off. The projector stays as it is."
                   : "The camera is already on the stream.")
 
             Button(action: { appState.takeCued() }) {
-                HStack(spacing: 7) {
-                    Text("Go Live")
-                        .font(AetherType.ui(13, .semibold))
-                    Text("↩")
-                        .font(AetherType.ui(11))
-                        .opacity(0.55)
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 28)
-                .background(
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(fusion.cuedItem != nil ? BroadcastColors.primaryActionBg : BroadcastColors.surfaceBg)
-                )
-                .foregroundColor(fusion.cuedItem != nil ? BroadcastColors.primaryActionFg : BroadcastColors.textMuted)
+                Text("Go Live").frame(minWidth: 64)
             }
-            .buttonStyle(.broadcastPress)
+            .buttonStyle(.borderedProminent)
+            .tint(BroadcastColors.programRed)
+            .fixedSize()
             .disabled(fusion.cuedItem == nil)
             .help("Put the cued slide on the projector (Return)")
         }
+        .controlSize(.large)
         .padding(.horizontal, 14)
-        .frame(height: 44)
+        .frame(height: 48)
         .background(BroadcastColors.panelBg)
     }
 }
@@ -292,19 +271,16 @@ private struct ToolbarToggle: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(AetherType.ui(12, isOn ? .semibold : .medium))
-                .foregroundColor(isOn ? onColor : BroadcastColors.textSecondary)
-                .padding(.horizontal, 10)
-                .frame(height: 28)
-                .background(
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(isOn ? onColor.opacity(0.14) : Color.clear)
-                )
-                .contentShape(Rectangle())
+        if isOn {
+            Button(title, action: action)
+                .buttonStyle(.borderedProminent)
+                .tint(onColor)
+                .fixedSize()
+        } else {
+            Button(title, action: action)
+                .buttonStyle(.bordered)
+                .fixedSize()
         }
-        .buttonStyle(.broadcastPress)
     }
 }
 

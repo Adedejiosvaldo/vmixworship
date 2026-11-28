@@ -241,8 +241,21 @@ private struct RemoteLinkSettings: View {
 
 private struct GeneralSettings: View {
     @ObservedObject var appState: AppState
+    @AppStorage(AppTheme.storageKey) private var themeRaw = AppTheme.sanctuary.rawValue
 
     var body: some View {
+        SettingsGroup(title: "Appearance",
+                      footnote: "Changes this window only. The projector, stage monitor and stream are never affected.") {
+            SettingsRow(label: "Theme",
+                        detail: "Sanctuary is warm with brass highlights. Dark and Light use your Mac's accent colour.") {
+                Picker("", selection: $themeRaw) {
+                    ForEach(AppTheme.allCases) { Text($0.displayName).tag($0.rawValue) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
+        }
         SettingsGroup(title: "Switcher") {
             SettingsRow(label: "Double-click an input to take it live",
                         detail: "Single-click always sends an input to Preview.") {
@@ -264,7 +277,7 @@ private struct GeneralSettings: View {
         HStack {
             Text(keys)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.white)
+                .foregroundColor(BroadcastColors.textPrimary)
                 .frame(width: 110, alignment: .leading)
             Text(action)
                 .font(.system(size: 12))

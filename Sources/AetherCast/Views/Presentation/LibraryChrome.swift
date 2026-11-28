@@ -4,7 +4,7 @@ import SwiftUI
 // so every tab has the same grammar: scope chip + one big field on top,
 // serif content in the middle, a footer that names the selection and its actions.
 
-/// Brass chip for "which collection am I searching" (KJV, Library, Online…).
+/// Native pop-up button for "which collection am I searching" (KJV, Library, Online…).
 struct ScopeChip<Content: View>: View {
     let title: String
     @ViewBuilder let menu: () -> Content
@@ -12,14 +12,10 @@ struct ScopeChip<Content: View>: View {
     var body: some View {
         Menu(content: menu) {
             Text(title)
-                .font(AetherType.ui(12, .semibold))
-                .foregroundColor(BroadcastColors.brass)
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .controlSize(.large)
         .fixedSize()
-        .padding(.horizontal, 8)
-        .frame(height: 32)
-        .background(RoundedRectangle(cornerRadius: 6).fill(BroadcastColors.brassSoft))
     }
 }
 
@@ -52,7 +48,7 @@ struct LibraryField: View {
         .frame(maxWidth: .infinity)
         .background(RoundedRectangle(cornerRadius: 6).fill(BroadcastColors.canvasBg))
         .overlay(RoundedRectangle(cornerRadius: 6)
-            .stroke(isFocused ? BroadcastColors.brass.opacity(0.6) : BroadcastColors.borderSubtle, lineWidth: 1))
+            .stroke(isFocused ? BroadcastColors.brass.opacity(0.7) : BroadcastColors.borderMedium, lineWidth: isFocused ? 2 : 1))
     }
 }
 
@@ -87,57 +83,44 @@ struct LibraryFooter<Actions: View>: View {
                 actions()
             }
             .padding(.horizontal, 16)
-            .frame(height: 44)
+            .frame(height: 48)
             .background(BroadcastColors.panelBg)
         }
     }
 }
 
-/// Quiet footer action. `primary` gets the card fill.
+/// Footer action: a native push button. `primary` is the prominent (accent) one.
 struct FooterButton: View {
     let title: String
     var primary: Bool = true
     let action: () -> Void
-    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(AetherType.ui(12, .medium))
+        if primary {
+            Button(title, action: action)
+                .buttonStyle(.borderedProminent)
                 .fixedSize()
-                .foregroundColor(isEnabled ? (primary ? BroadcastColors.textPrimary : BroadcastColors.textSecondary) : BroadcastColors.textMuted)
-                .padding(.horizontal, 10)
-                .frame(height: 28)
-                .background(RoundedRectangle(cornerRadius: 6).fill(primary ? BroadcastColors.cardBg : Color.clear))
-                .contentShape(Rectangle())
+        } else {
+            Button(title, action: action)
+                .buttonStyle(.bordered)
+                .fixedSize()
         }
-        .buttonStyle(.broadcastPress)
     }
 }
 
-/// Text tabs with a brass underline — the same treatment as Bible/Songs/Media/Flyers.
+/// Native segmented control for a tab's filters.
 struct TextTabs<Tab: Hashable>: View {
     let tabs: [Tab]
     @Binding var selection: Tab
     let label: (Tab) -> String
 
     var body: some View {
-        HStack(spacing: 16) {
-            ForEach(tabs, id: \.self) { tab in
-                let isSelected = selection == tab
-                Button(action: { selection = tab }) {
-                    Text(label(tab))
-                        .font(AetherType.ui(12, isSelected ? .semibold : .regular))
-                        .foregroundColor(isSelected ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
-                        .frame(height: 26)
-                        .overlay(alignment: .bottom) {
-                            Rectangle().fill(isSelected ? BroadcastColors.brass : .clear).frame(height: 2)
-                        }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
+        Picker("", selection: $selection) {
+            ForEach(tabs, id: \.self) { Text(label($0)).tag($0) }
         }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
     }
 }
 

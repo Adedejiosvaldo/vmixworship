@@ -1,53 +1,126 @@
 import SwiftUI
 
-/// Design tokens for AetherCast — the "sanctuary" world: warm nave-dark surfaces,
-/// hymnal-paper text, a brass accent for what is selected or cued, and red only
-/// for what the room is actually seeing. Structure comes from warm tonal steps.
+/// The look of the operator's window. Outputs (projector, stage, stream) are never themed.
+public enum AppTheme: String, CaseIterable, Identifiable, Sendable {
+    /// Warm nave-dark with brass — AetherCast's own look.
+    case sanctuary
+    /// Neutral graphite, system accent colour.
+    case dark
+    /// Light, system accent colour.
+    case light
+
+    public var id: String { rawValue }
+    public static let storageKey = "appTheme"
+
+    public var displayName: String {
+        switch self {
+        case .sanctuary: return "Sanctuary"
+        case .dark: return "Dark"
+        case .light: return "Light"
+        }
+    }
+
+    public var colorScheme: ColorScheme { self == .light ? .light : .dark }
+
+    /// Read on every token access, so it is cached rather than hitting UserDefaults.
+    nonisolated(unsafe) public private(set) static var current: AppTheme =
+        AppTheme(rawValue: UserDefaults.standard.string(forKey: storageKey) ?? "") ?? .sanctuary
+
+    public static func apply(_ theme: AppTheme) {
+        current = theme
+    }
+}
+
+private func gray(_ v: Double) -> Color { Color(red: v, green: v, blue: v) }
+
+/// Design tokens. Same names in every theme: sanctuary (warm brown-black, hymnal-paper text,
+/// brass for selected/cued), dark (graphite) and light. Red is only ever for what is live.
 public enum BroadcastColors {
-    // Warm nave-dark surface ladder (brown-black, never blue)
-    public static let canvasBg = Color(red: 0.078, green: 0.067, blue: 0.059)        // #14110F
-    public static let panelBg = Color(red: 0.102, green: 0.090, blue: 0.078)         // #1A1714
-    public static let surfaceBg = Color(red: 0.129, green: 0.114, blue: 0.100)       // #211D19
-    public static let cardBg = Color(red: 0.161, green: 0.141, blue: 0.122)          // #29241F
-    public static let cardHover = Color(red: 0.200, green: 0.176, blue: 0.153)       // #332D27
+    private static var t: AppTheme { AppTheme.current }
+
+    // Surface ladder
+    public static var canvasBg: Color {
+        switch t { case .sanctuary: return Color(red: 0.078, green: 0.067, blue: 0.059)
+                   case .dark: return gray(0.105)
+                   case .light: return gray(0.925) }
+    }
+    public static var panelBg: Color {
+        switch t { case .sanctuary: return Color(red: 0.102, green: 0.090, blue: 0.078)
+                   case .dark: return gray(0.135)
+                   case .light: return gray(0.965) }
+    }
+    public static var surfaceBg: Color {
+        switch t { case .sanctuary: return Color(red: 0.129, green: 0.114, blue: 0.100)
+                   case .dark: return gray(0.160)
+                   case .light: return gray(1.0) }
+    }
+    public static var cardBg: Color {
+        switch t { case .sanctuary: return Color(red: 0.161, green: 0.141, blue: 0.122)
+                   case .dark: return gray(0.195)
+                   case .light: return gray(0.905) }
+    }
+    public static var cardHover: Color {
+        switch t { case .sanctuary: return Color(red: 0.200, green: 0.176, blue: 0.153)
+                   case .dark: return gray(0.235)
+                   case .light: return gray(0.865) }
+    }
 
     // Tally — red is reserved for "the room sees this"
-    public static let programRed = Color(red: 0.85, green: 0.29, blue: 0.23)         // #D94A3B
-    public static let previewGreen = Color(red: 0.49, green: 0.64, blue: 0.42)       // #7DA36B muted sage (switcher preview)
-    public static let overlayAmber = Color(red: 0.84, green: 0.62, blue: 0.30)       // #D69E4D
+    public static let programRed = Color(red: 0.85, green: 0.29, blue: 0.23)
+    public static var previewGreen: Color { t == .light ? Color(red: 0.30, green: 0.55, blue: 0.27) : Color(red: 0.49, green: 0.64, blue: 0.42) }
+    public static var overlayAmber: Color { t == .light ? Color(red: 0.75, green: 0.50, blue: 0.10) : Color(red: 0.84, green: 0.62, blue: 0.30) }
 
-    // Brass — selection, cued, focus
-    public static let brass = Color(red: 0.79, green: 0.63, blue: 0.35)              // #C9A15A
-    public static let brassSoft = Color(red: 0.79, green: 0.63, blue: 0.35).opacity(0.16)
-    public static let accent = brass
-    public static let neutralAccent = Color(red: 0.93, green: 0.90, blue: 0.85)
-    /// Projector light — the warm glow reserved for the live slide.
+    // Selection / cued / focus: brass in Sanctuary, the Mac's own accent colour otherwise.
+    public static var brass: Color { t == .sanctuary ? Color(red: 0.79, green: 0.63, blue: 0.35) : Color.accentColor }
+    public static var brassSoft: Color { brass.opacity(t == .light ? 0.14 : 0.16) }
+    public static var accent: Color { brass }
+    public static var neutralAccent: Color { textPrimary }
+    /// Projector light (kept for slide rendering; the operator UI no longer glows).
     public static let projectorGlow = Color(red: 1.0, green: 0.86, blue: 0.62)
 
-    // Primary action: paper on dark
-    public static let primaryActionBg = Color(red: 0.93, green: 0.90, blue: 0.85)    // #EDE6DA
-    public static let primaryActionFg = Color(red: 0.10, green: 0.09, blue: 0.08)
+    // Primary action: high contrast against the surface
+    public static var primaryActionBg: Color { textPrimary }
+    public static var primaryActionFg: Color { t == .light ? .white : gray(0.10) }
 
-    // Hairlines (warm)
-    public static let borderSubtle = Color(red: 1, green: 0.93, blue: 0.82).opacity(0.06)
-    public static let borderMedium = Color(red: 1, green: 0.93, blue: 0.82).opacity(0.11)
-    public static let borderBright = Color(red: 1, green: 0.93, blue: 0.82).opacity(0.20)
+    // Hairlines
+    private static var lineBase: Color {
+        switch t { case .sanctuary: return Color(red: 1, green: 0.93, blue: 0.82)
+                   case .dark: return .white
+                   case .light: return .black }
+    }
+    public static var borderSubtle: Color { lineBase.opacity(t == .light ? 0.08 : 0.06) }
+    public static var borderMedium: Color { lineBase.opacity(t == .light ? 0.14 : 0.11) }
+    public static var borderBright: Color { lineBase.opacity(t == .light ? 0.26 : 0.20) }
 
-    // Hymnal-paper type ladder
-    public static let textPrimary = Color(red: 0.93, green: 0.90, blue: 0.85)        // #EDE6DA
-    public static let textSecondary = Color(red: 0.70, green: 0.66, blue: 0.60)      // #B3A899
-    public static let textMuted = Color(red: 0.48, green: 0.44, blue: 0.39)          // #7A7064
+    // Type ladder
+    public static var textPrimary: Color {
+        switch t { case .sanctuary: return Color(red: 0.93, green: 0.90, blue: 0.85)
+                   case .dark: return gray(0.93)
+                   case .light: return gray(0.11) }
+    }
+    public static var textSecondary: Color {
+        switch t { case .sanctuary: return Color(red: 0.70, green: 0.66, blue: 0.60)
+                   case .dark: return gray(0.68)
+                   case .light: return gray(0.36) }
+    }
+    public static var textMuted: Color {
+        switch t { case .sanctuary: return Color(red: 0.48, green: 0.44, blue: 0.39)
+                   case .dark: return gray(0.47)
+                   case .light: return gray(0.55) }
+    }
 
     // Audio meters
-    public static let vuGreen = Color(red: 0.49, green: 0.64, blue: 0.42)
-    public static let vuYellow = Color(red: 0.84, green: 0.68, blue: 0.30)
-    public static let vuRed = Color(red: 0.85, green: 0.29, blue: 0.23)
+    public static var vuGreen: Color { previewGreen }
+    public static var vuYellow: Color { overlayAmber }
+    public static let vuRed = programRed
+    /// Unlit meter segments and empty tracks.
+    public static var track: Color { lineBase.opacity(t == .light ? 0.12 : 0.08) }
 
     // Compatibility tokens
-    public static let chassisBezel = panelBg
-    public static let chassisSpecular = Color.white.opacity(0.05)
-    public static let tallyProgramGlow = programRed.opacity(0.25)
-    public static let tallyPreviewGlow = previewGreen.opacity(0.25)
+    public static var chassisBezel: Color { panelBg }
+    public static var chassisSpecular: Color { lineBase.opacity(0.05) }
+    public static var tallyProgramGlow: Color { programRed.opacity(0.25) }
+    public static var tallyPreviewGlow: Color { previewGreen.opacity(0.25) }
 }
 
 /// Type: SF Pro for controls; New York (Apple's serif) for content —
@@ -56,8 +129,10 @@ public enum AetherType {
     public static func content(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         .system(size: size, weight: weight, design: .serif)
     }
+    /// Control text, snapped to the macOS type scale (11 secondary · 13 body).
     public static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight)
+        let snapped: CGFloat = size < 11 ? 11 : (size == 12 ? 13 : size)
+        return .system(size: snapped, weight: weight)
     }
 }
 
@@ -117,5 +192,28 @@ public struct BroadcastHardwareKeycap<Content: View>: View {
                 RoundedRectangle(cornerRadius: cornerRadius)
                     .stroke(isActive ? activeColor.opacity(0.75) : BroadcastColors.borderMedium, lineWidth: 1)
             )
+    }
+}
+
+// MARK: - Theme root
+
+/// Wraps a window's content in the chosen theme. Changing the theme rebuilds the
+/// content so every token is re-read, and sets the matching system appearance so
+/// native controls, menus and the toolbar follow along.
+public struct ThemedRoot<Content: View>: View {
+    @AppStorage(AppTheme.storageKey) private var themeRaw = AppTheme.sanctuary.rawValue
+    private let content: () -> Content
+
+    public init(@ViewBuilder content: @escaping () -> Content) {
+        self.content = content
+    }
+
+    public var body: some View {
+        let theme = AppTheme(rawValue: themeRaw) ?? .sanctuary
+        let _ = AppTheme.apply(theme)
+        content()
+            .id(theme)
+            .tint(BroadcastColors.accent)
+            .preferredColorScheme(theme.colorScheme)
     }
 }

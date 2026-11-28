@@ -67,6 +67,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+/// View › Theme.
+struct ThemeCommands: Commands {
+    @AppStorage(AppTheme.storageKey) private var themeRaw = AppTheme.sanctuary.rawValue
+
+    var body: some Commands {
+        CommandGroup(after: .toolbar) {
+            Picker("Theme", selection: $themeRaw) {
+                ForEach(AppTheme.allCases) { Text($0.displayName).tag($0.rawValue) }
+            }
+            .pickerStyle(.inline)
+            Divider()
+        }
+    }
+}
+
 @main
 struct AetherCastApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -74,13 +89,13 @@ struct AetherCastApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MainStudioView(appState: appState)
+            ThemedRoot { MainStudioView(appState: appState) }
                 .frame(minWidth: 1024, minHeight: 680)
-                .preferredColorScheme(.dark)
         }
-        .windowStyle(.hiddenTitleBar)
+        .windowToolbarStyle(.unified(showsTitle: true))
         .commands {
             SidebarCommands()
+            ThemeCommands()
 
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") {
