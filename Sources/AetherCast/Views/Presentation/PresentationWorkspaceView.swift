@@ -48,7 +48,8 @@ public struct PresentationWorkspaceView: View {
 
             // Bulletin | Bible & library | what the room sees
             HSplitView {
-                ScheduleColumn(appState: appState, fusion: appState.fusion, editorTarget: $editorTarget)
+                ScheduleColumn(appState: appState, fusion: appState.fusion, editorTarget: $editorTarget,
+                               onShowLibrary: { resourceTab = $0 })
                     .frame(minWidth: 210, idealWidth: 240, maxWidth: 360)
 
                 ResourceDock(appState: appState, selectedTab: $resourceTab)
@@ -56,9 +57,9 @@ public struct PresentationWorkspaceView: View {
 
                 VSplitView {
                     LiveColumn(appState: appState, fusion: appState.fusion)
-                        .frame(minHeight: 340, idealHeight: 560)
+                        .frame(minHeight: 260, idealHeight: 380)
                     PreviewColumn(appState: appState, fusion: appState.fusion, editorTarget: $editorTarget)
-                        .frame(minHeight: 200, idealHeight: 320)
+                        .frame(minHeight: 320, idealHeight: 560)
                 }
                 .frame(minWidth: 340, idealWidth: 420, maxWidth: 600)
             }
@@ -172,7 +173,7 @@ private struct PresentationToolbar: View {
                 Text(fusion.isTextCleared ? "More · Text Hidden" : "More")
             }
             .menuStyle(.button)
-            .tint(fusion.isTextCleared ? BroadcastColors.brass : nil)
+            .tint(fusion.isTextCleared ? BroadcastColors.controlTint : nil)
             .fixedSize()
 
             Rectangle().fill(BroadcastColors.borderMedium).frame(width: 1, height: 18)
@@ -486,8 +487,8 @@ private struct PreviewColumn: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             paneHeader(glyph: .cue, tint: BroadcastColors.brass, title: "Preview", subtitle: cuedItem?.title) {
-                Text("not on screen yet")
-                    .font(AetherType.ui(11))
+                Text("Not on screen yet")
+                    .font(AetherType.ui(12))
                     .foregroundColor(BroadcastColors.textMuted)
                     .lineLimit(1)
                 if let item = cuedItem, fusion.schedule.contains(where: { $0.id == item.id }) {
@@ -507,62 +508,130 @@ private struct PreviewColumn: View {
 
             Rectangle().fill(BroadcastColors.borderSubtle).frame(height: 1)
 
-            VStack(spacing: 10) {
-                ZStack {
-                    Color.black
-                    if let slide = fusion.cuedSlide {
-                        SlideCanvas(slide: slide, itemType: cuedItem?.type)
-                    } else {
-                        Text("Nothing cued")
-                            .font(AetherType.ui(12))
-                            .foregroundColor(BroadcastColors.textMuted)
-                    }
-                }
-                .aspectRatio(16/9, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(cuedItem != nil ? BroadcastColors.brass.opacity(0.55) : BroadcastColors.borderSubtle, lineWidth: 1)
-                )
-                .frame(maxHeight: 190)
-
-                // One-row filmstrip — never clips, scrolls sideways.
-                if let item = cuedItem, item.slides.count > 1 {
-                    ScrollViewReader { proxy in
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(Array(item.slides.enumerated()), id: \.element.id) { index, slide in
-                                    SlideTileCell(
-                                        slide: slide,
-                                        itemType: item.type,
-                                        index: index,
-                                        isCued: fusion.cuedSlideIndex == index,
-                                        isLive: fusion.activeItem?.id == item.id && fusion.activeItem?.activeSlideIndex == index
-                                    )
-                                    .frame(width: 104)
-                                    .onTapGesture(count: 2) {
-                                        fusion.cueSlide(item: item, slideIndex: index)
-                                        appState.takeCued()
-                                    }
-                                    .simultaneousGesture(TapGesture().onEnded {
-                                        fusion.cueSlide(item: item, slideIndex: index)
-                                    })
-                                    .id(slide.id)
-                                }
-                            }
-                            .padding(.vertical, 2)
-                        }
-                        .frame(height: 64)
-                        .onChange(of: fusion.cuedSlideIndex) { _, idx in
-                            if item.slides.indices.contains(idx) { proxy.scrollTo(item.slides[idx].id, anchor: .center) }
-                        }
-                    }
+            ZStack {
+                Color.black
+                if let slide = fusion.cuedSlide {
+                    SlideCanvas(slide: slide, itemType: cuedItem?.type)
+                } else {
+                    Text("Nothing in Preview")
+                        .font(AetherType.ui(13))
+                        .foregroundColor(Color.white.opacity(0.6))
                 }
             }
+            .aspectRatio(16/9, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(cuedItem != nil ? BroadcastColors.brass.opacity(0.7) : BroadcastColors.borderSubtle, lineWidth: 1.5)
+            )
+            .frame(maxWidth: .infinity)
             .padding(14)
-            .frame(maxHeight: .infinity, alignment: .top)
+
+            // Every slide of the item as readable text: click = Preview, double-click = live.
+            if let item = cuedItem, item.slides.count > 1 {
+                Rectangle().fill(BroadcastColors.borderSubtle).frame(height: 1)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 2) {
+                            ForEach(Array(item.slides.enumerated()), id: \.element.id) { index, slide in
+                                SlideRow(
+                                    slide: slide,
+                                    itemType: item.type,
+                                    index: index,
+                                    isCued: fusion.cuedSlideIndex == index,
+                                    isLive: fusion.activeItem?.id == item.id && fusion.activeItem?.activeSlideIndex == index
+                                )
+                                .onTapGesture(count: 2) {
+                                    fusion.cueSlide(item: item, slideIndex: index)
+                                    appState.takeCued()
+                                }
+                                .simultaneousGesture(TapGesture().onEnded {
+                                    fusion.cueSlide(item: item, slideIndex: index)
+                                })
+                                .id(slide.id)
+                            }
+                        }
+                        .padding(6)
+                    }
+                    .onAppear { scroll(proxy, item) }
+                    .onChange(of: fusion.cuedSlideIndex) { _, _ in scroll(proxy, item) }
+                    .onChange(of: item.id) { _, _ in scroll(proxy, item) }
+                }
+            } else {
+                Spacer(minLength: 0)
+            }
         }
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(BroadcastColors.canvasBg)
+    }
+
+    private func scroll(_ proxy: ScrollViewProxy, _ item: ScheduleItem) {
+        let i = fusion.cuedSlideIndex
+        guard item.slides.indices.contains(i) else { return }
+        withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(item.slides[i].id, anchor: .center) }
+    }
+}
+
+// MARK: - Slide row (Preview list)
+
+private struct SlideRow: View {
+    let slide: PresentationSlide
+    let itemType: ScheduleItemType?
+    let index: Int
+    let isCued: Bool
+    let isLive: Bool
+
+    private var text: String {
+        slide.bodyText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text("\(index + 1)")
+                .monospacedDigit()
+                .font(AetherType.ui(12, .semibold))
+                .foregroundColor(isLive ? BroadcastColors.programRed : (isCued ? BroadcastColors.brass : BroadcastColors.textMuted))
+                .frame(minWidth: 22, alignment: .trailing)
+                .padding(.top, 2)
+
+            if text.isEmpty {
+                // Pictures and pages: show the picture, it is the content.
+                SlideCanvas(slide: slide, itemType: itemType)
+                    .aspectRatio(16/9, contentMode: .fit)
+                    .frame(width: 112)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(slide.title)
+                        .font(AetherType.ui(12, .semibold))
+                        .foregroundColor(isCued || isLive ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if isLive {
+                        Text("Live").font(AetherType.ui(11, .semibold)).foregroundColor(BroadcastColors.programRed)
+                    } else if isCued {
+                        Text("Preview").font(AetherType.ui(11, .semibold)).foregroundColor(BroadcastColors.brass)
+                    }
+                }
+                if !text.isEmpty {
+                    Text(text)
+                        .font(AetherType.content(15))
+                        .foregroundColor(isCued || isLive ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 6)
+                .fill(isCued ? BroadcastColors.brassSoft : (isLive ? BroadcastColors.programRed.opacity(0.10) : Color.clear))
+        )
+        .contentShape(Rectangle())
     }
 }
 

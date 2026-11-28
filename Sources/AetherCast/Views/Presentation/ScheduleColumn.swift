@@ -20,6 +20,8 @@ struct ScheduleColumn: View {
     @ObservedObject var appState: AppState
     @ObservedObject var fusion: FusionEngine
     @Binding var editorTarget: ScheduleEditorTarget?
+    /// Jumps the library to Songs or Bible, where items are added from.
+    var onShowLibrary: (PresentationWorkspaceView.ResourceTab) -> Void = { _ in }
     @State private var importError: String?
     /// Set when the operator tries to delete the item that is currently live;
     /// the confirmation dialog keeps the projector from clearing by accident.
@@ -28,55 +30,27 @@ struct ScheduleColumn: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Pane Header Bar (matches Preview & Live 34pt headers)
-            HStack(spacing: 7) {
+            HStack(spacing: 8) {
                 Text("Order of Service")
-                    .font(AetherType.ui(12, .semibold))
-                    .foregroundColor(BroadcastColors.textSecondary)
+                    .font(AetherType.ui(13, .semibold))
+                    .foregroundColor(BroadcastColors.textPrimary)
 
-                Text("\(fusion.schedule.count)")
-                    .monospacedDigit()
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(BroadcastColors.textMuted)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 1.5)
-                    .background(Color.white.opacity(0.05))
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                if !fusion.schedule.isEmpty {
+                    Text("\(fusion.schedule.count)")
+                        .monospacedDigit()
+                        .font(AetherType.ui(12, .medium))
+                        .foregroundColor(BroadcastColors.textMuted)
+                }
 
                 Spacer()
 
-                Menu {
-                    Button("New Slides…") { editorTarget = .new }
-                    Button("Import Sermon Slides (PDF, Keynote, PowerPoint)…") { importDeck() }
-                    Button("Video…") { addVideo() }
-                    Menu("Countdown") {
-                        ForEach([1, 2, 3, 5, 10, 15], id: \.self) { minutes in
-                            Button("\(minutes) minute\(minutes == 1 ? "" : "s")") { addCountdown(minutes: minutes) }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 10, weight: .semibold))
-                        Text("Add")
-                            .font(.system(size: 11, weight: .medium))
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(BroadcastColors.surfaceBg)
-                    .foregroundColor(BroadcastColors.textPrimary)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
-                    )
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("Add slides, an imported sermon deck, a video or a countdown")
+                Menu { addMenuItems } label: { Label("Add", systemImage: "plus") }
+                    .menuStyle(.button)
+                    .fixedSize()
+                    .help("Add a song, scripture, slides, a sermon deck, a video or a countdown")
             }
             .padding(.horizontal, 12)
-            .frame(height: 34)
+            .frame(height: 48)
             .background(BroadcastColors.panelBg)
 
             Rectangle()
@@ -84,28 +58,26 @@ struct ScheduleColumn: View {
                 .frame(height: 1)
 
             if fusion.schedule.isEmpty {
-                VStack(spacing: 12) {
-                    Image(systemName: "plus.rectangle.on.rectangle")
-                        .font(.system(size: 22, weight: .light))
-                        .foregroundColor(BroadcastColors.textMuted)
-                    VStack(spacing: 3) {
-                        Text("No items in schedule")
-                            .font(.system(size: 12, weight: .medium))
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Build this service")
+                            .font(AetherType.content(18, .semibold))
+                            .foregroundColor(BroadcastColors.textPrimary)
+                        Text("Add items in the order they happen. Right-click an item to move it.")
+                            .font(AetherType.ui(12))
                             .foregroundColor(BroadcastColors.textSecondary)
-                        Text("Add a song, scripture or slide deck below")
-                            .font(.system(size: 11))
-                            .foregroundColor(BroadcastColors.textMuted)
-                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.bottom, 10)
+
+                        AddChoiceRow(symbol: "music.note", title: "Song", detail: "From your song library or online") { onShowLibrary(.songs) }
+                        AddChoiceRow(symbol: "book", title: "Scripture", detail: "Find a passage, then Add to Service") { onShowLibrary(.scriptures) }
+                        AddChoiceRow(symbol: "text.below.photo", title: "Slides", detail: "Announcements, notes, sermon points") { editorTarget = .new }
+                        AddChoiceRow(symbol: "doc.richtext", title: "Sermon deck", detail: "Import PDF, Keynote or PowerPoint") { importDeck() }
+                        AddChoiceRow(symbol: "film", title: "Video", detail: "Plays once, with sound") { addVideo() }
+                        AddChoiceRow(symbol: "timer", title: "Countdown", detail: "5 minutes to service start") { addCountdown(minutes: 5) }
                     }
-                    HStack(spacing: 6) {
-                        quickAddPill("New Slides", icon: "text.below.photo") { editorTarget = .new }
-                        quickAddPill("PDF / Keynote", icon: "doc.richtext") { importDeck() }
-                    }
+                    .padding(14)
                 }
-                .padding(20)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .onTapGesture { editorTarget = .new }
             } else {
                 ScrollView {
                     LazyVStack(spacing: 3) {
@@ -177,21 +149,11 @@ struct ScheduleColumn: View {
                     }
                     .padding(8)
 
-                    // Quick-add bottom dock
-                    Color.clear
-                        .frame(height: 36)
+                    Menu { addMenuItems } label: { Label("Add Item", systemImage: "plus") }
+                        .menuStyle(.button)
+                        .fixedSize()
+                        .padding(.vertical, 12)
                         .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
-                        .onTapGesture { editorTarget = .new }
-                        .overlay(
-                            HStack(spacing: 5) {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 11))
-                                Text("Add item")
-                                    .font(.system(size: 11))
-                            }
-                            .foregroundColor(BroadcastColors.textMuted)
-                        )
                 }
             }
         }
@@ -310,43 +272,40 @@ struct ScheduleItemEditor: View {
     var body: some View {
         VStack(spacing: 0) {
             // Item details
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Item details")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(BroadcastColors.textMuted)
+            VStack(alignment: .leading, spacing: 12) {
+                Text(isNew ? "New Item" : "Edit Item")
+                    .font(AetherType.ui(13, .semibold))
+                    .foregroundColor(BroadcastColors.textSecondary)
+
+                TextField("Title, e.g. Announcements", text: $item.title)
+                    .textFieldStyle(.plain)
+                    .font(AetherType.content(22, .semibold))
+                    .foregroundColor(BroadcastColors.textPrimary)
+
                 HStack(spacing: 12) {
-                    TextField("Title (e.g. Amazing Grace, Announcements)", text: $item.title)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(maxWidth: 360)
                     Picker("Type", selection: $item.type) {
                         ForEach(ScheduleItemType.creatable) { Text($0.shortName).tag($0) }
                     }
-                    .frame(width: 200)
-                }
-                // 1-click: pull whatever is on your clipboard (lyrics, notes) straight into slides.
-                Button(action: pasteClipboardIntoSlides) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "doc.on.clipboard")
-                            .font(.system(size: 11))
-                        Text("Paste from Clipboard")
-                            .font(.system(size: 11, weight: .medium))
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+
+                    Spacer()
+
+                    Button(action: pasteClipboardIntoSlides) {
+                        Label("Paste from Clipboard", systemImage: "doc.on.clipboard")
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3.5)
-                    .background(BroadcastColors.surfaceBg)
-                    .foregroundColor(BroadcastColors.textSecondary)
-                    .clipShape(RoundedRectangle(cornerRadius: 4.5))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4.5)
-                            .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
-                    )
+                    .buttonStyle(.bordered)
+                    .help("Each block of text separated by a blank line becomes a slide; fills the title if empty")
+
+                    Button("Paste Text…") { isPastingText = true }
+                        .buttonStyle(.bordered)
+                        .help("Type or paste lyrics or notes to make slides")
                 }
-                .buttonStyle(.broadcastPress)
-                .help("Splits a blank line between blocks into separate slides; fills the title if empty")
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 14)
-            .padding(.bottom, 8)
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+            .padding(.bottom, 14)
 
             Divider()
 
@@ -366,22 +325,24 @@ struct ScheduleItemEditor: View {
 
             Divider()
 
-            HStack {
-                Text("Tip: a blank line in pasted text starts a new slide.")
-                    .font(.system(size: 12))
-                    .foregroundColor(BroadcastColors.textSecondary)
+            HStack(spacing: 10) {
+                Text("\(item.slides.filter(\.hasContent).count) slide\(item.slides.filter(\.hasContent).count == 1 ? "" : "s")")
+                    .font(AetherType.ui(12))
+                    .foregroundColor(BroadcastColors.textMuted)
                 Spacer()
                 Button("Cancel") { dismiss() }
-                    .buttonStyle(BroadcastActionButtonStyle())
+                    .buttonStyle(.bordered)
                     .keyboardShortcut(.cancelAction)
-                Button(isNew ? "Add to Schedule" : "Save") { save() }
-                    .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.accent, isActive: true))
+                Button(isNew ? "Add to Service" : "Save") { save() }
+                    .buttonStyle(.borderedProminent)
                     .disabled(!canSave)
                     .keyboardShortcut("s", modifiers: .command)
+                    .help(canSave ? "⌘S" : "Give it a title and at least one slide with text")
             }
-            .padding(12)
+            .padding(.horizontal, 20)
+            .frame(height: 56)
         }
-        .frame(width: 1000, height: 680)
+        .frame(width: 1040, height: 720)
         .background(BroadcastColors.panelBg)
         .sheet(isPresented: $isPastingText) { pasteSheet }
     }
@@ -392,18 +353,19 @@ struct ScheduleItemEditor: View {
                 LazyVStack(spacing: 6) {
                     ForEach(Array(item.slides.enumerated()), id: \.element.id) { index, slide in
                         let isSelected = slide.id == selectedSlideId
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: 5) {
                             SlideCanvas(slide: slide, itemType: item.type)
                                 .aspectRatio(16/9, contentMode: .fit)
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
-                            Text("\(index + 1). \(slide.title)")
-                                .font(.system(size: 12))
-                                .foregroundColor(BroadcastColors.textPrimary)
+                                .clipShape(RoundedRectangle(cornerRadius: 5))
+                                .overlay(RoundedRectangle(cornerRadius: 5)
+                                    .stroke(isSelected ? BroadcastColors.brass : BroadcastColors.borderSubtle, lineWidth: isSelected ? 2 : 1))
+                            Text("\(index + 1)  \(slide.title)")
+                                .font(AetherType.ui(12, isSelected ? .semibold : .regular))
+                                .foregroundColor(isSelected ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
                                 .lineLimit(1)
                         }
-                        .padding(4)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(isSelected ? BroadcastColors.accent.opacity(0.35) : Color.clear))
-                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(isSelected ? BroadcastColors.accent : Color.clear, lineWidth: 2))
+                        .padding(6)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(isSelected ? BroadcastColors.brassSoft : Color.clear))
                         .contentShape(Rectangle())
                         .onTapGesture { selectedSlideId = slide.id }
                     }
@@ -413,7 +375,7 @@ struct ScheduleItemEditor: View {
 
             Divider()
 
-            HStack(spacing: 4) {
+            HStack(spacing: 6) {
                 iconButton("plus", help: "Add slide") { addSlide() }
                 iconButton("plus.square.on.square", help: "Duplicate slide") { duplicateSlide() }
                     .disabled(selectedIndex == nil)
@@ -421,34 +383,32 @@ struct ScheduleItemEditor: View {
                     .disabled((selectedIndex ?? 0) == 0)
                 iconButton("arrow.down", help: "Move slide down") { moveSlide(by: 1) }
                     .disabled(selectedIndex.map { $0 >= item.slides.count - 1 } ?? true)
+                Spacer()
                 iconButton("trash", help: "Delete slide") { deleteSlide() }
                     .disabled(selectedIndex == nil)
-                Spacer()
-                Button("Paste Text…") { isPastingText = true }
-                    .buttonStyle(BroadcastActionButtonStyle())
-                    .help("Create slides from lyrics or notes")
             }
             .padding(8)
         }
-        .frame(width: 250)
+        .frame(width: 270)
         .background(BroadcastColors.canvasBg)
     }
 
     private var pasteSheet: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Create slides from text")
-                .font(.system(size: 14, weight: .semibold))
-            Text("Paste lyrics or notes. Each block separated by a blank line becomes a slide.")
-                .font(.system(size: 12))
+            Text("Make slides from text")
+                .font(AetherType.ui(15, .semibold))
+            Text("Paste lyrics or notes. Leave a blank line where each new slide should start.")
+                .font(AetherType.ui(13))
                 .foregroundColor(BroadcastColors.textSecondary)
             TextEditor(text: $pastedText)
-                .font(.system(size: 13))
+                .font(AetherType.content(15))
                 .frame(height: 300)
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(BroadcastColors.borderMedium))
             HStack {
                 Spacer()
                 Button("Cancel") { isPastingText = false }
-                    .buttonStyle(BroadcastActionButtonStyle())
+                    .buttonStyle(.bordered)
+                    .keyboardShortcut(.cancelAction)
                 Button("Add Slides") {
                     let prefix = item.type == .song ? "Verse" : "Slide"
                     let newSlides = ScheduleItem.slides(fromText: pastedText, titlePrefix: prefix)
@@ -459,12 +419,12 @@ struct ScheduleItemEditor: View {
                     pastedText = ""
                     isPastingText = false
                 }
-                .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.accent, isActive: true))
+                .buttonStyle(.borderedProminent)
                 .disabled(pastedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
-        .padding(16)
-        .frame(width: 520)
+        .padding(20)
+        .frame(width: 560)
     }
 
     /// Pulls clipboard text straight into slides (blank line = new slide); fills title + replaces blank starter slide.
@@ -485,15 +445,10 @@ struct ScheduleItemEditor: View {
     }
 
     private func iconButton(_ icon: String, help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 12))
-                .frame(width: 24, height: 24)
-                .background(BroadcastColors.surfaceBg)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-        }
-        .buttonStyle(.plain)
-        .help(help)
+        Button(action: action) { Image(systemName: icon) }
+            .buttonStyle(.bordered)
+            .help(help)
+            .accessibilityLabel(help)
     }
 
     private func addSlide() {
@@ -554,7 +509,7 @@ private struct SlideEditorPane: View {
             VStack(alignment: .leading, spacing: 14) {
                 SlideCanvas(slide: slide, itemType: itemType)
                     .aspectRatio(16/9, contentMode: .fit)
-                    .frame(maxWidth: 460)
+                    .frame(maxWidth: 360)
                     .clipShape(RoundedRectangle(cornerRadius: 4))
 
                 field("Slide label") {
@@ -563,8 +518,8 @@ private struct SlideEditorPane: View {
                 }
                 field("Text") {
                     TextEditor(text: $slide.bodyText)
-                        .font(.system(size: 13))
-                        .frame(height: 110)
+                        .font(AetherType.content(15))
+                        .frame(height: 120)
                         .overlay(RoundedRectangle(cornerRadius: 4).stroke(BroadcastColors.borderMedium))
                 }
                 HStack(spacing: 10) {
@@ -591,7 +546,6 @@ private struct SlideEditorPane: View {
                             set: { slide.textStyle = $0 ? nil : theme.textStyle }
                         ))
                         .toggleStyle(.checkbox)
-                        .font(.system(size: 12))
                         if slide.textStyle != nil {
                             TextStyleControls(style: Binding(
                                 get: { slide.textStyle ?? theme.textStyle },
@@ -606,7 +560,7 @@ private struct SlideEditorPane: View {
                 }
 
                 Button("Use This Font & Background on All Slides", action: onApplyToAll)
-                    .buttonStyle(BroadcastActionButtonStyle())
+                    .buttonStyle(.bordered)
             }
             .padding(16)
         }
@@ -615,7 +569,7 @@ private struct SlideEditorPane: View {
     private func field<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
-                .font(.system(size: 12, weight: .semibold))
+                .font(AetherType.ui(12, .semibold))
                 .foregroundColor(BroadcastColors.textSecondary)
             content()
         }
@@ -624,23 +578,61 @@ private struct SlideEditorPane: View {
 
 // MARK: - Adding imported decks, videos and countdowns
 
-private func quickAddPill(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-        HStack(spacing: 5) {
-            Image(systemName: icon).font(.system(size: 11))
-            Text(title).font(.system(size: 11, weight: .medium))
+/// One large, readable choice in the empty order of service.
+private struct AddChoiceRow: View {
+    let symbol: String
+    let title: String
+    let detail: String
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.system(size: 16))
+                    .foregroundColor(BroadcastColors.textSecondary)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(AetherType.content(15, .semibold))
+                        .foregroundColor(BroadcastColors.textPrimary)
+                    Text(detail)
+                        .font(AetherType.ui(12))
+                        .foregroundColor(BroadcastColors.textMuted)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(BroadcastColors.textMuted)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 10)
+            .background(RoundedRectangle(cornerRadius: 7).fill(isHovered ? BroadcastColors.cardBg : BroadcastColors.surfaceBg))
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(BroadcastColors.surfaceBg)
-        .foregroundColor(BroadcastColors.textSecondary)
-        .clipShape(RoundedRectangle(cornerRadius: 5))
-        .overlay(RoundedRectangle(cornerRadius: 5).stroke(BroadcastColors.borderSubtle, lineWidth: 1))
+        .buttonStyle(.broadcastPress)
+        .onHover { isHovered = $0 }
     }
-    .buttonStyle(.broadcastPress)
 }
 
 extension ScheduleColumn {
+    @ViewBuilder fileprivate var addMenuItems: some View {
+        Button("Song…") { onShowLibrary(.songs) }
+        Button("Scripture…") { onShowLibrary(.scriptures) }
+        Divider()
+        Button("New Slides…") { editorTarget = .new }
+        Button("Sermon Deck (PDF, Keynote, PowerPoint)…") { importDeck() }
+        Button("Video…") { addVideo() }
+        Menu("Countdown") {
+            ForEach([1, 2, 3, 5, 10, 15], id: \.self) { minutes in
+                Button("\(minutes) minute\(minutes == 1 ? "" : "s")") { addCountdown(minutes: minutes) }
+            }
+        }
+    }
+
     fileprivate func importDeck() {
         Task {
             do {

@@ -4,9 +4,9 @@ import SwiftUI
 public enum AppTheme: String, CaseIterable, Identifiable, Sendable {
     /// Warm nave-dark with brass — AetherCast's own look.
     case sanctuary
-    /// Neutral graphite, system accent colour.
+    /// True black (#060606) with white highlights. No colour except live red.
     case dark
-    /// Light, system accent colour.
+    /// Light, with graphite highlights.
     case light
 
     public var id: String { rawValue }
@@ -15,7 +15,7 @@ public enum AppTheme: String, CaseIterable, Identifiable, Sendable {
     public var displayName: String {
         switch self {
         case .sanctuary: return "Sanctuary"
-        case .dark: return "Dark"
+        case .dark: return "Black"
         case .light: return "Light"
         }
     }
@@ -41,27 +41,27 @@ public enum BroadcastColors {
     // Surface ladder
     public static var canvasBg: Color {
         switch t { case .sanctuary: return Color(red: 0.078, green: 0.067, blue: 0.059)
-                   case .dark: return gray(0.105)
+                   case .dark: return gray(0.024)
                    case .light: return gray(0.925) }
     }
     public static var panelBg: Color {
         switch t { case .sanctuary: return Color(red: 0.102, green: 0.090, blue: 0.078)
-                   case .dark: return gray(0.135)
+                   case .dark: return gray(0.047)
                    case .light: return gray(0.965) }
     }
     public static var surfaceBg: Color {
         switch t { case .sanctuary: return Color(red: 0.129, green: 0.114, blue: 0.100)
-                   case .dark: return gray(0.160)
+                   case .dark: return gray(0.071)
                    case .light: return gray(1.0) }
     }
     public static var cardBg: Color {
         switch t { case .sanctuary: return Color(red: 0.161, green: 0.141, blue: 0.122)
-                   case .dark: return gray(0.195)
+                   case .dark: return gray(0.110)
                    case .light: return gray(0.905) }
     }
     public static var cardHover: Color {
         switch t { case .sanctuary: return Color(red: 0.200, green: 0.176, blue: 0.153)
-                   case .dark: return gray(0.235)
+                   case .dark: return gray(0.150)
                    case .light: return gray(0.865) }
     }
 
@@ -71,8 +71,23 @@ public enum BroadcastColors {
     public static var overlayAmber: Color { t == .light ? Color(red: 0.75, green: 0.50, blue: 0.10) : Color(red: 0.84, green: 0.62, blue: 0.30) }
 
     // Selection / cued / focus: brass in Sanctuary, the Mac's own accent colour otherwise.
-    public static var brass: Color { t == .sanctuary ? Color(red: 0.79, green: 0.63, blue: 0.35) : Color.accentColor }
-    public static var brassSoft: Color { brass.opacity(t == .light ? 0.14 : 0.16) }
+    /// Highlight for selected / cued text and outlines.
+    public static var brass: Color {
+        switch t { case .sanctuary: return Color(red: 0.79, green: 0.63, blue: 0.35)
+                   case .dark: return gray(0.96)
+                   case .light: return gray(0.10) }
+    }
+    public static var brassSoft: Color {
+        switch t { case .sanctuary: return brass.opacity(0.16)
+                   case .dark: return Color.white.opacity(0.11)
+                   case .light: return Color.black.opacity(0.07) }
+    }
+    /// Fill for native prominent controls (selected segments, primary buttons) — must carry white text.
+    public static var controlTint: Color {
+        switch t { case .sanctuary: return Color(red: 0.62, green: 0.48, blue: 0.24)
+                   case .dark: return gray(0.32)
+                   case .light: return gray(0.28) }
+    }
     public static var accent: Color { brass }
     public static var neutralAccent: Color { textPrimary }
     /// Projector light (kept for slide rendering; the operator UI no longer glows).
@@ -99,14 +114,14 @@ public enum BroadcastColors {
                    case .light: return gray(0.11) }
     }
     public static var textSecondary: Color {
-        switch t { case .sanctuary: return Color(red: 0.70, green: 0.66, blue: 0.60)
-                   case .dark: return gray(0.68)
-                   case .light: return gray(0.36) }
+        switch t { case .sanctuary: return Color(red: 0.80, green: 0.76, blue: 0.70)
+                   case .dark: return gray(0.80)
+                   case .light: return gray(0.26) }
     }
     public static var textMuted: Color {
-        switch t { case .sanctuary: return Color(red: 0.48, green: 0.44, blue: 0.39)
-                   case .dark: return gray(0.47)
-                   case .light: return gray(0.55) }
+        switch t { case .sanctuary: return Color(red: 0.62, green: 0.57, blue: 0.51)
+                   case .dark: return gray(0.62)
+                   case .light: return gray(0.42) }
     }
 
     // Audio meters
@@ -125,14 +140,29 @@ public enum BroadcastColors {
 
 /// Type: SF Pro for controls; New York (Apple's serif) for content —
 /// song titles, scripture, the order of service — so it reads like a bulletin.
+public enum TextSize: String, CaseIterable, Identifiable, Sendable {
+    case standard, large, extraLarge
+    public var id: String { rawValue }
+    public static let storageKey = "textSize"
+    public var displayName: String {
+        switch self { case .standard: return "Standard"; case .large: return "Large"; case .extraLarge: return "Extra Large" }
+    }
+    var step: CGFloat {
+        switch self { case .standard: return 0; case .large: return 2; case .extraLarge: return 4 }
+    }
+    nonisolated(unsafe) public private(set) static var current: TextSize =
+        TextSize(rawValue: UserDefaults.standard.string(forKey: storageKey) ?? "") ?? .large
+    public static func apply(_ size: TextSize) { current = size }
+}
+
 public enum AetherType {
     public static func content(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .serif)
+        .system(size: size + TextSize.current.step, weight: weight, design: .serif)
     }
-    /// Control text, snapped to the macOS type scale (11 secondary · 13 body).
+    /// Control text. Nothing below 12pt, so labels read from arm's length.
     public static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        let snapped: CGFloat = size < 11 ? 11 : (size == 12 ? 13 : size)
-        return .system(size: snapped, weight: weight)
+        let base: CGFloat = size < 12 ? 12 : (size == 12 ? 13 : size)
+        return .system(size: base + TextSize.current.step, weight: weight)
     }
 }
 
@@ -202,6 +232,7 @@ public struct BroadcastHardwareKeycap<Content: View>: View {
 /// native controls, menus and the toolbar follow along.
 public struct ThemedRoot<Content: View>: View {
     @AppStorage(AppTheme.storageKey) private var themeRaw = AppTheme.sanctuary.rawValue
+    @AppStorage(TextSize.storageKey) private var sizeRaw = TextSize.large.rawValue
     private let content: () -> Content
 
     public init(@ViewBuilder content: @escaping () -> Content) {
@@ -210,10 +241,13 @@ public struct ThemedRoot<Content: View>: View {
 
     public var body: some View {
         let theme = AppTheme(rawValue: themeRaw) ?? .sanctuary
+        let size = TextSize(rawValue: sizeRaw) ?? .large
         let _ = AppTheme.apply(theme)
+        let _ = TextSize.apply(size)
         content()
-            .id(theme)
-            .tint(BroadcastColors.accent)
+            .id("\(theme.rawValue)-\(size.rawValue)")
+            .tint(BroadcastColors.controlTint)
+            .controlSize(size == .standard ? .regular : .large)
             .preferredColorScheme(theme.colorScheme)
     }
 }

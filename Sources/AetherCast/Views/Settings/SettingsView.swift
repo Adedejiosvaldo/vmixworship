@@ -242,14 +242,24 @@ private struct RemoteLinkSettings: View {
 private struct GeneralSettings: View {
     @ObservedObject var appState: AppState
     @AppStorage(AppTheme.storageKey) private var themeRaw = AppTheme.sanctuary.rawValue
+    @AppStorage(TextSize.storageKey) private var sizeRaw = TextSize.large.rawValue
 
     var body: some View {
         SettingsGroup(title: "Appearance",
                       footnote: "Changes this window only. The projector, stage monitor and stream are never affected.") {
             SettingsRow(label: "Theme",
-                        detail: "Sanctuary is warm with brass highlights. Dark and Light use your Mac's accent colour.") {
+                        detail: "Sanctuary is warm with brass highlights. Black and Light are neutral.") {
                 Picker("", selection: $themeRaw) {
                     ForEach(AppTheme.allCases) { Text($0.displayName).tag($0.rawValue) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
+            SettingsRow(label: "Text size",
+                        detail: "Makes the operator screen easier to read from a distance.") {
+                Picker("", selection: $sizeRaw) {
+                    ForEach(TextSize.allCases) { Text($0.displayName).tag($0.rawValue) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()

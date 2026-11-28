@@ -16,7 +16,8 @@ private func renderSnapshot(_ name: String, width: CGFloat = 1440, height: CGFlo
     let appearance = NSAppearance(named: scheme == .light ? .aqua : .darkAqua)
     let rootView = content()
         .frame(width: width, height: height)
-        .tint(BroadcastColors.accent)
+        .tint(BroadcastColors.controlTint)
+        .controlSize(TextSize.current == .standard ? .regular : .large)
         .preferredColorScheme(scheme)
         .environment(\.colorScheme, scheme)
 
@@ -96,6 +97,16 @@ func testSnapshotHarness() throws {
     }
 
     try renderSnapshot("add-input", width: 660, height: 440) { AddInputSheet(appState: state) }
+
+    try renderSnapshot("item-editor", width: 1040, height: 720) {
+        ScheduleItemEditor(fusion: state.fusion, target: .new)
+    }
+    let saved = state.fusion.schedule
+    state.fusion.schedule = []
+    try renderSnapshot("schedule-empty", width: 300, height: 640) {
+        ScheduleColumn(appState: state, fusion: state.fusion, editorTarget: .constant(nil))
+    }
+    state.fusion.schedule = saved
 
     // Whole window with the native toolbar, in each theme.
     state.activeStudioTab = StudioTab.presentation.rawValue
