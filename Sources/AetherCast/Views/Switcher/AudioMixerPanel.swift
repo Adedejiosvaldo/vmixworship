@@ -1,40 +1,46 @@
 import SwiftUI
 
-/// Audio on the Switcher's side panel: one readable row per source, real levels only.
+/// Audio as upright channel strips, like a mixing desk. Real levels only.
 public struct AudioMixerPanel: View {
     @ObservedObject public var audio: AudioMixerEngine
+    /// As wide as its strips, up to this; then the strips scroll.
+    let maxWidth: CGFloat
 
-    public init(audio: AudioMixerEngine) {
+    public init(audio: AudioMixerEngine, maxWidth: CGFloat) {
         self.audio = audio
+        self.maxWidth = maxWidth
     }
 
     public var body: some View {
         VStack(spacing: 0) {
             SwitcherSectionHeader(title: "Audio") { EmptyView() }
 
-            VStack(spacing: 0) {
-                    AudioRow(
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ChannelStrip(
                         name: "Main",
-                        detail: "Everything you send out",
+                        help: "Everything you send out",
                         volume: $audio.masterVolume,
                         isMuted: $audio.isMasterMuted,
                         left: audio.masterPeakLeft,
                         right: audio.masterPeakRight
                     )
-
                     ForEach(audio.channels) { channel in
-                        Rectangle().fill(BroadcastColors.borderSubtle).frame(height: 1)
-                        AudioRow(
+                        ChannelStrip(
                             name: channel.name,
-                            detail: channel.audioFollowVideo ? "On only while its input is live" : nil,
+                            help: channel.audioFollowVideo ? "\(channel.name): on only while its input is live" : channel.name,
                             volume: binding(channel, \.volume),
                             isMuted: binding(channel, \.isMuted),
                             left: channel.peakLevelLeft,
                             right: channel.peakLevelRight
                         )
                     }
+                }
+                .padding(8)
             }
+            .frame(maxHeight: .infinity)
         }
+        .frame(width: min(maxWidth, CGFloat(audio.channels.count + 1) * 88 + 12))
     }
 
     /// Looked up by id, because channels come and go as inputs are added and removed.
@@ -49,55 +55,46 @@ public struct AudioMixerPanel: View {
     }
 }
 
-private struct AudioRow: View {
+private struct ChannelStrip: View {
     let name: String
-    let detail: String?
+    let help: String
     @Binding var volume: Double
     @Binding var isMuted: Bool
     let left: Float
     let right: Float
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(name)
-                        .font(AetherType.ui(13, .semibold))
-                        .foregroundColor(isMuted ? BroadcastColors.textMuted : BroadcastColors.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(name)
-                    if let detail {
-                        Text(detail)
-                            .font(AetherType.ui(11))
-                            .foregroundColor(BroadcastColors.textMuted)
-                            .lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 4)
+        VStack(spacing: 6) {
+            Text(name)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(isMuted ? BroadcastColors.textMuted : BroadcastColors.textPrimary)
+                .lineLimit(1)
+                .help(help)
 
-                Button(isMuted ? "Muted" : "Mute") { isMuted.toggle() }
-                    .buttonStyle(.consoleKey(lit: isMuted ? BroadcastColors.programRed : nil))
-                    .help(isMuted ? "Turn \(name) back on" : "Mute \(name)")
-                    .accessibilityLabel("Mute \(name)")
-                    .accessibilityValue(isMuted ? "On" : "Off")
-            }
-
-            HStack(spacing: 10) {
-                VStack(spacing: 3) {
-                    ConsoleFader(label: "\(name) volume", value: $volume, range: 0...1.25)
-                    ConsoleMeter(level: left)
-                    ConsoleMeter(level: right)
+            HStack(spacing: 6) {
+                ConsoleFader(label: "\(name) volume", value: $volume, range: 0...1.25)
+                HStack(spacing: 2) {
+                    ConsoleMeter(level: left, isVertical: true)
+                    ConsoleMeter(level: right, isVertical: true)
                 }
-                .opacity(isMuted ? 0.45 : 1)
-                Text("\(Int((volume * 100).rounded()))%")
-                    .monospacedDigit()
-                    .font(AetherType.ui(12))
-                    .foregroundColor(BroadcastColors.textSecondary)
-                    .frame(width: 50, alignment: .trailing)
             }
+            .opacity(isMuted ? 0.45 : 1)
+            .frame(minHeight: 40, maxHeight: .infinity)
+
+            Text("\(Int((volume * 100).rounded()))%")
+                .monospacedDigit()
+                .font(.system(size: 12))
+                .foregroundColor(BroadcastColors.textSecondary)
+
+            Button("Mute") { isMuted.toggle() }
+                .buttonStyle(.consoleKey(lit: isMuted ? Console.red : nil, fillsWidth: true))
+                .help(isMuted ? "Turn \(name) back on" : "Mute \(name)")
+                .accessibilityLabel("Mute \(name)")
+                .accessibilityValue(isMuted ? "On" : "Off")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 10)
+        .padding(6)
+        .frame(width: 84)
+        .frame(maxHeight: .infinity)
+        .background(Console.panel)
     }
 }

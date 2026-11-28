@@ -55,16 +55,3 @@ public struct TransitionConfig: Sendable, Hashable, Codable {
         self.isAutoRunning = isAutoRunning
     }
 }
-
-/// One of the Switcher's one-click transition buttons, with its own length.
-public struct TransitionPreset: Codable, Hashable, Sendable {
-    public var type: TransitionType
-    public var durationMs: Double
-
-    public init(_ type: TransitionType, _ durationMs: Double = 500) {
-        self.type = type
-        self.durationMs = durationMs
-    }
-
-    public static let defaults = [TransitionPreset(.fade), TransitionPreset(.wipeLeft), TransitionPreset(.slideLeft)]
-}

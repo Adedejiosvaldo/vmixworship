@@ -1,21 +1,24 @@
 import SwiftUI
 
-// The Switcher's controls: compact and solid like Apple's pro apps. Flat fills,
-// continuous corners, SF Symbols, hover and press states; colour only means a state.
+// The Switcher is a hardware-style control panel: matte, square and flat.
+// No gradients, glass, shadows or hover glow. A key has no outline; its fill is its
+// shape, and a solid colour means it is on.
 
 enum Console {
-    static let radius: CGFloat = 6
+    static let red = Color(red: 0.78, green: 0.12, blue: 0.10)
+    static let green = Color(red: 0.10, green: 0.50, blue: 0.18)
+    static let yellow = Color(red: 0.90, green: 0.68, blue: 0.12)
 
-    /// Legend colour that reads on a lit key or strip: white on red, black on green or amber.
-    static func legend(on color: Color) -> Color {
-        color == BroadcastColors.programRed ? .white : .black
-    }
+    static var panel: Color { BroadcastColors.surfaceBg }
+    static var key: Color { BroadcastColors.cardHover }
+
+    static func legend(on color: Color) -> Color { color == yellow ? .black : .white }
 }
 
-/// Compact button: neutral at rest, solid colour when its state is on.
 struct ConsoleKeyStyle: ButtonStyle {
     var lit: Color? = nil
-    var height: CGFloat = 28
+    var height: CGFloat = 26
+    var width: CGFloat? = nil
     var fillsWidth = false
     var fontSize: CGFloat = 12
 
@@ -27,125 +30,82 @@ struct ConsoleKeyStyle: ButtonStyle {
         let configuration: Configuration
         let style: ConsoleKeyStyle
         @Environment(\.isEnabled) private var isEnabled
-        @State private var isHovered = false
 
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: Console.radius, style: .continuous)
             configuration.label
                 .font(.system(size: style.fontSize, weight: .semibold))
                 .lineLimit(1)
                 .foregroundStyle(style.lit.map(Console.legend(on:)) ?? BroadcastColors.textPrimary)
-                .padding(.horizontal, style.fillsWidth ? 4 : 9)
+                .padding(.horizontal, style.fillsWidth || style.width != nil ? 2 : 8)
+                .frame(width: style.width)
                 .frame(maxWidth: style.fillsWidth ? .infinity : nil)
                 .frame(height: style.height)
-                .background(shape.fill(style.lit ?? BroadcastColors.cardBg))
-                .overlay(shape.fill(BroadcastColors.textPrimary
-                    .opacity(configuration.isPressed ? 0.18 : (isHovered && isEnabled ? 0.07 : 0)))
-                    .allowsHitTesting(false))
-                .overlay(shape.strokeBorder(BroadcastColors.borderMedium, lineWidth: 1))
+                .background(Rectangle().fill(style.lit ?? Console.key))
+                .overlay(Color.black.opacity(configuration.isPressed ? 0.35 : 0).allowsHitTesting(false))
                 .opacity(isEnabled ? 1 : 0.4)
-                .contentShape(shape)
-                .onHover { isHovered = $0 }
+                .contentShape(Rectangle())
         }
     }
 }
 
-/// Small solid label: Preview, Program, Live, PiP.
-struct TallyTag: View {
-    let text: String
-    let color: Color
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundColor(Console.legend(on: color))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(color))
-            .fixedSize()
-    }
-}
-
 extension ButtonStyle where Self == ConsoleKeyStyle {
-    static func consoleKey(lit: Color? = nil, height: CGFloat = 28, fillsWidth: Bool = false, fontSize: CGFloat = 12) -> ConsoleKeyStyle {
-        ConsoleKeyStyle(lit: lit, height: height, fillsWidth: fillsWidth, fontSize: fontSize)
+    static func consoleKey(lit: Color? = nil, height: CGFloat = 26, width: CGFloat? = nil,
+                           fillsWidth: Bool = false, fontSize: CGFloat = 12) -> ConsoleKeyStyle {
+        ConsoleKeyStyle(lit: lit, height: height, width: width, fillsWidth: fillsWidth, fontSize: fontSize)
     }
 }
 
-/// Section legend with its keys on the right.
+/// Plain section bar: a title and its keys.
 struct SwitcherSectionHeader<Trailing: View>: View {
     let title: String
     @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(BroadcastColors.textPrimary)
-                Spacer(minLength: 8)
-                trailing()
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 40)
-            .background(BroadcastColors.panelBg)
-            Rectangle().fill(BroadcastColors.borderMedium).frame(height: 1)
+        HStack(spacing: 4) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(BroadcastColors.textSecondary)
+            Spacer(minLength: 8)
+            trailing()
         }
+        .padding(.horizontal, 8)
+        .frame(height: 34)
+        .background(Console.panel)
     }
 }
 
-/// Stepped level meter: green, amber near the top, red just before it distorts.
+/// Stepped level meter, across or upright.
 struct ConsoleMeter: View {
     let level: Float
-    private let steps = 28
+    var isVertical = false
+    private let steps = 24
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(0..<steps, id: \.self) { step in
-                let isLit = level * Float(steps) > Float(step)
-                Rectangle().fill(isLit ? color(step) : BroadcastColors.track)
+        let layout = isVertical ? AnyLayout(VStackLayout(spacing: 1)) : AnyLayout(HStackLayout(spacing: 1))
+        layout {
+            ForEach(0..<steps, id: \.self) { index in
+                let step = isVertical ? steps - 1 - index : index
+                Rectangle().fill(level * Float(steps) > Float(step) ? color(step) : BroadcastColors.track)
             }
         }
-        .frame(height: 6)
+        .frame(width: isVertical ? 5 : nil, height: isVertical ? nil : 4)
         .accessibilityHidden(true)
     }
 
     private func color(_ step: Int) -> Color {
-        step >= 25 ? BroadcastColors.vuRed : (step >= 20 ? BroadcastColors.vuYellow : BroadcastColors.vuGreen)
+        step >= 22 ? Console.red : (step >= 17 ? Console.yellow : Console.green)
     }
 }
 
-/// The same meter standing up, for beside the transition fader.
-struct ConsoleVerticalMeter: View {
-    let level: Float
-    private let steps = 20
-
-    var body: some View {
-        VStack(spacing: 2) {
-            ForEach((0..<steps).reversed(), id: \.self) { step in
-                let isLit = level * Float(steps) > Float(step)
-                Rectangle().fill(!isLit ? BroadcastColors.track
-                    : step >= 18 ? BroadcastColors.vuRed : (step >= 14 ? BroadcastColors.vuYellow : BroadcastColors.vuGreen))
-            }
-        }
-        .frame(width: 6)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Volume fader with a mark at 100%. Only the cap drags, so a stray
-/// click never jumps the level. Double-click the cap for 100%.
+/// Upright volume fader with a line at 100%. Only the cap drags, so a stray click
+/// never jumps the level. Double-click the cap for 100%.
 struct ConsoleFader: View {
     let label: String
     @Binding var value: Double
     let range: ClosedRange<Double>
     @State private var dragStart: Double?
 
-    private let capWidth: CGFloat = 16
-
-    private func fraction(_ value: Double) -> CGFloat {
-        CGFloat((value - range.lowerBound) / (range.upperBound - range.lowerBound))
-    }
+    private let cap: CGFloat = 18
 
     private func set(_ newValue: Double) {
         value = min(max(newValue, range.lowerBound), range.upperBound)
@@ -153,41 +113,70 @@ struct ConsoleFader: View {
 
     var body: some View {
         GeometryReader { geo in
-            let travel = max(1, geo.size.width - capWidth)
-            ZStack(alignment: .leading) {
+            let span = range.upperBound - range.lowerBound
+            let travel = max(1, geo.size.height - cap)
+            let y = { (v: Double) in CGFloat((range.upperBound - v) / span) * travel }
+
+            ZStack(alignment: .top) {
+                Rectangle().fill(BroadcastColors.track).frame(width: 4)
+                Rectangle().fill(BroadcastColors.textMuted).frame(width: 24, height: 1).offset(y: y(1) + cap / 2)
                 Rectangle()
-                    .fill(BroadcastColors.track)
-                    .frame(height: 4)
-                Rectangle()
-                    .fill(BroadcastColors.textMuted)
-                    .frame(width: 1, height: 20)
-                    .offset(x: fraction(1) * travel + capWidth / 2)
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(BroadcastColors.textPrimary)
-                    .overlay(Rectangle().fill(BroadcastColors.canvasBg).frame(width: 2, height: 14))
-                    .frame(width: capWidth, height: 22)
+                    .fill(BroadcastColors.textSecondary)
+                    .overlay(Rectangle().fill(BroadcastColors.canvasBg).frame(height: 2))
+                    .frame(width: 26, height: cap)
                     .contentShape(Rectangle())
-                    .offset(x: fraction(value) * travel)
+                    .offset(y: y(value))
                     .gesture(
                         DragGesture(minimumDistance: 1, coordinateSpace: .global)
                             .onChanged { drag in
                                 let start = dragStart ?? value
                                 dragStart = start
-                                set(start + Double(drag.translation.width / travel) * (range.upperBound - range.lowerBound))
+                                set(start - Double(drag.translation.height / travel) * span)
                             }
                             .onEnded { _ in dragStart = nil }
                     )
                     .simultaneousGesture(TapGesture(count: 2).onEnded { set(1) })
             }
-            .frame(maxHeight: .infinity)
+            .frame(maxWidth: .infinity)
         }
-        .frame(height: 24)
+        .frame(width: 28)
         .help("Drag to change. Double-click the handle for 100%.")
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityValue("\(Int((value * 100).rounded())) percent")
-        .accessibilityAdjustableAction { direction in
-            set(value + (direction == .increment ? 0.05 : -0.05))
+        .accessibilityAdjustableAction { set(value + ($0 == .increment ? 0.05 : -0.05)) }
+    }
+}
+
+/// Flat position bar for a video. Commits once, when the drag ends.
+struct ConsoleScrubber: View {
+    let position: Double
+    let duration: Double
+    @Binding var scrub: Double?
+    let onCommit: (Double) -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            let fraction = duration > 0 ? min(1, max(0, (scrub ?? position) / duration)) : 0
+            ZStack(alignment: .leading) {
+                Rectangle().fill(BroadcastColors.track).frame(height: 6)
+                Rectangle().fill(BroadcastColors.textSecondary).frame(width: geo.size.width * fraction, height: 6)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { scrub = duration * min(1, max(0, $0.location.x / max(1, geo.size.width))) }
+                    .onEnded { _ in
+                        if let target = scrub { onCommit(target) }
+                        scrub = nil
+                    }
+            )
         }
+        .frame(height: 22)
+        .disabled(duration == 0)
+        .accessibilityElement()
+        .accessibilityLabel("Video position")
+        .accessibilityAdjustableAction { onCommit(min(duration, max(0, position + ($0 == .increment ? 5 : -5)))) }
     }
 }

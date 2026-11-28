@@ -58,32 +58,22 @@ public struct MainStudioView: View {
         }
     }
 
-    // TAB 0: SWITCHER — Preview, transitions, Program, then inputs beside overlays and audio
+    // TAB 0: SWITCHER — pictures, bus keys, then small inputs beside the audio strips
     private var liveStudioWorkspace: some View {
         GeometryReader { geo in
-            // As tall as two 16:9 pictures need, but always leaving room for the inputs.
-            let fullHeight = ((geo.size.width - TransitionColumn.width) / 2 - 16) * 9 / 16 + 46
-            VStack(spacing: 0) {
+            let keyHeight = min(52, max(36, geo.size.height * 0.05))
+            let pictures = (geo.size.width - TransitionColumn.width) / 2 * 9 / 16 + 30
+            // Pictures first; keep one row of inputs (and the audio strips) below.
+            let room = geo.size.height - BusPanel.height(keyHeight: keyHeight) - 214
+            VStack(spacing: 2) {
                 DualBusView(appState: appState)
-                    .frame(height: max(310, min(fullHeight, geo.size.height * 0.5)))
-
-                Rectangle().fill(BroadcastColors.borderMedium).frame(height: 1)
-
-                HStack(spacing: 0) {
+                    .frame(height: max(260, min(pictures, room)))
+                BusPanel(appState: appState, keyHeight: keyHeight)
+                HStack(spacing: 2) {
                     InputMatrixView(appState: appState)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-
                     if isSwitcherSidePanelShown {
-                        Rectangle().fill(BroadcastColors.borderMedium).frame(width: 1)
-                        ScrollView {
-                            VStack(spacing: 0) {
-                                OverlaysPanel(appState: appState, fusion: appState.fusion)
-                                Rectangle().fill(BroadcastColors.borderMedium).frame(height: 1)
-                                AudioMixerPanel(audio: appState.audio)
-                            }
-                        }
-                        .frame(width: 350)
-                        .background(BroadcastColors.canvasBg)
+                        AudioMixerPanel(audio: appState.audio, maxWidth: min(540, geo.size.width * 0.36))
                     }
                 }
                 .frame(maxHeight: .infinity)
@@ -148,27 +138,49 @@ struct SetupMenuItems: View {
 
 struct StudioToolbar: ToolbarContent {
     @ObservedObject var appState: AppState
-    @ObservedObject private var routing = OutputRoutingManager.shared
     @ObservedObject private var broadcast = BroadcastEngine.shared
     @Environment(\.openWindow) private var openWindow
 
     init(appState: AppState) { self.appState = appState }
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            Picker("Workspace", selection: $appState.activeStudioTab) {
-                Text("Switcher").tag(0)
-                Text("Presentation").tag(1)
-                if appState.isStageDisplayEnabled { Text("Stage").tag(2) }
-                Text("Settings").tag(3)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .help("Switch workspace")
+        if #available(macOS 26.0, *) {
+            ToolbarItem(placement: .principal) { tabs }
+                .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .primaryAction) { outputs }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .principal) { tabs }
+            ToolbarItem(placement: .primaryAction) { outputs }
         }
+    }
 
-        ToolbarItemGroup(placement: .primaryAction) {
+    private var tabs: some View {
+        HStack(spacing: 2) {
+            tab("Switcher", .switcher)
+            tab("Presentation", .presentation)
+            if appState.isStageDisplayEnabled { tab("Stage", .stage) }
+            tab("Settings", .settings)
+        }
+    }
+
+    private func tab(_ title: String, _ tab: StudioTab) -> some View {
+        let isOn = appState.activeStudioTab == tab.rawValue
+        return Button { appState.activeStudioTab = tab.rawValue } label: {
+            Text(title)
+                .font(.system(size: 13, weight: isOn ? .semibold : .regular))
+                .foregroundStyle(isOn ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
+                .padding(.horizontal, 12)
+                .frame(height: 26)
+                .background(Rectangle().fill(isOn ? BroadcastColors.cardHover : Color.clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private var outputs: some View {
+        HStack(spacing: 4) {
             Menu {
                 Button("Projector (Front of House)") { openWindow(id: "foh-window") }
                 Button("Stage Monitor") { openWindow(id: "stage-window") }
@@ -176,29 +188,31 @@ struct StudioToolbar: ToolbarContent {
                 Divider()
                 Button("Display Settings…") { appState.openSettings(.displays) }
             } label: {
-                Label("Screens", systemImage: routing.isFOHFullscreenActive ? "display.2" : "display")
+                Text("Screens ▾")
             }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.consoleKey())
+            .fixedSize()
             .help("Open the projector, stage monitor or multiview window")
 
-            Button(action: { broadcast.toggleStreamingFromUI() }) {
-                Label(broadcast.isStreaming ? "On Air \(broadcast.formattedStreamTime)" :
-                        (broadcast.isConnectingStream ? "Connecting…" : "Stream"),
-                      systemImage: "dot.radiowaves.left.and.right")
-                    .labelStyle(.titleAndIcon)
+            Button { broadcast.toggleStreamingFromUI() } label: {
+                Text(broadcast.isStreaming ? "On Air \(broadcast.formattedStreamTime)"
+                     : (broadcast.isConnectingStream ? "Connecting…" : "Stream"))
                     .monospacedDigit()
-                    .foregroundStyle(broadcast.isStreaming ? BroadcastColors.programRed : BroadcastColors.textPrimary)
             }
+            .buttonStyle(.consoleKey(lit: broadcast.isStreaming ? Console.red
+                                     : (broadcast.isConnectingStream ? Console.yellow : nil)))
             .help(broadcast.isStreaming ? "Stop the live stream (⇧⌘L)" : "Start the live stream (⇧⌘L)")
 
-            Button(action: { broadcast.toggleRecordingFromUI() }) {
-                Label(broadcast.isRecording ? "Rec \(broadcast.formattedRecordTime)" : "Record",
-                      systemImage: broadcast.isRecording ? "record.circle.fill" : "record.circle")
-                    .labelStyle(.titleAndIcon)
+            Button { broadcast.toggleRecordingFromUI() } label: {
+                Text(broadcast.isRecording ? "Rec \(broadcast.formattedRecordTime)" : "Record")
                     .monospacedDigit()
-                    .foregroundStyle(broadcast.isRecording ? BroadcastColors.programRed : BroadcastColors.textPrimary)
             }
+            .buttonStyle(.consoleKey(lit: broadcast.isRecording ? Console.red : nil))
             .help(broadcast.isRecording ? "Stop recording (⇧⌘R)" : "Start recording (⇧⌘R)")
         }
+        .fixedSize()
     }
 }
 

@@ -26,15 +26,6 @@ public final class AppState: ObservableObject {
     
     // Transition Control
     @Published public var transition = TransitionConfig(type: .fade, durationMs: 500.0)
-    /// The Switcher's one-click transitions: this operator's preference, kept across setups.
-    @Published public var transitionPresets: [TransitionPreset] = {
-        guard let data = UserDefaults.standard.data(forKey: "transitionPresets"),
-              let saved = try? JSONDecoder().decode([TransitionPreset].self, from: data),
-              saved.count == TransitionPreset.defaults.count else { return TransitionPreset.defaults }
-        return saved
-    }() {
-        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(transitionPresets), forKey: "transitionPresets") }
-    }
     @Published public var tBarPosition: Double = 0.0 // 0.0 (Preview) to 1.0 (Program)
     @Published public var isFTB: Bool = false // Fade to Black
     
@@ -500,15 +491,6 @@ public final class AppState: ObservableObject {
             visible.append(inputs.first { $0.id == overlay.assignedInputId })
         }
         return Set(visible.compactMap { $0 }.filter { $0.type == .videoFile }.map(\.id))
-    }
-
-    /// Runs one of the one-click transitions now. Auto and the fader use it from then on.
-    public func runTransition(_ preset: TransitionPreset) {
-        // Never swap the effect halfway through a fade the audience is watching.
-        guard !inputs.isEmpty, !transition.isAutoRunning, tBarPosition == 0 else { return }
-        transition.type = preset.type
-        transition.durationMs = preset.durationMs
-        performAutoTransition()
     }
 
     /// Starts a video from its first frame as it goes live.

@@ -689,25 +689,17 @@ struct AetherCastTests {
         #expect(state.onAirVideoIDs == [ids[2]])
     }
 
-    @Test("One-click transitions use their own length and never interrupt a transition")
+    @Test("Auto finishes a half-pulled fader without jumping back")
     @MainActor
-    func testTransitionPresets() async throws {
+    func testAutoContinuesFromFader() async throws {
         let state = AppState()
         state.newSetup()
         state.inputs = (1...2).map { VideoInput(channelIndex: $0, name: "C\($0)", type: .colorBars) }
-        state.programInputIndex = 1
-        state.previewInputIndex = 2
-        state.runTransition(TransitionPreset(.wipeLeft, 150))
-        #expect(state.transition.type == .wipeLeft && state.transition.durationMs == 150)
-        state.runTransition(TransitionPreset(.zoom, 900)) // ignored: one is running
-        #expect(state.transition.type == .wipeLeft)
+        state.programInputIndex = 2
+        state.previewInputIndex = 1
+        state.transition.durationMs = 150
         let deadline = Date().addingTimeInterval(5)
-        while state.transition.isAutoRunning && Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
-        #expect(state.programInputIndex == 2)
-
         state.tBarPosition = 0.5
-        state.runTransition(TransitionPreset(.zoom, 900)) // ignored: fader is half way
-        #expect(state.transition.type == .wipeLeft && !state.transition.isAutoRunning)
         state.performAutoTransition()                     // finishes from there, never backwards
         var lowest = 1.0
         while state.transition.isAutoRunning && Date() < deadline {

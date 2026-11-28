@@ -15,7 +15,7 @@ public struct DualBusView: View {
             monitor(
                 title: "Preview",
                 input: appState.previewInput,
-                color: BroadcastColors.previewGreen,
+                color: Console.green,
                 isLive: false,
                 note: ""
             ) {
@@ -27,17 +27,13 @@ public struct DualBusView: View {
                 }
             }
 
-            Rectangle().fill(BroadcastColors.borderSubtle).frame(width: 1)
-
             TransitionColumn(appState: appState)
                 .frame(width: TransitionColumn.width)
-
-            Rectangle().fill(BroadcastColors.borderSubtle).frame(width: 1)
 
             monitor(
                 title: "Program",
                 input: appState.programInput,
-                color: BroadcastColors.programRed,
+                color: Console.red,
                 isLive: true,
                 note: appState.isFTB ? "Faded to black" : "\(Int(broadcast.selectedResolution.height))p\(broadcast.targetFps)"
             ) {
@@ -52,7 +48,12 @@ public struct DualBusView: View {
                                         @ViewBuilder picture: () -> Picture) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                TallyTag(text: title, color: color)
+                Text(title)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 8)
+                    .frame(maxHeight: .infinity)
+                    .background(color)
                 Text(input?.name ?? "No input")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(input == nil ? BroadcastColors.textMuted : BroadcastColors.textPrimary)
@@ -64,19 +65,17 @@ public struct DualBusView: View {
                     Text(note)
                         .monospacedDigit()
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(isLive && appState.isFTB ? BroadcastColors.programRed : BroadcastColors.textSecondary)
+                        .foregroundColor(isLive && appState.isFTB ? Console.yellow : BroadcastColors.textSecondary)
                         .lineLimit(1)
                 }
             }
-            .padding(.horizontal, 10)
-            .frame(height: 38)
+            .padding(.trailing, 8)
+            .frame(height: 30)
+            .background(Console.panel)
 
             picture()
                 .aspectRatio(16/9, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(color, lineWidth: 3))
-                .padding(.horizontal, 8)
-                .padding(.bottom, 8)
+                .clipped()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -109,19 +108,12 @@ private struct VideoTransport: View {
                     engine.togglePlay(input.id)
                 }
                 key("repeat", input.isLooping ? "Repeat is on" : "Repeat is off",
-                    lit: input.isLooping ? BroadcastColors.overlayAmber : nil) { appState.toggleLooping(input.id) }
+                    lit: input.isLooping ? Console.yellow : nil) { appState.toggleLooping(input.id) }
                 if !isLive {
-                    Slider(value: Binding(get: { min(scrub ?? status.time, max(status.duration, 0.1)) }, set: { scrub = $0 }),
-                           in: 0...max(status.duration, 0.1)) { isEditing in
-                        if !isEditing, let target = scrub {
-                            engine.seek(input.id, to: target)
-                            scrub = nil
-                        }
+                    ConsoleScrubber(position: status.time, duration: status.duration, scrub: $scrub) {
+                        engine.seek(input.id, to: $0)
                     }
-                    .controlSize(.mini)
                     .frame(minWidth: 50, maxWidth: 160)
-                    .disabled(status.duration == 0)
-                    .accessibilityLabel("Video position")
                 }
                 Text(isLive ? "−\(clock(status.remaining))" : "\(clock(scrub ?? status.time)) / \(clock(status.duration))")
                     .monospacedDigit()
@@ -136,26 +128,27 @@ private struct VideoTransport: View {
 
     private func key(_ symbol: String, _ help: String, lit: Color? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).frame(width: 12) }
-            .buttonStyle(.consoleKey(lit: lit, height: 24))
+            .buttonStyle(.consoleKey(lit: lit, height: 22))
             .help(help)
             .accessibilityLabel(help)
     }
 }
 
-/// How Preview becomes Program, between the two pictures:
-/// style and length, Cut, Auto, the manual fader, then FTB on its own at the bottom.
+/// Between the pictures: choose a style and rate, then Cut or Auto, the fader, and FTB.
+/// Style keys only select. Nothing changes on Program until Cut, Auto or the fader.
 struct TransitionColumn: View {
-    static let width: CGFloat = 150
+    static let width: CGFloat = 136
 
     @ObservedObject var appState: AppState
 
-    private static let effects: [(type: TransitionType, name: String)] = [
-        (.fade, "Mix"), (.wipeLeft, "Wipe Left"), (.wipeRight, "Wipe Right"), (.slideLeft, "Slide"), (.zoom, "Zoom")
+    private static let styles: [(type: TransitionType, name: String)] = [
+        (.fade, "Mix"), (.slideLeft, "Slide"), (.wipeLeft, "Wipe ←"), (.wipeRight, "Wipe →"), (.zoom, "Zoom")
     ]
-    private static let lengths: [Double] = [250, 500, 750, 1000, 1500, 2000]
 
-    private func name(_ type: TransitionType) -> String {
-        Self.effects.first { $0.type == type }?.name ?? type.rawValue
+    private var rates: [Double] {
+        let standard: [Double] = [250, 500, 750, 1000, 1500, 2000]
+        let current = appState.transition.durationMs
+        return standard.contains(current) ? standard : (standard + [current]).sorted()
     }
 
     private func seconds(_ ms: Double) -> String { "\((ms / 1000).formatted()) s" }
@@ -164,99 +157,62 @@ struct TransitionColumn: View {
         let isAuto = appState.transition.isAutoRunning
         let isReady = appState.previewInput != nil
 
-        VStack(spacing: 6) {
-            Button("Cut") { appState.performCut() }
-                .buttonStyle(.consoleKey(lit: BroadcastColors.programRed, height: 42, fillsWidth: true, fontSize: 17))
-                .disabled(!isReady)
-                .help("Swap Preview and Program right away (Space)")
-
-            Button { appState.performAutoTransition() } label: {
-                VStack(spacing: 0) {
-                    Text("Auto").font(.system(size: 14, weight: .semibold))
-                    Text("\(name(appState.transition.type)) · \(seconds(appState.transition.durationMs))")
-                        .font(.system(size: 12))
-                        .monospacedDigit()
+        GeometryReader { geo in
+            // Keys grow a little with the window; the fader stays short.
+            let unit = min(34, max(25, geo.size.height / 13))
+            VStack(spacing: 8) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible())], spacing: 4) {
+                    ForEach(Self.styles, id: \.type) { style in
+                        let isOn = appState.transition.type == style.type
+                        Button(style.name) { appState.transition.type = style.type }
+                            .buttonStyle(.consoleKey(lit: isOn ? Console.yellow : nil, height: unit, fillsWidth: true))
+                            .help("Use \(style.name) for Auto and the fader")
+                            .accessibilityAddTraits(isOn ? .isSelected : [])
+                    }
+                    Menu {
+                        Picker("Rate", selection: $appState.transition.durationMs) {
+                            ForEach(rates, id: \.self) { Text(seconds($0)).tag($0) }
+                        }
+                        .pickerStyle(.inline)
+                    } label: {
+                        Text("\(seconds(appState.transition.durationMs)) ▾").monospacedDigit()
+                    }
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .buttonStyle(.consoleKey(height: unit, fillsWidth: true))
+                    .help("How long Auto takes")
                 }
-            }
-            .buttonStyle(.consoleKey(lit: isAuto ? BroadcastColors.overlayAmber : nil, height: 40, fillsWidth: true))
-            .disabled(isAuto || !isReady)
-            .help("Run this transition (⌘F). It's the one you used last.")
+                // Never swap the effect halfway through a fade the audience is watching.
+                .disabled(isAuto || appState.tBarPosition > 0)
 
-            VStack(spacing: 4) {
-                ForEach(appState.transitionPresets.indices, id: \.self) { presetRow($0) }
-            }
-            .disabled(isAuto || !isReady || appState.tBarPosition > 0)
+                HStack(spacing: 4) {
+                    Button("CUT") { appState.performCut() }
+                        .buttonStyle(.consoleKey(height: unit * 1.8, fillsWidth: true, fontSize: 14))
+                        .disabled(!isReady)
+                        .help("Swap Preview and Program right away (Space)")
+                        .accessibilityLabel("Cut")
+                    Button("AUTO") { appState.performAutoTransition() }
+                        .buttonStyle(.consoleKey(lit: isAuto ? Console.red : nil, height: unit * 1.8, fillsWidth: true, fontSize: 14))
+                        .disabled(isAuto || !isReady)
+                        .help("Bring Preview in with the chosen style (⌘F)")
+                        .accessibilityLabel("Auto")
+                }
 
-            HStack(spacing: 8) {
                 TBarSlider(progress: $appState.tBarPosition) { appState.performCut() }
+                    .frame(minHeight: 50, maxHeight: 130)
                     .disabled(isAuto || !isReady)
-                    .help("Pull down to bring Preview in by hand, using Auto's transition")
-                MasterMeter()
+                    .help("Pull down to bring Preview in by hand")
+
+                Button("FTB") { withAnimation(.easeInOut(duration: 0.25)) { appState.isFTB.toggle() } }
+                    .buttonStyle(.consoleKey(lit: appState.isFTB ? Console.red : nil, height: unit * 1.2, fillsWidth: true, fontSize: 13))
+                    .help(appState.isFTB ? "Bring the picture back for your audience (⇧⌘B)"
+                                         : "Fade to black for your audience. You still see the picture. (⇧⌘B)")
+                    .accessibilityLabel(appState.isFTB ? "Bring picture back from black" : "Fade to black")
             }
-            .frame(minHeight: 40, maxHeight: .infinity)
-
-            Button("FTB", action: toggleFTB)
-                .buttonStyle(.consoleKey(lit: appState.isFTB ? BroadcastColors.programRed : nil,
-                                         height: 30, fillsWidth: true, fontSize: 13))
-                .help(appState.isFTB ? "Bring the picture back for your audience (⇧⌘B)"
-                                     : "Fade to black for your audience. You still see the picture. (⇧⌘B)")
-                .accessibilityLabel(appState.isFTB ? "Bring picture back from black" : "Fade to black")
+            .padding(8)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
-        .padding(8)
-        .frame(maxHeight: .infinity)
-        .background(BroadcastColors.panelBg)
-    }
-
-    /// One click runs it; the chevron changes its effect and length.
-    private func presetRow(_ index: Int) -> some View {
-        let preset = appState.transitionPresets[index]
-        return HStack(spacing: 2) {
-            Button(name(preset.type)) { appState.runTransition(preset) }
-                .buttonStyle(.consoleKey(height: 26, fillsWidth: true))
-                .help("Run \(name(preset.type)) now, \(seconds(preset.durationMs))")
-            Menu {
-                Picker("Transition", selection: $appState.transitionPresets[index].type) {
-                    ForEach(Self.effects, id: \.type) { Text($0.name).tag($0.type) }
-                }
-                .pickerStyle(.inline)
-                Picker("Length", selection: $appState.transitionPresets[index].durationMs) {
-                    ForEach(Self.lengths, id: \.self) { Text(seconds($0)).tag($0) }
-                }
-                .pickerStyle(.inline)
-                Divider()
-                Button("Use for Auto and Fader") {
-                    appState.transition.type = preset.type
-                    appState.transition.durationMs = preset.durationMs
-                }
-            } label: {
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
-            }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .buttonStyle(.consoleKey(height: 26))
-            .fixedSize()
-            .help("Change this button's transition and length")
-            .accessibilityLabel("Change \(name(preset.type)) button")
-        }
-    }
-
-    private func toggleFTB() {
-        withAnimation(.easeInOut(duration: 0.25)) { appState.isFTB.toggle() }
-    }
-}
-
-/// The level of everything being sent out. Its own view, so 20 updates a second
-/// redraw only the meter.
-private struct MasterMeter: View {
-    @ObservedObject private var audio = AudioMixerEngine.shared
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ConsoleVerticalMeter(level: audio.masterPeakLeft)
-            ConsoleVerticalMeter(level: audio.masterPeakRight)
-        }
-        .opacity(audio.isMasterMuted ? 0.4 : 1)
-        .help(audio.isMasterMuted ? "Main sound is muted" : "Main sound level")
+        .background(Console.panel)
     }
 }
 
