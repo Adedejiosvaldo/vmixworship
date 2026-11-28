@@ -153,6 +153,15 @@ public final class AudioMixerEngine: ObservableObject {
     
     // MARK: Switching
     
+    /// Mutes every channel; when every channel is already muted, unmutes them all instead.
+    /// The panic button also restores — one control, one predictable behavior everywhere.
+    public func toggleMuteAll() {
+        let mute = !channels.allSatisfy(\.isMuted)
+        var updated = channels
+        for i in updated.indices { updated[i].isMuted = mute }
+        channels = updated
+    }
+
     /// Unmutes audio-follow-video channels whose input is on Program, mutes the rest.
     public func handleAudioFollowVideo(programInputID: UUID?) {
         self.programInputID = programInputID

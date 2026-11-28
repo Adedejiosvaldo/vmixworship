@@ -415,26 +415,100 @@ struct AetherCastTests {
         #expect(state.doubleClickSendsToLive == true)
     }
     
-    @Test("Input removal deletes input and safely re-indexes channels")
+    @Test("Removing the live input falls Program back to the cued preview, and ⌘Z restores it")
     @MainActor
-    func testRemoveInput() {
+    func testRemoveInputFallbackAndUndo() {
         let state = AppState.shared
-        let initialCount = state.inputs.count
-        guard initialCount >= 2 else { return }
+        let savedInputs = state.inputs
+        let savedProgram = state.programInputIndex
+        let savedPreview = state.previewInputIndex
+        defer {
+            state.inputs = savedInputs
+            state.programInputIndex = savedProgram
+            state.previewInputIndex = savedPreview
+        }
         
-        let targetId = state.inputs[1].id
-        state.removeInput(id: targetId)
+        state.inputs = [
+            VideoInput(channelIndex: 1, name: "Cam A", type: .colorBars),
+            VideoInput(channelIndex: 2, name: "Cam B", type: .colorBars),
+            VideoInput(channelIndex: 3, name: "Cam C", type: .colorBars)
+        ]
+        state.programInputIndex = 2 // Cam B is live
+        state.previewInputIndex = 3 // Cam C is cued
         
-        #expect(state.inputs.count == initialCount - 1)
-        #expect(!state.inputs.contains(where: { $0.id == targetId }))
+        state.removeInput(id: state.inputs[1].id) // remove the ON AIR input
         
-        // Check sequential indexing 1...N
+        #expect(state.inputs.count == 2)
+        #expect(state.programInput?.name == "Cam C") // Program handed off to the cued preview
+        #expect(state.previewInput?.name == "Cam C") // Preview kept its surviving input
         for (idx, input) in state.inputs.enumerated() {
             #expect(input.channelIndex == idx + 1)
         }
+        #expect(state.lastRemovedInput != nil)
         
-        #expect(state.programInputIndex <= state.inputs.count)
-        #expect(state.previewInputIndex <= state.inputs.count)
+        // ⌘Z puts the on-air input back on air, exactly where it was
+        state.undoLastRemoval()
+        #expect(state.inputs.count == 3)
+        #expect(state.programInput?.name == "Cam B")
+        #expect(state.previewInput?.name == "Cam C")
+        #expect(state.lastRemovedInput == nil)
+        
+        // Off-air removals never move the buses
+        state.removeInput(id: state.inputs[0].id) // Cam A, neither live nor cued
+        #expect(state.programInput?.name == "Cam B")
+        #expect(state.previewInput?.name == "Cam C")
+    }
+    
+    @Test("Mute-all is one toggle: mutes every channel, then unmutes every channel")
+    @MainActor
+    func testToggleMuteAll() {
+        let audio = AudioMixerEngine.shared
+        let savedChannels = audio.channels
+        defer { audio.channels = savedChannels }
+        
+        audio.channels = [
+            AudioChannel(source: .videoInput(UUID()), name: "A", sourceName: "A"),
+            AudioChannel(source: .videoInput(UUID()), name: "B", sourceName: "B", isMuted: true)
+        ]
+        
+        audio.toggleMuteAll()
+        #expect(audio.channels.allSatisfy { $0.isMuted })
+        
+        audio.toggleMuteAll()
+        #expect(audio.channels.allSatisfy { !$0.isMuted })
+    }
+    
+    @Test("Deleting a live schedule item and undoing restores it to air")
+    @MainActor
+    func testScheduleItemUndo() {
+        let fusion = FusionEngine.shared
+        let savedSchedule = fusion.schedule
+        let savedActiveItem = fusion.activeItem
+        let savedActiveSlide = fusion.activeSlide
+        defer {
+            fusion.loadSchedule(savedSchedule)
+            fusion.activeItem = savedActiveItem
+            fusion.activeSlide = savedActiveSlide
+        }
+        
+        let item = ScheduleItem(
+            title: "Announcements", subtitle: "", type: .media,
+            slides: [PresentationSlide(title: "Slide 1", bodyText: "Welcome",
+                                       background: .color("#112233"),
+                                       textStyle: SlideTextStyle(fontName: "Helvetica", sizeScale: 1.2, isBold: false))]
+        )
+        fusion.schedule = [item]
+        fusion.selectSlide(item: item, slideIndex: 0)
+        #expect(fusion.activeItem?.id == item.id)
+        
+        fusion.removeItem(item.id)
+        #expect(fusion.activeItem == nil) // the projector cleared
+        #expect(fusion.lastRemovedItem != nil)
+        
+        fusion.restoreRemovedItem()
+        #expect(fusion.schedule.count == 1 && fusion.schedule[0].id == item.id)
+        #expect(fusion.activeItem?.id == item.id) // and ⌘Z brought it back live
+        #expect(fusion.lastRemovedItem == nil)
     }
     
     // MARK: - Audio Follow Video & Metering Tests

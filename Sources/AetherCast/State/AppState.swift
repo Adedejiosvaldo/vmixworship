@@ -40,6 +40,13 @@ public final class AppState: ObservableObject {
     @Published public var stageAlert = StageAlert(message: "", isActive: false, isUrgent: true)
     @Published public var liveClock: String = "10:30:00 AM"
     
+    // Operator Feedback & Undo
+    /// Transient message shown in the bottom status bar (auto-clears after a few seconds).
+    @Published public var operatorNotice: OperatorNotice?
+    /// The most recently removed video input, so ⌘Z can put it back exactly where it was.
+    @Published public private(set) var lastRemovedInput: RemovedInputSnapshot?
+    private var noticeTask: Task<Void, Never>?
+    
     // Navigation / Workspace View Mode & Switcher Behavior
     @Published public var activeStudioTab: Int = StudioTab.switcher.rawValue
     @Published public var settingsSection: SettingsSection = .general
@@ -309,10 +316,24 @@ public final class AppState: ObservableObject {
         triggerAutoSave()
     }
     
-    // Remove Input and safely re-index channels & bus assignments
+    // Remove Input and safely re-index channels & bus assignments.
+    //
+    // Bus fallback is predictable, never silent-but-arbitrary: the live input hands off to
+    // the cued preview input; the cued preview falls back to whatever is live. The removal
+    // is recorded so ⌘Z (undoLastRemoval) restores the exact previous state.
     public func removeInput(id: UUID) {
         guard let removeIdx = inputs.firstIndex(where: { $0.id == id }) else { return }
-        let removedChannel = inputs[removeIdx].channelIndex
+        let removed = inputs[removeIdx]
+        let prevProgramId = programInput?.id
+        let prevPreviewId = previewInput?.id
+        let wasProgram = prevProgramId == removed.id
+        let wasPreview = prevPreviewId == removed.id
+        
+        lastRemovedInput = RemovedInputSnapshot(
+            input: removed, index: removeIdx,
+            wasProgram: wasProgram, wasPreview: wasPreview, at: Date()
+        )
+        
         inputs.remove(at: removeIdx)
         
         // Re-index remaining inputs sequentially
@@ -320,21 +341,92 @@ public final class AppState: ObservableObject {
             inputs[i].channelIndex = i + 1
         }
         
-        // Safely adjust program and preview indices
+        // A picture-in-picture showing this input releases it instead of keeping a dead assignment.
+        if let pip = overlays.firstIndex(where: { $0.placement == .pictureInPicture && $0.assignedInputId == removed.id }) {
+            overlays[pip].assignedInputId = nil
+            overlays[pip].isActive = false
+        }
+        
         if inputs.isEmpty {
             programInputIndex = 1
             previewInputIndex = 1
         } else {
-            if programInputIndex > inputs.count || programInputIndex == removedChannel {
-                programInputIndex = max(1, min(programInputIndex, inputs.count))
+            // Program stays on the same input when it survives; otherwise it takes the cued
+            // preview (the operator's standby), or the first remaining input.
+            if let pid = prevProgramId, let idx = inputs.firstIndex(where: { $0.id == pid }) {
+                programInputIndex = idx + 1
+            } else if let cueIdx = prevPreviewId.flatMap({ pid in inputs.firstIndex(where: { $0.id == pid }) }) {
+                programInputIndex = cueIdx + 1
+            } else {
+                programInputIndex = 1
             }
-            if previewInputIndex > inputs.count || previewInputIndex == removedChannel {
-                previewInputIndex = inputs.count >= 2 ? 2 : 1
+            // Preview stays on the same input when it survives; otherwise it cues what is now live.
+            if let pid = prevPreviewId, let idx = inputs.firstIndex(where: { $0.id == pid }) {
+                previewInputIndex = idx + 1
+            } else {
+                previewInputIndex = programInputIndex
             }
         }
         
         audio.handleAudioFollowVideo(programInputID: programInput?.id)
         triggerAutoSave()
+        
+        if wasProgram {
+            let fallbackName = programInput?.name ?? ""
+            showNotice(OperatorNotice(
+                message: "Removed “\(removed.name)” — Program fell back to \(fallbackName.isEmpty ? "the first input" : "“\(fallbackName)”").",
+                undoAvailable: true
+            ))
+        } else {
+            showNotice(OperatorNotice(message: "Removed “\(removed.name)”.", undoAvailable: true))
+        }
+    }
+    
+    /// Puts back the most recent removal (a video input or a schedule item),
+    /// restoring the exact Program/Preview/live state it had before.
+    public func undoLastRemoval() {
+        let inputAt = lastRemovedInput?.at ?? .distantPast
+        let itemAt = fusion.lastRemovedItem?.at ?? .distantPast
+        
+        if inputAt >= itemAt {
+            guard let snap = lastRemovedInput else { return }
+            // The other bus stays on the same input it was showing before the restore.
+            let prevProgramId = programInput?.id
+            let prevPreviewId = previewInput?.id
+            
+            inputs.insert(snap.input, at: min(snap.index, inputs.count))
+            for i in inputs.indices { inputs[i].channelIndex = i + 1 }
+            
+            if let idx = inputs.firstIndex(where: { $0.id == snap.input.id }) {
+                if snap.wasProgram { programInputIndex = idx + 1 }
+                if snap.wasPreview { previewInputIndex = idx + 1 }
+            }
+            if !snap.wasProgram, let pid = prevProgramId, let idx = inputs.firstIndex(where: { $0.id == pid }) {
+                programInputIndex = idx + 1
+            }
+            if !snap.wasPreview, let pid = prevPreviewId, let idx = inputs.firstIndex(where: { $0.id == pid }) {
+                previewInputIndex = idx + 1
+            }
+            lastRemovedInput = nil
+            audio.handleAudioFollowVideo(programInputID: programInput?.id)
+            triggerAutoSave()
+            showNotice(OperatorNotice(message: "Restored “\(snap.input.name)”.", undoAvailable: false))
+        } else if let name = fusion.restoreRemovedItem() {
+            triggerAutoSave()
+            showNotice(OperatorNotice(message: "Restored “\(name)” to the service order.", undoAvailable: false))
+        }
+    }
+    
+    /// Shows a transient message in the bottom status bar; it clears itself after a few seconds.
+    public func showNotice(_ notice: OperatorNotice) {
+        operatorNotice = notice
+        noticeTask?.cancel()
+        guard !notice.message.isEmpty else { return }
+        noticeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            guard let self, !Task.isCancelled else { return }
+            if self.operatorNotice == notice { self.operatorNotice = nil }
+        }
     }
     
     // MARK: - Transitions
@@ -568,6 +660,26 @@ public enum StudioTab: Int {
     case presentation = 1
     case stage = 2
     case settings = 3
+}
+
+/// A transient message for the operator, shown in the bottom status bar.
+public struct OperatorNotice: Equatable, Sendable {
+    public var message: String
+    public var undoAvailable: Bool
+    
+    public init(message: String, undoAvailable: Bool = false) {
+        self.message = message
+        self.undoAvailable = undoAvailable
+    }
+}
+
+/// What `removeInput` took out, so ⌘Z can restore the exact bus state.
+public struct RemovedInputSnapshot: Sendable {
+    public let input: VideoInput
+    public let index: Int
+    public let wasProgram: Bool
+    public let wasPreview: Bool
+    public let at: Date
 }
 
 public enum SettingsSection: String, CaseIterable, Identifiable {

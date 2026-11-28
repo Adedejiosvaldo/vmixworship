@@ -89,10 +89,7 @@ public struct AudioMixerPanel: View {
             
             // Master Mute
             Button(action: {
-                let allMuted = audio.channels.allSatisfy { $0.isMuted }
-                for i in audio.channels.indices {
-                    audio.channels[i].isMuted = !allMuted
-                }
+                audio.toggleMuteAll()
             }) {
                 Image(systemName: "speaker.slash.fill")
                     .font(.system(size: 11))
@@ -102,7 +99,7 @@ public struct AudioMixerPanel: View {
                     .clipShape(RoundedRectangle(cornerRadius: 3))
             }
             .buttonStyle(.broadcastPress(scale: 0.95))
-            .help("Mute all audio channels")
+            .help("Mute all channels (click again to unmute all)")
         }
         .padding(4)
     }
@@ -155,9 +152,7 @@ public struct AudioMixerPanel: View {
                 
                 // Mute All Panic Button
                 Button(action: {
-                    for i in audio.channels.indices {
-                        audio.channels[i].isMuted = true
-                    }
+                    audio.toggleMuteAll()
                 }) {
                     Image(systemName: "speaker.slash.fill")
                         .font(.system(size: 11))
@@ -167,7 +162,7 @@ public struct AudioMixerPanel: View {
                         .clipShape(RoundedRectangle(cornerRadius: 3))
                 }
                 .buttonStyle(.plain)
-                .help("Mute all audio channels")
+                .help("Mute all channels (click again to unmute all)")
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 4)

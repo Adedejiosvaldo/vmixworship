@@ -557,6 +557,21 @@ public struct BottomStatusBar: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(BroadcastColors.textPrimary)
             
+            // Transient operator notices (removals, fallbacks, undo hints). Amber:
+            // the color the app already uses for "overlay state changed, check it".
+            if let notice = appState.operatorNotice {
+                HStack(spacing: 5) {
+                    Image(systemName: notice.undoAvailable ? "arrow.uturn.backward" : "info.circle")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(notice.undoAvailable ? "\(notice.message)  ⌘Z to undo" : notice.message)
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
+                }
+                .foregroundColor(BroadcastColors.overlayAmber)
+                .help(notice.message)
+                .transition(.opacity)
+            }
+            
             Spacer()
             
             if let slide = appState.fusion.activeSlide, let item = appState.fusion.activeItem {
@@ -581,5 +596,6 @@ public struct BottomStatusBar: View {
         .padding(.vertical, 5)
         .background(BroadcastColors.panelBg)
         .overlay(Rectangle().fill(BroadcastColors.borderSubtle).frame(height: 1), alignment: .top)
+        .animation(.easeInOut(duration: 0.2), value: appState.operatorNotice)
     }
 }

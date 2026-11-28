@@ -20,6 +20,9 @@ struct ScheduleColumn: View {
     @ObservedObject var fusion: FusionEngine
     @Binding var editorTarget: ScheduleEditorTarget?
     @State private var importError: String?
+    /// Set when the operator tries to delete the item that is currently live;
+    /// the confirmation dialog keeps the projector from clearing by accident.
+    @State private var pendingLiveItemDeletion: ScheduleItem?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -140,7 +143,39 @@ struct ScheduleColumn: View {
                                 Button("Move Down") { fusion.moveItem(item.id, by: 1) }
                                     .disabled(index == fusion.schedule.count - 1)
                                 Divider()
-                                Button("Delete", role: .destructive) { fusion.removeItem(item.id) }
+                                Button("Delete", role: .destructive) {
+                                    if fusion.activeItem?.id == item.id {
+                                        pendingLiveItemDeletion = item
+                                    } else {
+                                        fusion.removeItem(item.id)
+                                        appState.showNotice(OperatorNotice(
+                                            message: "Removed “\(item.title)” from the service order.",
+                                            undoAvailable: true
+                                        ))
+                                    }
+                                }
+                            }
+                            .confirmationDialog(
+                                "Delete “\(pendingLiveItemDeletion?.title ?? "")”?",
+                                isPresented: Binding(
+                                    get: { pendingLiveItemDeletion != nil },
+                                    set: { if !$0 { pendingLiveItemDeletion = nil } }
+                                ),
+                                titleVisibility: .visible
+                            ) {
+                                if let liveItem = pendingLiveItemDeletion {
+                                    Button("Delete Live Item", role: .destructive) {
+                                        fusion.removeItem(liveItem.id)
+                                        appState.showNotice(OperatorNotice(
+                                            message: "Removed live item “\(liveItem.title)” — the projector cleared. ⌘Z puts it back.",
+                                            undoAvailable: true
+                                        ))
+                                        pendingLiveItemDeletion = nil
+                                    }
+                                }
+                                Button("Cancel", role: .cancel) { pendingLiveItemDeletion = nil }
+                            } message: {
+                                Text("“\(pendingLiveItemDeletion?.title ?? "")” is on air right now. Deleting it clears the projector and the stream overlay until you go live with another item or undo with ⌘Z.")
                             }
                         }
                     }

@@ -3,7 +3,7 @@ import SwiftUI
 public struct StageDisplayView: View {
     @ObservedObject public var appState: AppState
     @Environment(\.openWindow) private var openWindow
-    @State private var alertInputText: String = "Parent of Baby #104 needed in nursery"
+    @State private var alertInputText: String = ""
     
     public init(appState: AppState) {
         self.appState = appState
@@ -234,7 +234,7 @@ public struct StageDisplayView: View {
                             .foregroundColor(BroadcastColors.textPrimary)
                     }
                     
-                    TextField("Nursery / Stage message", text: $alertInputText)
+                    TextField("Nursery or stage message", text: $alertInputText)
                         .textFieldStyle(.plain)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(.white)
@@ -247,40 +247,85 @@ public struct StageDisplayView: View {
                                 .stroke(BroadcastColors.borderMedium, lineWidth: 1)
                         )
                         .frame(width: 220)
+                        .onAppear {
+                            // Editing continues from whatever is on the stage screen.
+                            if appState.stageAlert.isActive && alertInputText.isEmpty {
+                                alertInputText = appState.stageAlert.message
+                            }
+                        }
                     
-                    Button(action: {
-                        appState.stageAlert.message = alertInputText
-                        appState.stageAlert.isActive.toggle()
-                    }) {
-                        HStack(spacing: 4) {
-                            if appState.stageAlert.isActive {
-                                Image(systemName: "xmark")
+                    let trimmedMessage = alertInputText.trimmingCharacters(in: .whitespaces)
+                    
+                    if appState.stageAlert.isActive {
+                        // While an alert is on the stage screen, Update replaces its text
+                        // and Clear takes it off. They are separate actions on purpose:
+                        // one toggle button used to swallow new messages instead of sending them.
+                        Button(action: {
+                            appState.stageAlert.message = trimmedMessage
+                        }) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "arrow.clockwise")
+                                Text("UPDATE")
                                     .font(.system(size: 12, weight: .semibold))
                             }
-                            Text(appState.stageAlert.isActive ? "CLEAR" : "SEND")
-                                .font(.system(size: 12, weight: .semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(BroadcastColors.surfaceBg)
+                            .foregroundColor(BroadcastColors.overlayAmber)
+                            .clipShape(RoundedRectangle(cornerRadius: 3.5))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 3.5)
+                                    .stroke(BroadcastColors.overlayAmber.opacity(0.6), lineWidth: 1)
+                            )
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(
-                            appState.stageAlert.isActive ?
-                            BroadcastColors.programRed : BroadcastColors.surfaceBg
-                        )
-                        .foregroundColor(
-                            appState.stageAlert.isActive ?
-                            .white : BroadcastColors.overlayAmber
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: 3.5))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 3.5)
-                                .stroke(
-                                    appState.stageAlert.isActive ?
-                                    Color.white.opacity(0.3) : BroadcastColors.overlayAmber.opacity(0.6),
-                                    lineWidth: 1
-                                )
-                        )
+                        .buttonStyle(.broadcastPress(scale: 0.94))
+                        .disabled(trimmedMessage.isEmpty || trimmedMessage == appState.stageAlert.message)
+                        .help("Replace the message currently on the stage screen")
+                        
+                        Button(action: {
+                            appState.stageAlert.isActive = false
+                        }) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "xmark")
+                                Text("CLEAR")
+                                    .font(.system(size: 12, weight: .semibold))
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(BroadcastColors.programRed)
+                            .foregroundColor(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 3.5))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 3.5)
+                                    .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.broadcastPress(scale: 0.94))
+                        .help("Take the alert off the stage screen")
+                    } else {
+                        Button(action: {
+                            appState.stageAlert.message = trimmedMessage
+                            appState.stageAlert.isActive = true
+                        }) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "paperplane.fill")
+                                Text("SEND")
+                                    .font(.system(size: 12, weight: .semibold))
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(BroadcastColors.surfaceBg)
+                            .foregroundColor(BroadcastColors.overlayAmber)
+                            .clipShape(RoundedRectangle(cornerRadius: 3.5))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 3.5)
+                                    .stroke(BroadcastColors.overlayAmber.opacity(0.6), lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.broadcastPress(scale: 0.94))
+                        .disabled(trimmedMessage.isEmpty)
+                        .help("Show the message on the stage screen until cleared")
                     }
-                    .buttonStyle(.broadcastPress(scale: 0.94))
                 }
                 
                 Spacer()

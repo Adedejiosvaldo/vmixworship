@@ -16,6 +16,9 @@ public struct InputMatrixView: View {
     @State private var selectedCategory: String = "All"
     @State private var isDropTargeted = false
     @State private var draggedInputId: UUID?
+    /// Set when the X was clicked on an input that is currently ON AIR; the
+    /// confirmation dialog then stands between the operator and the projector.
+    @State private var pendingLiveRemoval: VideoInput?
     private let categories = ["All", "Cameras", "Media", "Titles", "Worship"]
     
     private var filteredInputs: [VideoInput] {
@@ -57,6 +60,16 @@ public struct InputMatrixView: View {
                 guard let url else { return }
                 Task { @MainActor in appState.addInputs(fromFiles: [url]) }
             }
+        }
+    }
+    
+    /// Off-air inputs go straight out (undoable with ⌘Z). An input that is currently
+    /// ON AIR gets a confirmation first — removing it changes what the congregation sees.
+    private func requestRemoval(of input: VideoInput) {
+        if appState.programInput?.id == input.id {
+            pendingLiveRemoval = input
+        } else {
+            appState.removeInput(id: input.id)
         }
     }
     
@@ -236,7 +249,7 @@ public struct InputMatrixView: View {
                                         inspectingInputId = input.id
                                     },
                                     onDelete: {
-                                        appState.removeInput(id: input.id)
+                                        requestRemoval(of: input)
                                     }
                                 )
                             } else {
@@ -247,7 +260,7 @@ public struct InputMatrixView: View {
                                         inspectingInputId = input.id
                                     },
                                     onDelete: {
-                                        appState.removeInput(id: input.id)
+                                        requestRemoval(of: input)
                                     }
                                 )
                             }
@@ -327,6 +340,28 @@ public struct InputMatrixView: View {
         )) {
             if let id = inspectingInputId {
                 InputSettingsSheet(input: bindingForInput(id: id), appState: appState)
+            }
+        }
+        .confirmationDialog(
+            "Remove “\(pendingLiveRemoval?.name ?? "")”?",
+            isPresented: Binding(
+                get: { pendingLiveRemoval != nil },
+                set: { if !$0 { pendingLiveRemoval = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let input = pendingLiveRemoval {
+                Button("Remove from Program", role: .destructive) {
+                    appState.removeInput(id: input.id)
+                    pendingLiveRemoval = nil
+                }
+            }
+            Button("Cancel", role: .cancel) { pendingLiveRemoval = nil }
+        } message: {
+            if let input = pendingLiveRemoval, let fallback = appState.previewInput, fallback.id != input.id {
+                Text("“\(input.name)” is ON AIR. Program falls back to the cued preview, “\(fallback.name)”. You can undo with ⌘Z.")
+            } else if let input = pendingLiveRemoval {
+                Text("“\(input.name)” is ON AIR. Program falls back to the first input. You can undo with ⌘Z.")
             }
         }
     }

@@ -26,13 +26,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor
     private static func handleHotkey(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .control, .option])
-        guard modifiers.isEmpty, let window = event.window else { return false }
+        guard let window = event.window else { return false }
         // Typing in any text field, or interacting with a sheet, always wins.
         if window.firstResponder is NSText || window.isSheet || window.attachedSheet != nil {
             return false
         }
 
         let appState = AppState.shared
+        
+        // ⌘Z puts back the most recent removal. Handled here instead of as a menu key
+        // equivalent so it never steals undo from a focused text field.
+        if modifiers == [.command] && event.keyCode == 6 { // Z
+            appState.undoLastRemoval()
+            return true
+        }
+        
+        guard modifiers.isEmpty else { return false }
         switch event.keyCode {
         case 49: // Space
             appState.performCut()
@@ -92,6 +101,16 @@ struct AetherCastApp: App {
                     appState.saveSetupAs()
                 }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
+                
+                Divider()
+                
+                // Bare-key hotkeys are handled by AppDelegate, so this item carries the
+                // hint in its title instead of a real key equivalent (⌘Z must keep working
+                // inside text fields).
+                Button("Undo Remove (⌘Z)") {
+                    appState.undoLastRemoval()
+                }
+                .disabled(appState.lastRemovedInput == nil && appState.fusion.lastRemovedItem == nil)
                 
                 Divider()
                 
