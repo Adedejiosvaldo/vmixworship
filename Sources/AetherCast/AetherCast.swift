@@ -51,7 +51,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case StudioTab.presentation.rawValue: appState.takeCued()
             default: return false
             }
-        case 53: // Escape
+        case 53: // Escape — on Presentation it also means "back to the camera"
+            if appState.activeStudioTab == StudioTab.presentation.rawValue && appState.isStreamShowingPresentation {
+                appState.backToCamera()
+            }
             appState.clearAllOverlays()
         case 124: // Right arrow
             appState.fusion.nextSlide()

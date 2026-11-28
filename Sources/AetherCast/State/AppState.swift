@@ -578,6 +578,17 @@ public final class AppState: ObservableObject {
         return inputs.first(where: { $0.type != .presentation })
     }
     
+    /// True while the stream shows presentation content: full-screen slides or a lower third.
+    public var isStreamShowingPresentation: Bool {
+        programInput?.type == .presentation || (isLowerThirdOnAir && fusion.activeItem != nil)
+    }
+
+    /// "I'm done with the words": stream back to the last camera, lower third off.
+    /// The projector is deliberately left alone (Blackout / Hide Text handle that).
+    public func backToCamera() {
+        returnToVideo(keepLowerThird: false)
+    }
+
     /// Cuts Program from full-screen slides back to the active camera/video input without
     /// requiring the operator to leave the Presentation tab.
     public func returnToVideo(keepLowerThird: Bool = false) {

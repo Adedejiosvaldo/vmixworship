@@ -156,6 +156,26 @@ private struct PresentationToolbar: View {
 
             Rectangle().fill(BroadcastColors.borderMedium).frame(width: 1, height: 18)
 
+            if appState.isStreamShowingPresentation, let cam = appState.returnVideoInput {
+                Button(action: { appState.backToCamera() }) {
+                    HStack(spacing: 6) {
+                        AetherIcon(.camera, size: 13)
+                        Text("Back to \(cam.name)")
+                            .font(AetherType.ui(12, .semibold))
+                            .lineLimit(1)
+                        Text("esc")
+                            .font(AetherType.ui(10, .medium))
+                            .opacity(0.55)
+                    }
+                    .foregroundColor(BroadcastColors.textPrimary)
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(BroadcastColors.cardHover))
+                }
+                .buttonStyle(.broadcastPress)
+                .help("Done with the words: put \(cam.name) back on the stream and take the lower third off. The projector stays as it is.")
+            }
+
             Button(action: { appState.takeCued() }) {
                 HStack(spacing: 7) {
                     Text("Go Live")
@@ -213,36 +233,49 @@ private struct ProgramBusStrip: View {
     @ObservedObject var appState: AppState
     @ObservedObject var fusion: FusionEngine
 
+    private var streamCaption: String {
+        guard let pgm = appState.programInput else { return "No source" }
+        if pgm.type == .presentation { return "Slides, full screen" }
+        if appState.isLowerThirdOnAir, fusion.activeItem != nil { return "\(pgm.name) + lower third" }
+        return pgm.name
+    }
+
     var body: some View {
-        HStack(spacing: 6) {
-            Text("Stream & recording")
-                .font(AetherType.ui(11, .medium))
-                .foregroundColor(BroadcastColors.textMuted)
-                .padding(.trailing, 4)
+        HStack(spacing: 12) {
+            // The stream monitor lives with the stream controls.
+            ProgramOutputView(appState: appState)
+                .frame(width: 112, height: 63)
+                .clipShape(RoundedRectangle(cornerRadius: 5))
+                .overlay(RoundedRectangle(cornerRadius: 5).stroke(BroadcastColors.programRed.opacity(0.6), lineWidth: 1))
 
-            if let slides = appState.inputs.first(where: { $0.type == .presentation }) {
-                busKey(slides, label: "Slides", glyph: .slides)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Stream")
+                    .font(AetherType.ui(11, .semibold))
+                    .foregroundColor(BroadcastColors.textSecondary)
+                Text(streamCaption)
+                    .font(AetherType.ui(11))
+                    .foregroundColor(BroadcastColors.textMuted)
+                    .lineLimit(1)
             }
-            ForEach(appState.videoInputs.prefix(6)) { input in
-                busKey(input, label: input.name, glyph: input.type == .screen ? .screen : (input.type == .camera || input.type == .ndi ? .camera : .media))
-            }
+            .frame(width: 150, alignment: .leading)
 
-            Spacer()
+            Rectangle().fill(BroadcastColors.borderSubtle).frame(width: 1, height: 40)
 
-            if appState.programInput?.type == .presentation, let cam = appState.returnVideoInput {
-                Button(action: { appState.returnToVideo(keepLowerThird: fusion.activeItem != nil) }) {
-                    Text(fusion.activeItem != nil ? "Back to \(cam.name) with lower third" : "Back to \(cam.name)")
-                        .font(AetherType.ui(12, .medium))
-                        .foregroundColor(BroadcastColors.textPrimary)
-                        .padding(.horizontal, 10)
-                        .frame(height: 26)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(BroadcastColors.cardBg))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    if let slides = appState.inputs.first(where: { $0.type == .presentation }) {
+                        busKey(slides, label: "Slides", glyph: .slides)
+                    }
+                    ForEach(appState.videoInputs.prefix(8)) { input in
+                        busKey(input, label: input.name, glyph: input.type == .screen ? .screen : (input.type == .camera || input.type == .ndi ? .camera : .media))
+                    }
                 }
-                .buttonStyle(.broadcastPress)
             }
+
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)
-        .frame(height: 42)
+        .frame(height: 79)
         .background(BroadcastColors.panelBg)
     }
 
@@ -330,12 +363,6 @@ private struct LiveColumn: View {
 
     private var isLive: Bool { fusion.activeItem != nil && !fusion.isBlackout }
 
-    private func streamDescription(_ pgm: VideoInput) -> String {
-        if pgm.type == .presentation { return "Showing the slides full screen" }
-        if appState.isLowerThirdOnAir, fusion.activeItem != nil { return "\(pgm.name) with lower third" }
-        return pgm.name
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             paneHeader(
@@ -375,47 +402,13 @@ private struct LiveColumn: View {
                 .shadow(color: isLive ? BroadcastColors.projectorGlow.opacity(0.28) : .clear, radius: 22)
                 .layoutPriority(2)
 
-                // The stream, as its own row — never on top of the lyrics.
-                if let pgm = appState.programInput {
-                    HStack(spacing: 10) {
-                        ProgramOutputView(appState: appState)
-                            .frame(width: 96, height: 54)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(BroadcastColors.borderSubtle, lineWidth: 1))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Stream")
-                                .font(AetherType.ui(11, .semibold))
-                                .foregroundColor(BroadcastColors.textSecondary)
-                            Text(streamDescription(pgm))
-                                .font(AetherType.ui(11))
-                                .foregroundColor(BroadcastColors.textMuted)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                }
-
-                if let item = fusion.activeItem {
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            LazyVStack(spacing: 2) {
-                                ForEach(Array(item.slides.enumerated()), id: \.element.id) { index, slide in
-                                    LiveSlideRow(index: index, slide: slide, isCurrent: item.activeSlideIndex == index)
-                                        .onTapGesture { fusion.selectSlide(item: item, slideIndex: index) }
-                                        .id(slide.id)
-                                }
-                            }
-                        }
-                        .onChange(of: fusion.activeSlide?.id) { _, id in
-                            if let id { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .center) } }
-                        }
-                    }
-                } else {
-                    Text("Pick a verse or a song, then press Go Live.")
+                if fusion.activeItem == nil {
+                    Text("Pick a verse or a song, check it in Preview, then press Go Live.")
                         .font(AetherType.ui(12))
                         .foregroundColor(BroadcastColors.textMuted)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(maxWidth: .infinity)
                 }
+                Spacer(minLength: 0)
             }
             .padding(14)
             .frame(maxHeight: .infinity, alignment: .top)
@@ -424,37 +417,7 @@ private struct LiveColumn: View {
     }
 }
 
-private struct LiveSlideRow: View {
-    let index: Int
-    let slide: PresentationSlide
-    let isCurrent: Bool
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("\(index + 1)")
-                .monospacedDigit()
-                .font(AetherType.ui(11, .medium))
-                .foregroundColor(isCurrent ? BroadcastColors.programRed : BroadcastColors.textMuted)
-                .frame(width: 18, alignment: .trailing)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(slide.title)
-                    .font(AetherType.ui(11, .semibold))
-                    .foregroundColor(isCurrent ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
-                Text(slide.bodyText.replacingOccurrences(of: "\n", with: " "))
-                    .font(AetherType.content(13))
-                    .foregroundColor(isCurrent ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
-                    .lineLimit(2)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 6).fill(isCurrent ? BroadcastColors.cardBg : Color.clear))
-        .contentShape(Rectangle())
-    }
-}
-
-// MARK: - Next up (cued)
+// MARK: - Preview (cued, not on screen yet)
 
 private struct PreviewColumn: View {
     @ObservedObject var appState: AppState
@@ -465,7 +428,11 @@ private struct PreviewColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            paneHeader(glyph: .cue, tint: BroadcastColors.brass, title: "Next up", subtitle: cuedItem?.title) {
+            paneHeader(glyph: .cue, tint: BroadcastColors.brass, title: "Preview", subtitle: cuedItem?.title) {
+                Text("not on screen yet")
+                    .font(AetherType.ui(11))
+                    .foregroundColor(BroadcastColors.textMuted)
+                    .lineLimit(1)
                 if let item = cuedItem, fusion.schedule.contains(where: { $0.id == item.id }) {
                     Button("Edit") { editorTarget = .edit(item) }
                         .font(AetherType.ui(11, .medium))

@@ -459,6 +459,30 @@ struct AetherCastTests {
         #expect(state.previewInput?.name == "Cam C")
     }
     
+    @Test("Back to Camera returns the stream to the last camera and drops the lower third")
+    @MainActor
+    func testBackToCamera() {
+        let state = AppState.shared
+        let saved = (state.inputs, state.programInputIndex, state.previewInputIndex, state.overlays)
+        defer {
+            state.inputs = saved.0; state.programInputIndex = saved.1
+            state.previewInputIndex = saved.2; state.overlays = saved.3
+        }
+        state.inputs = [
+            VideoInput(channelIndex: 1, name: "Pulpit", type: .colorBars),
+            VideoInput(channelIndex: 2, name: "Slides", type: .presentation)
+        ]
+        state.programInputIndex = 1
+        state.previewInputIndex = 1
+        state.showSlidesOnProgram()
+        #expect(state.programInput?.type == .presentation)
+        #expect(state.isStreamShowingPresentation)
+
+        state.backToCamera()
+        #expect(state.programInput?.name == "Pulpit")
+        #expect(!state.isLowerThirdOnAir)
+    }
+
     @Test("Mute-all is one toggle: mutes every channel, then unmutes every channel")
     @MainActor
     func testToggleMuteAll() {

@@ -56,12 +56,14 @@ struct ResourceDock: View {
 struct ScripturePane: View {
     @ObservedObject var appState: AppState
 
-    private enum Field: Hashable { case book, chapter, verse, keyword }
+    private enum Field: Hashable { case reference, keyword }
 
     @State private var selectedTranslation: BibleTranslation = .kjv
     @State private var bookInput = "Genesis"
     @State private var chapterInput = "1"
     @State private var verseInput = "1"
+    /// The single reference box: "Genesis 1:1", "jn 3 16", "1 cor 13:4-7".
+    @State private var referenceInput = "Genesis 1:1"
     @State private var keywordText = ""
     @State private var verses: [ScriptureVerse] = []
     @State private var isKeywordResult = false
@@ -118,22 +120,23 @@ struct ScripturePane: View {
                 .background(RoundedRectangle(cornerRadius: 6).fill(BroadcastColors.brassSoft))
                 .help("Translation: \(selectedTranslation.displayName)")
 
-                stepperField("Book", text: $bookInput, field: .book, width: nil)
-                    .onSubmit { advance(from: .book) }
-                stepperField("Ch", text: $chapterInput, field: .chapter, width: 52)
-                    .onKeyPress(.delete) {
-                        guard chapterInput.isEmpty else { return .ignored }
-                        focusedField = .book
-                        return .handled
+                TextField("Reference — e.g. John 3:16 or jn 3 16", text: $referenceInput)
+                    .textFieldStyle(.plain)
+                    .font(AetherType.content(16, .semibold))
+                    .foregroundColor(BroadcastColors.textPrimary)
+                    .focused($focusedField, equals: .reference)
+                    .onChange(of: referenceInput) { _, value in applyReference(value) }
+                    .onSubmit {
+                        canonicalizeReference()
+                        takeLive()
                     }
-                    .onSubmit { advance(from: .chapter) }
-                stepperField("Verse", text: $verseInput, field: .verse, width: 64)
-                    .onKeyPress(.delete) {
-                        guard verseInput.isEmpty else { return .ignored }
-                        focusedField = .chapter
-                        return .handled
-                    }
-                    .onSubmit { takeLive() }
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .frame(maxWidth: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(BroadcastColors.canvasBg))
+                    .overlay(RoundedRectangle(cornerRadius: 6)
+                        .stroke(focusedField == .reference ? BroadcastColors.brass.opacity(0.6) : BroadcastColors.borderSubtle, lineWidth: 1))
+                    .help("Type a reference and it loads as you type. Return puts it live.")
 
                 Button(action: { isBrowserOpen = true }) {
                     Text("Browse")
@@ -177,21 +180,6 @@ struct ScripturePane: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(BroadcastColors.panelBg)
-    }
-
-    private func stepperField(_ placeholder: String, text: Binding<String>, field: Field, width: CGFloat?) -> some View {
-        TextField(placeholder, text: text)
-            .textFieldStyle(.plain)
-            .font(AetherType.content(14, .semibold))
-            .foregroundColor(BroadcastColors.textPrimary)
-            .focused($focusedField, equals: field)
-            .onChange(of: text.wrappedValue) { _, newValue in handleEdit(field, newValue) }
-            .padding(.horizontal, 10)
-            .frame(width: width, height: 30)
-            .frame(minWidth: width == nil ? 110 : nil)
-            .background(RoundedRectangle(cornerRadius: 6).fill(BroadcastColors.canvasBg))
-            .overlay(RoundedRectangle(cornerRadius: 6)
-                .stroke(focusedField == field ? BroadcastColors.brass.opacity(0.6) : BroadcastColors.borderSubtle, lineWidth: 1))
     }
 
     @ViewBuilder
@@ -305,42 +293,34 @@ struct ScripturePane: View {
         } else {
             selection = index...index
         }
+        if !isKeywordResult, focusedField != .reference, let first = selectedVerses.first, let last = selectedVerses.last {
+            referenceInput = first.verse == last.verse
+                ? "\(first.book) \(first.chapter):\(first.verse)"
+                : "\(first.book) \(first.chapter):\(first.verse)-\(last.verse)"
+        }
         cuePreview()
     }
 
-    /// Space or ":" typed at the end of Book/Chapter jumps to the next field.
-    private func handleEdit(_ field: Field, _ value: String) {
-        let typedSeparator = value.last.map { " :".contains($0) } ?? false
-        switch field {
-        case .book:
-            let core = value.trimmingCharacters(in: CharacterSet(charactersIn: " :"))
-            // A leading number keeps its space ("1 Corinthians").
-            if typedSeparator, !core.isEmpty, !core.allSatisfy(\.isNumber) {
-                advance(from: .book)
-            }
-        case .chapter:
-            if typedSeparator { advance(from: .chapter) } else { loadReference() }
-        case .verse:
-            loadReference()
-        case .keyword:
-            return
-        }
-    }
-
-    private func advance(from field: Field) {
-        switch field {
-        case .book:
-            let canonical = BibleEngine.shared.resolveCanonicalBook(bookInput.trimmingCharacters(in: CharacterSet(charactersIn: " :")))
-            guard !canonical.isEmpty else { return }
-            bookInput = canonical
-            focusedField = .chapter
-        case .chapter:
-            chapterInput = chapterInput.trimmingCharacters(in: CharacterSet(charactersIn: " :"))
-            focusedField = .verse
-        case .verse, .keyword:
-            return
+    /// Parses the reference box as you type and loads the chapter when it resolves.
+    private func applyReference(_ value: String) {
+        guard let q = BibleEngine.shared.parseReference(value, translation: selectedTranslation),
+              !q.book.isEmpty else { return }
+        bookInput = q.book
+        chapterInput = String(q.chapter)
+        let explicitVerse = value.range(of: #"\d+\s*[:\s]\s*\d+"#, options: .regularExpression) != nil
+        if !explicitVerse {
+            verseInput = "1"
+        } else if q.endVerse > q.startVerse && q.endVerse < 999 {
+            verseInput = "\(q.startVerse)-\(q.endVerse)"
+        } else {
+            verseInput = String(q.startVerse)
         }
         loadReference()
+    }
+
+    /// "jn 3 16" becomes "John 3:16" once the operator commits it.
+    private func canonicalizeReference() {
+        referenceInput = "\(bookInput) \(chapterInput):\(verseInput)"
     }
 
     private func refresh() {
