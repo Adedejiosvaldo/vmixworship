@@ -1,47 +1,64 @@
 import SwiftUI
 
-/// Design tokens for AetherCast Studio — modeled on OpenCode's restrained dark
-/// monochrome UI: pure carbon neutral surfaces, 1px hairline pane dividers,
-/// tonal surface lifts for selection, and 6px status dots for live tally.
+/// Design tokens for AetherCast — the "sanctuary" world: warm nave-dark surfaces,
+/// hymnal-paper text, a brass accent for what is selected or cued, and red only
+/// for what the room is actually seeing. Structure comes from warm tonal steps.
 public enum BroadcastColors {
-    // Pure Carbon Neutral Surface Ladder (no blue tint)
-    public static let canvasBg = Color(white: 0.071)                                 // #121212 - Deep workspace canvas
-    public static let panelBg = Color(white: 0.090)                                  // #171717 - Toolbar & split-pane background
-    public static let surfaceBg = Color(white: 0.114)                                // #1D1D1D - Secondary surface / inset well
-    public static let cardBg = Color(white: 0.145)                                   // #252525 - Active tab / pill / control fill
-    public static let cardHover = Color(white: 0.180)                                // #2E2E2E - Hovered / emphasized control
+    // Warm nave-dark surface ladder (brown-black, never blue)
+    public static let canvasBg = Color(red: 0.078, green: 0.067, blue: 0.059)        // #14110F
+    public static let panelBg = Color(red: 0.102, green: 0.090, blue: 0.078)         // #1A1714
+    public static let surfaceBg = Color(red: 0.129, green: 0.114, blue: 0.100)       // #211D19
+    public static let cardBg = Color(red: 0.161, green: 0.141, blue: 0.122)          // #29241F
+    public static let cardHover = Color(red: 0.200, green: 0.176, blue: 0.153)       // #332D27
 
-    // Strict Broadcast Tally Status Dots & Borders (never used as loud row backgrounds)
-    public static let programRed = Color(red: 0.88, green: 0.22, blue: 0.22)        // #E03838 - Live / On-Air indicator
-    public static let previewGreen = Color(red: 0.20, green: 0.72, blue: 0.40)      // #33B866 - Preview / Cued indicator
-    public static let overlayAmber = Color(red: 0.90, green: 0.58, blue: 0.12)      // #E6941F - Active overlay indicator
+    // Tally — red is reserved for "the room sees this"
+    public static let programRed = Color(red: 0.85, green: 0.29, blue: 0.23)         // #D94A3B
+    public static let previewGreen = Color(red: 0.49, green: 0.64, blue: 0.42)       // #7DA36B muted sage (switcher preview)
+    public static let overlayAmber = Color(red: 0.84, green: 0.62, blue: 0.30)       // #D69E4D
 
-    // Monochrome Selection & High-Contrast Primary CTA
-    public static let accent = Color(white: 0.26)                                    // Tonal selection fill (replaces royal blue)
-    public static let neutralAccent = Color(white: 0.88)                             // Crisp off-white highlight
-    public static let primaryActionBg = Color(white: 0.92)                           // #EBEBEB - High-contrast primary button fill
-    public static let primaryActionFg = Color(white: 0.08)                           // #141414 - Dark ink on primary button
+    // Brass — selection, cued, focus
+    public static let brass = Color(red: 0.79, green: 0.63, blue: 0.35)              // #C9A15A
+    public static let brassSoft = Color(red: 0.79, green: 0.63, blue: 0.35).opacity(0.16)
+    public static let accent = brass
+    public static let neutralAccent = Color(red: 0.93, green: 0.90, blue: 0.85)
+    /// Projector light — the warm glow reserved for the live slide.
+    public static let projectorGlow = Color(red: 1.0, green: 0.86, blue: 0.62)
 
-    // Precision 1px Hairline Dividers & Borders
-    public static let borderSubtle = Color.white.opacity(0.06)
-    public static let borderMedium = Color.white.opacity(0.10)
-    public static let borderBright = Color.white.opacity(0.18)
+    // Primary action: paper on dark
+    public static let primaryActionBg = Color(red: 0.93, green: 0.90, blue: 0.85)    // #EDE6DA
+    public static let primaryActionFg = Color(red: 0.10, green: 0.09, blue: 0.08)
 
-    // Typography Hierarchy
-    public static let textPrimary = Color(white: 0.93)                               // #EDEDED
-    public static let textSecondary = Color(white: 0.64)                             // #A3A3A3
-    public static let textMuted = Color(white: 0.42)                                 // #6B6B6B
+    // Hairlines (warm)
+    public static let borderSubtle = Color(red: 1, green: 0.93, blue: 0.82).opacity(0.06)
+    public static let borderMedium = Color(red: 1, green: 0.93, blue: 0.82).opacity(0.11)
+    public static let borderBright = Color(red: 1, green: 0.93, blue: 0.82).opacity(0.20)
 
-    // Audio VU Meter Levels
-    public static let vuGreen = Color(red: 0.20, green: 0.72, blue: 0.40)
-    public static let vuYellow = Color(red: 0.90, green: 0.72, blue: 0.15)
-    public static let vuRed = Color(red: 0.88, green: 0.22, blue: 0.22)
+    // Hymnal-paper type ladder
+    public static let textPrimary = Color(red: 0.93, green: 0.90, blue: 0.85)        // #EDE6DA
+    public static let textSecondary = Color(red: 0.70, green: 0.66, blue: 0.60)      // #B3A899
+    public static let textMuted = Color(red: 0.48, green: 0.44, blue: 0.39)          // #7A7064
+
+    // Audio meters
+    public static let vuGreen = Color(red: 0.49, green: 0.64, blue: 0.42)
+    public static let vuYellow = Color(red: 0.84, green: 0.68, blue: 0.30)
+    public static let vuRed = Color(red: 0.85, green: 0.29, blue: 0.23)
 
     // Compatibility tokens
     public static let chassisBezel = panelBg
     public static let chassisSpecular = Color.white.opacity(0.05)
     public static let tallyProgramGlow = programRed.opacity(0.25)
     public static let tallyPreviewGlow = previewGreen.opacity(0.25)
+}
+
+/// Type: SF Pro for controls; New York (Apple's serif) for content —
+/// song titles, scripture, the order of service — so it reads like a bulletin.
+public enum AetherType {
+    public static func content(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        .system(size: size, weight: weight, design: .serif)
+    }
+    public static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        .system(size: size, weight: weight)
+    }
 }
 
 // MARK: - Tactile Button Feedback

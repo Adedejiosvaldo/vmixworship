@@ -84,3 +84,28 @@ func testSnapshotHarness() throws {
 
     try renderSnapshot("add-input", width: 660, height: 440) { AddInputSheet(appState: state) }
 }
+
+
+@Test("Glyph specimen renders the custom icon set")
+@MainActor
+func testGlyphSpecimen() throws {
+    try renderSnapshot("glyphs", width: 1000, height: 260) {
+        VStack(alignment: .leading, spacing: 22) {
+            ForEach([14.0, 20.0, 32.0], id: \.self) { size in
+                HStack(spacing: 22) {
+                    ForEach(AetherGlyph.allCases, id: \.self) { g in
+                        AetherIcon(g, size: size).foregroundColor(BroadcastColors.textPrimary)
+                    }
+                }
+            }
+            HStack(spacing: 22) {
+                ForEach(AetherGlyph.allCases, id: \.self) { g in
+                    Text(g.rawValue).font(.system(size: 8)).frame(width: 32).foregroundColor(BroadcastColors.textMuted)
+                }
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(BroadcastColors.canvasBg)
+    }
+}
