@@ -488,6 +488,18 @@ struct AetherCastTests {
         #expect(!state.isLowerThirdOnAir)
     }
 
+    @Test("Composer: blank line splits slides, [Label] and section names name them, round-trips")
+    func testComposer() {
+        let text = "Verse 1\nAmazing grace\nhow sweet\n\n[Chorus]\nMy chains are gone\n\nBridge:\n\nThe earth shall soon\n\nplain block"
+        let parts = ScheduleItem.composedSections(from: text, prefix: "Slide")
+        #expect(parts.map(\.label) == ["Verse 1", "Chorus", "Bridge", "Slide 1"])
+        #expect(parts[0].body == "Amazing grace\nhow sweet")
+        let slides = parts.map { PresentationSlide(title: $0.label, bodyText: $0.body) }
+        let back = ScheduleItem.composedText(from: slides, prefix: "Slide")
+        #expect(ScheduleItem.composedSections(from: back, prefix: "Slide").map(\.label) == parts.map(\.label))
+        #expect(!back.contains("[Slide 1]"))
+    }
+
     @Test("Reference box completes the book on Space and the chapter on Space")
     @MainActor
     func testReferenceCompletion() {

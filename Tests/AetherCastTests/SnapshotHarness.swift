@@ -98,8 +98,13 @@ func testSnapshotHarness() throws {
 
     try renderSnapshot("add-input", width: 660, height: 440) { AddInputSheet(appState: state) }
 
-    try renderSnapshot("item-editor", width: 1040, height: 720) {
+    try renderSnapshot("item-editor", width: 1080, height: 740) {
         ScheduleItemEditor(fusion: state.fusion, target: .new)
+    }
+    if let song = state.fusion.schedule.first(where: { $0.type == .song }) {
+        try renderSnapshot("item-editor-song", width: 1080, height: 740) {
+            ScheduleItemEditor(fusion: state.fusion, target: .edit(song))
+        }
     }
     let saved = state.fusion.schedule
     state.fusion.schedule = []

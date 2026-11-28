@@ -179,9 +179,6 @@ struct StudioToolbar: ToolbarContent {
             }
             .help("Open the projector, stage monitor or multiview window")
 
-            MasterMeter()
-                .help("Master level")
-
             Button(action: { broadcast.toggleStreaming() }) {
                 Label(broadcast.isStreaming ? "On Air \(broadcast.formattedStreamTime)" :
                         (broadcast.isConnectingStream ? "Connecting…" : "Stream"),
@@ -201,34 +198,6 @@ struct StudioToolbar: ToolbarContent {
             }
             .help(broadcast.isRecording ? "Stop recording (⇧⌘R)" : "Start recording (⇧⌘R)")
         }
-    }
-}
-
-/// Two thin stereo bars, sized for the toolbar.
-private struct MasterMeter: View {
-    @ObservedObject private var audio = AudioMixerEngine.shared
-
-    var body: some View {
-        VStack(spacing: 3) {
-            bar(audio.masterPeakLeft)
-            bar(audio.masterPeakRight)
-        }
-        .frame(width: 44)
-        .padding(.horizontal, 4)
-        .accessibilityLabel("Master level")
-    }
-
-    private func bar(_ level: Float) -> some View {
-        GeometryReader { geo in
-            let l = CGFloat(min(max(level, 0), 1))
-            ZStack(alignment: .leading) {
-                Capsule().fill(BroadcastColors.track)
-                Capsule()
-                    .fill(l > 0.9 ? BroadcastColors.vuRed : (l > 0.7 ? BroadcastColors.vuYellow : BroadcastColors.vuGreen))
-                    .frame(width: geo.size.width * l)
-            }
-        }
-        .frame(height: 3)
     }
 }
 

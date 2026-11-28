@@ -177,6 +177,63 @@ public struct ScheduleItem: Identifiable, Hashable, Sendable, Codable {
     }
 
     /// Splits text into slides: a blank line starts a new slide.
+    /// Text-first composing: blank line = new slide. A block whose first line is
+    /// "[Chorus]" (or a bare section name like "Verse 2" / "Bridge:") names that slide;
+    /// unnamed slides are numbered "<prefix> n". Returns (label, body) pairs.
+    public static func composedSections(from text: String, prefix: String) -> [(label: String, body: String)] {
+        let blocks = text
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: "\n\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        var result: [(String, String)] = []
+        var pendingLabel: String?
+        var unnamed = 0
+        for block in blocks {
+            var lines = block.components(separatedBy: "\n")
+            var label: String? = pendingLabel
+            pendingLabel = nil
+            if let first = lines.first.map({ $0.trimmingCharacters(in: .whitespaces) }), let name = sectionLabel(first) {
+                label = name
+                lines.removeFirst()
+            }
+            let body = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            if body.isEmpty {
+                pendingLabel = label      // a label on its own names the next block
+                continue
+            }
+            if label == nil {
+                unnamed += 1
+                label = "\(prefix) \(unnamed)"
+            }
+            result.append((label!, body))
+        }
+        return result
+    }
+
+    /// The inverse of `composedSections`: default-numbered slides are written without a label.
+    public static func composedText(from slides: [PresentationSlide], prefix: String) -> String {
+        var unnamed = 0
+        return slides.map { slide in
+            let body = slide.bodyText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if slide.title == "\(prefix) \(unnamed + 1)" {
+                unnamed += 1
+                return body
+            }
+            return "[\(slide.title)]\n\(body)"
+        }.joined(separator: "\n\n")
+    }
+
+    /// "[Anything]" or a bare common section name, alone on its line.
+    static func sectionLabel(_ line: String) -> String? {
+        if line.hasPrefix("["), line.hasSuffix("]"), line.count > 2 {
+            return String(line.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
+        }
+        let pattern = #"^(Verse|Chorus|Pre-Chorus|Prechorus|Bridge|Intro|Outro|Tag|Ending|Refrain|Interlude|Vamp)(\s*\d+)?:?$"#
+        guard line.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil else { return nil }
+        return line.hasSuffix(":") ? String(line.dropLast()) : line
+    }
+
     public static func slides(fromText text: String, titlePrefix: String) -> [PresentationSlide] {
         let blocks = text
             .replacingOccurrences(of: "\r\n", with: "\n")

@@ -243,6 +243,16 @@ struct ScheduleItemEditor: View {
     @State private var isPastingText = false
     @State private var pastedText = ""
 
+    /// Text-first by default; one-by-one for picture/deck items or on request.
+    private enum Mode { case words, slides }
+    @State private var mode: Mode
+    @State private var words: String
+    @State private var lookBackground: SlideBackground?
+    @State private var lookStyle: SlideTextStyle?
+    @State private var footer: String
+    @State private var isBackgroundOpen = false
+    @State private var isFontOpen = false
+
     init(fusion: FusionEngine, target: ScheduleEditorTarget) {
         self.fusion = fusion
         self.target = target
@@ -256,6 +266,47 @@ struct ScheduleItemEditor: View {
         }
         _item = State(initialValue: initial)
         _selectedSlideId = State(initialValue: initial.slides.first?.id)
+        let allText = initial.slides.allSatisfy { !$0.bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.countdownSeconds == nil }
+        let isBlank = initial.slides.count == 1 && initial.slides[0].bodyText.isEmpty
+        _mode = State(initialValue: (allText || isBlank) ? .words : .slides)
+        _words = State(initialValue: isBlank ? "" : ScheduleItem.composedText(from: initial.slides, prefix: Self.prefix(for: initial.type)))
+        _lookBackground = State(initialValue: initial.slides.first?.background)
+        _lookStyle = State(initialValue: initial.slides.first?.textStyle)
+        _footer = State(initialValue: initial.slides.first?.footerText ?? "")
+    }
+
+    private static func prefix(for type: ScheduleItemType) -> String { type == .song ? "Verse" : "Slide" }
+
+    /// Slides built from the words, keeping each position's id and heading so edits stay stable.
+    private var composedSlides: [PresentationSlide] {
+        ScheduleItem.composedSections(from: words, prefix: Self.prefix(for: item.type)).enumerated().map { i, part in
+            var slide = item.slides.indices.contains(i) ? item.slides[i] : PresentationSlide(title: part.label, bodyText: part.body)
+            slide.title = part.label
+            slide.bodyText = part.body
+            slide.background = lookBackground
+            slide.textStyle = lookStyle
+            slide.footerText = footer.trimmingCharacters(in: .whitespaces).isEmpty ? nil : footer
+            return slide
+        }
+    }
+
+    private var canWriteAsWords: Bool {
+        item.slides.allSatisfy { !$0.bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.countdownSeconds == nil }
+    }
+
+    private func switchToSlides() {
+        let built = composedSlides
+        item.slides = built.isEmpty ? [PresentationSlide(title: "Slide 1", bodyText: "")] : built
+        selectedSlideId = item.slides.first?.id
+        mode = .slides
+    }
+
+    private func switchToWords() {
+        words = ScheduleItem.composedText(from: item.slides, prefix: Self.prefix(for: item.type))
+        lookBackground = item.slides.first?.background
+        lookStyle = item.slides.first?.textStyle
+        footer = item.slides.first?.footerText ?? ""
+        mode = .words
     }
 
     private var isNew: Bool { if case .new = target { return true } else { return false } }
@@ -265,47 +316,229 @@ struct ScheduleItemEditor: View {
     }
 
     private var canSave: Bool {
-        !item.title.trimmingCharacters(in: .whitespaces).isEmpty
-            && item.slides.contains(where: \.hasContent)
+        guard !item.title.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+        return mode == .words ? !composedSlides.isEmpty : item.slides.contains(where: \.hasContent)
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Item details
-            VStack(alignment: .leading, spacing: 12) {
-                Text(isNew ? "New Item" : "Edit Item")
+        Group {
+            if mode == .words { wordsBody } else { slidesBody }
+        }
+        .frame(width: 1080, height: 740)
+        .background(BroadcastColors.panelBg)
+        .sheet(isPresented: $isPastingText) { pasteSheet }
+    }
+
+    // MARK: Words (default)
+
+    private var titleBar: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            TextField("Title", text: $item.title, prompt: Text("Title, e.g. Amazing Grace"))
+                .textFieldStyle(.plain)
+                .font(AetherType.content(24, .semibold))
+                .foregroundColor(BroadcastColors.textPrimary)
+            Picker("Kind", selection: $item.type) {
+                ForEach(ScheduleItemType.creatable) { Text($0.shortName).tag($0) }
+            }
+            .fixedSize()
+            .help("What kind of item this is (sets its icon and default look)")
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 20)
+        .padding(.bottom, 14)
+    }
+
+    private var wordsBody: some View {
+        let slides = composedSlides
+        return VStack(spacing: 0) {
+            titleBar
+            Divider()
+            HStack(spacing: 0) {
+                // Words
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack {
+                        Text("Words")
+                            .font(AetherType.ui(13, .semibold))
+                            .foregroundColor(BroadcastColors.textSecondary)
+                        Spacer()
+                        Button("Paste from Clipboard", action: pasteClipboardIntoWords)
+                            .buttonStyle(.bordered)
+                            .help("Adds the copied text at the end")
+                    }
+                    .padding(.horizontal, 22)
+                    .frame(height: 48)
+
+                    ZStack(alignment: .topLeading) {
+                        TextEditor(text: $words)
+                            .font(AetherType.content(17))
+                            .lineSpacing(4)
+                            .scrollContentBackground(.hidden)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                        if words.isEmpty {
+                            VStack(alignment: .leading, spacing: 14) {
+                                Text("Type or paste the words here.")
+                                Text("Leave a blank line to start a new slide.")
+                                Text("[Chorus]  on its own line names the slide.")
+                            }
+                            .font(AetherType.content(17))
+                            .foregroundColor(BroadcastColors.textMuted)
+                            .padding(.horizontal, 21)
+                            .padding(.vertical, 12)
+                            .allowsHitTesting(false)
+                        }
+                    }
+                    .background(BroadcastColors.canvasBg)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(BroadcastColors.borderMedium, lineWidth: 1))
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+                }
+                .frame(maxWidth: .infinity)
+
+                Divider()
+
+                // Slides, live
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 8) {
+                        Text("Slides")
+                            .font(AetherType.ui(13, .semibold))
+                            .foregroundColor(BroadcastColors.textSecondary)
+                        Text("\(slides.count)")
+                            .monospacedDigit()
+                            .font(AetherType.ui(13))
+                            .foregroundColor(BroadcastColors.textMuted)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 18)
+                    .frame(height: 48)
+
+                    ScrollView {
+                        if slides.isEmpty {
+                            Text("Slides appear here as you type.")
+                                .font(AetherType.ui(13))
+                                .foregroundColor(BroadcastColors.textMuted)
+                                .frame(maxWidth: .infinity)
+                                .padding(.top, 60)
+                        } else {
+                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 14) {
+                                ForEach(Array(slides.enumerated()), id: \.element.id) { index, slide in
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        SlideCanvas(slide: slide, itemType: item.type)
+                                            .aspectRatio(16/9, contentMode: .fit)
+                                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                                            .overlay(RoundedRectangle(cornerRadius: 5).stroke(BroadcastColors.borderSubtle, lineWidth: 1))
+                                        HStack(spacing: 6) {
+                                            Text("\(index + 1)")
+                                                .monospacedDigit()
+                                                .foregroundColor(BroadcastColors.textMuted)
+                                            Text(slide.title)
+                                                .foregroundColor(BroadcastColors.textSecondary)
+                                                .lineLimit(1)
+                                        }
+                                        .font(AetherType.ui(12, .medium))
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.bottom, 14)
+                        }
+                    }
+
+                    Divider()
+                    lookSection
+                }
+                .frame(width: 440)
+                .background(BroadcastColors.panelBg)
+            }
+
+            Divider()
+            HStack(spacing: 10) {
+                Button("Edit Slides One by One") { switchToSlides() }
+                    .buttonStyle(.bordered)
+                    .help("Change one slide's font or background, or add a heading")
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .buttonStyle(.bordered)
+                    .keyboardShortcut(.cancelAction)
+                Button(isNew ? "Add to Service" : "Save") { save() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!canSave)
+                    .keyboardShortcut("s", modifiers: .command)
+                    .help(canSave ? "⌘S" : "Add a title and some words first")
+            }
+            .padding(.horizontal, 22)
+            .frame(height: 58)
+        }
+    }
+
+    /// Background, font and footer — once, for every slide. Compact: pickers open in popovers.
+    private var lookSection: some View {
+        let theme = themes.theme(for: item.type)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("Look")
                     .font(AetherType.ui(13, .semibold))
                     .foregroundColor(BroadcastColors.textSecondary)
-
-                TextField("Title, e.g. Announcements", text: $item.title)
-                    .textFieldStyle(.plain)
-                    .font(AetherType.content(22, .semibold))
-                    .foregroundColor(BroadcastColors.textPrimary)
-
-                HStack(spacing: 12) {
-                    Picker("Type", selection: $item.type) {
-                        ForEach(ScheduleItemType.creatable) { Text($0.shortName).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-
-                    Spacer()
-
-                    Button(action: pasteClipboardIntoSlides) {
-                        Label("Paste from Clipboard", systemImage: "doc.on.clipboard")
-                    }
+                Spacer()
+                Button(lookBackground == nil ? "Background: Theme" : "Background: Custom") { isBackgroundOpen = true }
                     .buttonStyle(.bordered)
-                    .help("Each block of text separated by a blank line becomes a slide; fills the title if empty")
-
-                    Button("Paste Text…") { isPastingText = true }
-                        .buttonStyle(.bordered)
-                        .help("Type or paste lyrics or notes to make slides")
-                }
+                    .popover(isPresented: $isBackgroundOpen, arrowEdge: .top) {
+                        BackgroundPicker(selection: $lookBackground, allowsThemeDefault: true, themeBackground: theme.background)
+                            .padding(16)
+                            .frame(width: 520)
+                    }
+                Button(lookStyle == nil ? "Font: Theme" : "Font: Custom") { isFontOpen = true }
+                    .buttonStyle(.bordered)
+                    .popover(isPresented: $isFontOpen, arrowEdge: .top) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Toggle("Use the theme font", isOn: Binding(
+                                get: { lookStyle == nil },
+                                set: { lookStyle = $0 ? nil : theme.textStyle }
+                            ))
+                            .toggleStyle(.checkbox)
+                            if lookStyle != nil {
+                                TextStyleControls(style: Binding(get: { lookStyle ?? theme.textStyle }, set: { lookStyle = $0 }))
+                            }
+                        }
+                        .padding(16)
+                    }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 18)
-            .padding(.bottom, 14)
+            TextField("Footer on every slide, e.g. author · CCLI 1234567", text: $footer)
+                .textFieldStyle(.roundedBorder)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+    }
+
+    private func pasteClipboardIntoWords() {
+        guard let paste = NSPasteboard.general.string(forType: .string),
+              !paste.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if item.title.trimmingCharacters(in: .whitespaces).isEmpty,
+           let first = paste.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").first {
+            let line = String(first).trimmingCharacters(in: .whitespaces)
+            if ScheduleItem.sectionLabel(line) == nil { item.title = String(line.prefix(60)) }
+        }
+        words = words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? paste : words.trimmingCharacters(in: .newlines) + "\n\n" + paste
+    }
+
+    // MARK: One by one
+
+    private var slidesBody: some View {
+        VStack(spacing: 0) {
+            titleBar
+            HStack(spacing: 10) {
+                Button(action: pasteClipboardIntoSlides) {
+                    Label("Paste from Clipboard", systemImage: "doc.on.clipboard")
+                }
+                .buttonStyle(.bordered)
+                Button("Paste Text…") { isPastingText = true }
+                    .buttonStyle(.bordered)
+                Spacer()
+            }
+            .padding(.horizontal, 22)
+            .padding(.bottom, 12)
 
             Divider()
 
@@ -326,6 +559,11 @@ struct ScheduleItemEditor: View {
             Divider()
 
             HStack(spacing: 10) {
+                if canWriteAsWords {
+                    Button("Back to Words") { switchToWords() }
+                        .buttonStyle(.bordered)
+                        .help("Edit every slide as one piece of text")
+                }
                 Text("\(item.slides.filter(\.hasContent).count) slide\(item.slides.filter(\.hasContent).count == 1 ? "" : "s")")
                     .font(AetherType.ui(12))
                     .foregroundColor(BroadcastColors.textMuted)
@@ -342,9 +580,6 @@ struct ScheduleItemEditor: View {
             .padding(.horizontal, 20)
             .frame(height: 56)
         }
-        .frame(width: 1040, height: 720)
-        .background(BroadcastColors.panelBg)
-        .sheet(isPresented: $isPastingText) { pasteSheet }
     }
 
     private var slideList: some View {
@@ -485,6 +720,7 @@ struct ScheduleItemEditor: View {
     }
 
     private func save() {
+        if mode == .words { item.slides = composedSlides }
         item.title = item.title.trimmingCharacters(in: .whitespaces)
         item.slides.removeAll { !$0.hasContent }
         if item.subtitle.isEmpty { item.subtitle = item.type.shortName }
