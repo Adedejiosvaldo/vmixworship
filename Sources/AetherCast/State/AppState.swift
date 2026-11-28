@@ -106,21 +106,19 @@ public final class AppState: ObservableObject {
         OutputRoutingManager.shared.refreshScreens()
         
         // Start and stop camera/screen captures as inputs are added or removed.
+        // @Published fires before the property changes, so these must use the new list they
+        // are given. Reading `self.inputs` here would always be one change behind.
         inputsObserver = $inputs
-            .map { $0.map { [$0.type.rawValue, $0.deviceID ?? ""] } }
-            .removeDuplicates()
-            .sink { [weak self] _ in
-                guard let self else { return }
-                LiveSourceHub.shared.syncCaptures(inputs: self.inputs)
+            .removeDuplicates { old, new in
+                old.map { [$0.type.rawValue, $0.deviceID ?? ""] } == new.map { [$0.type.rawValue, $0.deviceID ?? ""] }
             }
+            .sink { LiveSourceHub.shared.syncCaptures(inputs: $0) }
         videoAudioObserver = $inputs
-            .map { $0.filter { $0.type == .videoFile }.map { [$0.id.uuidString, $0.name] } }
-            .removeDuplicates()
-            .sink { [weak self] _ in
-                guard let self else { return }
-                self.audio.syncVideoChannels(inputs: self.inputs)
-                self.audio.handleAudioFollowVideo(programInputID: self.programInput?.id)
+            .removeDuplicates { old, new in
+                old.filter { $0.type == .videoFile }.map { [$0.id.uuidString, $0.name] }
+                    == new.filter { $0.type == .videoFile }.map { [$0.id.uuidString, $0.name] }
             }
+            .sink { [weak self] in self?.audio.syncVideoChannels(inputs: $0) }
         
         // Videos play only while the audience can see them. Delivered on the next main-queue
         // turn, so a Cut or the end of an Auto is seen as one change, not as a gap that
@@ -134,6 +132,8 @@ public final class AppState: ObservableObject {
                 guard let self else { return }
                 VideoPlayerEngine.shared.setNonLooping(Set(self.inputs.filter { !$0.isLooping }.map(\.id)))
                 VideoPlayerEngine.shared.setOnAir(self.onAirVideoIDs)
+                // Covers every way Program can change, including removing the live input.
+                self.audio.handleAudioFollowVideo(programInputID: self.programInput?.id)
             }
 
         // Schedule edits are part of the setup, so save them like any other change.

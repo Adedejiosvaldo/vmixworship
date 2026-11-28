@@ -18,7 +18,6 @@ public struct AudioMixerPanel: View {
                         detail: "Everything you send out",
                         volume: $audio.masterVolume,
                         isMuted: $audio.isMasterMuted,
-                        isSolo: nil,
                         left: audio.masterPeakLeft,
                         right: audio.masterPeakRight
                     )
@@ -30,7 +29,6 @@ public struct AudioMixerPanel: View {
                             detail: channel.audioFollowVideo ? "On only while its input is live" : nil,
                             volume: binding(channel, \.volume),
                             isMuted: binding(channel, \.isMuted),
-                            isSolo: binding(channel, \.isSolo),
                             left: channel.peakLevelLeft,
                             right: channel.peakLevelRight
                         )
@@ -56,7 +54,6 @@ private struct AudioRow: View {
     let detail: String?
     @Binding var volume: Double
     @Binding var isMuted: Bool
-    let isSolo: Binding<Bool>?
     let left: Float
     let right: Float
 
@@ -79,14 +76,7 @@ private struct AudioRow: View {
                 }
                 Spacer(minLength: 4)
 
-                if let isSolo {
-                    Button("SOLO") { isSolo.wrappedValue.toggle() }
-                        .buttonStyle(.consoleKey(lit: isSolo.wrappedValue ? BroadcastColors.overlayAmber : nil))
-                        .help("Hear only this source (and any others on Solo)")
-                        .accessibilityLabel("Solo \(name)")
-                        .accessibilityValue(isSolo.wrappedValue ? "On" : "Off")
-                }
-                Button("MUTE") { isMuted.toggle() }
+                Button(isMuted ? "Muted" : "Mute") { isMuted.toggle() }
                     .buttonStyle(.consoleKey(lit: isMuted ? BroadcastColors.programRed : nil))
                     .help(isMuted ? "Turn \(name) back on" : "Mute \(name)")
                     .accessibilityLabel("Mute \(name)")

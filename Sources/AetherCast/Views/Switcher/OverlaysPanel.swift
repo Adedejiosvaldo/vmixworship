@@ -68,7 +68,7 @@ struct OverlaysPanel: View {
             .tint(BroadcastColors.textPrimary)
             .fixedSize()
             .disabled(appState.inputs.isEmpty)
-            .help("Choosing an input doesn't put it on air. The ON key does.")
+            .help("Choosing an input doesn't put it on air. The On button does.")
         }
     }
 
@@ -86,7 +86,7 @@ struct OverlaysPanel: View {
                     .foregroundColor(BroadcastColors.textMuted)
             }
             Spacer(minLength: 8)
-            Button(action: toggle) { Text(isOn ? "ON" : "OFF").frame(width: 34) }
+            Button(action: toggle) { Text(isOn ? "On" : "Off").frame(width: 34) }
                 .buttonStyle(.consoleKey(lit: isOn ? BroadcastColors.overlayAmber : nil, height: 30))
                 .disabled(!isEnabled)
                 .help(isOn ? "Take \(name) off Program" : "Put \(name) on Program")

@@ -137,6 +137,15 @@ func testSnapshotHarness() throws {
     }
     AppTheme.apply(.sanctuary)
     try renderSnapshot("switcher-small", width: 1024, height: 680) { MainStudioView(appState: state) }
+
+    // Few inputs, with a video in Preview: tiles grow, transport and sound controls show.
+    let allInputs = state.inputs
+    state.inputs = [allInputs[0], VideoInput(channelIndex: 2, name: "Welcome Video", type: .videoFile)]
+    AppTheme.apply(.dark)
+    try renderSnapshot("switcher-few", width: 1728, height: 1050) { MainStudioView(appState: state) }
+    try renderSnapshot("switcher-few-small", width: 1024, height: 680) { MainStudioView(appState: state) }
+    AppTheme.apply(.sanctuary)
+    state.inputs = allInputs
 }
 
 

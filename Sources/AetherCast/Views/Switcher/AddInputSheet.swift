@@ -178,7 +178,7 @@ public struct AddInputSheet: View {
                 isAdded: appState.inputs.contains { $0.type == .presentation }) {
                 add("Slides", .presentation)
             }
-            row("film", "Videos or pictures", detail: "Choose one or more files. Videos repeat.",
+            row("film", "Videos or pictures", detail: "Videos start when they go live.",
                 buttonTitle: "Choose…") { chooseFiles() }
             row("timer", "Countdown", detail: "Repeating 5-minute countdown") {
                 add("Countdown", .countdown, motionSeed: SyntheticPatternType.digitalCountdown.rawValue)

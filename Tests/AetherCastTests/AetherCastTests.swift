@@ -652,6 +652,20 @@ struct AetherCastTests {
         #expect(!audio.isAudible(audio.channels[0]))
     }
 
+    @Test("A video is in the mixer as soon as it is added, and gone as soon as it is removed")
+    @MainActor
+    func testVideoChannelIsImmediate() {
+        let state = AppState()
+        state.newSetup()
+        let video = VideoInput(channelIndex: 1, name: "Welcome", type: .videoFile)
+        state.addInput(video)
+        #expect(state.audio.channels.contains { $0.source == .videoInput(video.id) && $0.audioFollowVideo })
+        state.inputs[0].name = "Sermon Intro"
+        #expect(state.audio.channels.first { $0.source == .videoInput(video.id) }?.name == "Sermon Intro")
+        state.removeInput(id: video.id)
+        #expect(!state.audio.channels.contains { $0.source == .videoInput(video.id) })
+    }
+
     @Test("On-air videos: Program, the incoming side of a transition, and active PiP only")
     @MainActor
     func testOnAirVideoIDs() {

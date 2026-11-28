@@ -62,23 +62,23 @@ public struct MainStudioView: View {
     private var liveStudioWorkspace: some View {
         GeometryReader { geo in
             // As tall as two 16:9 pictures need, but always leaving room for the inputs.
-            let fullHeight = ((geo.size.width - TransitionColumn.width) / 2 - 12) * 9 / 16 + 42
+            let fullHeight = ((geo.size.width - TransitionColumn.width) / 2 - 16) * 9 / 16 + 46
             VStack(spacing: 0) {
                 DualBusView(appState: appState)
                     .frame(height: max(310, min(fullHeight, geo.size.height * 0.5)))
 
-                Rectangle().fill(BroadcastColors.borderBright).frame(height: 1)
+                Rectangle().fill(BroadcastColors.borderMedium).frame(height: 1)
 
                 HStack(spacing: 0) {
                     InputMatrixView(appState: appState)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                     if isSwitcherSidePanelShown {
-                        Rectangle().fill(BroadcastColors.borderBright).frame(width: 1)
+                        Rectangle().fill(BroadcastColors.borderMedium).frame(width: 1)
                         ScrollView {
                             VStack(spacing: 0) {
                                 OverlaysPanel(appState: appState, fusion: appState.fusion)
-                                Rectangle().fill(BroadcastColors.borderBright).frame(height: 1)
+                                Rectangle().fill(BroadcastColors.borderMedium).frame(height: 1)
                                 AudioMixerPanel(audio: appState.audio)
                             }
                         }

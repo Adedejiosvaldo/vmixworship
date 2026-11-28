@@ -1,10 +1,10 @@
 import SwiftUI
 
-// The Switcher is a control desk, not a document: square, tight, flat, and lit
-// only when something is on. These parts are for the Switcher tab only.
+// The Switcher's controls: compact and solid like Apple's pro apps. Flat fills,
+// continuous corners, SF Symbols, hover and press states; colour only means a state.
 
 enum Console {
-    static let radius: CGFloat = 3
+    static let radius: CGFloat = 6
 
     /// Legend colour that reads on a lit key or strip: white on red, black on green or amber.
     static func legend(on color: Color) -> Color {
@@ -12,7 +12,7 @@ enum Console {
     }
 }
 
-/// A desk key: hard edge, a lip it presses into, and a solid fill when lit.
+/// Compact button: neutral at rest, solid colour when its state is on.
 struct ConsoleKeyStyle: ButtonStyle {
     var lit: Color? = nil
     var height: CGFloat = 28
@@ -27,29 +27,42 @@ struct ConsoleKeyStyle: ButtonStyle {
         let configuration: Configuration
         let style: ConsoleKeyStyle
         @Environment(\.isEnabled) private var isEnabled
+        @State private var isHovered = false
 
         var body: some View {
-            let pressed = configuration.isPressed
+            let shape = RoundedRectangle(cornerRadius: Console.radius, style: .continuous)
             configuration.label
-                .font(.system(size: style.fontSize, weight: .bold))
+                .font(.system(size: style.fontSize, weight: .semibold))
                 .lineLimit(1)
                 .foregroundStyle(style.lit.map(Console.legend(on:)) ?? BroadcastColors.textPrimary)
-                .padding(.horizontal, style.fillsWidth ? 4 : 10)
+                .padding(.horizontal, style.fillsWidth ? 4 : 9)
                 .frame(maxWidth: style.fillsWidth ? .infinity : nil)
                 .frame(height: style.height)
-                .offset(y: pressed ? 1 : -1)
-                .background {
-                    ZStack(alignment: .bottom) {
-                        style.lit ?? (pressed ? BroadcastColors.cardBg : BroadcastColors.cardHover)
-                        Color.black.opacity(pressed ? 0 : 0.35).frame(height: 3)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: Console.radius))
-                .overlay(RoundedRectangle(cornerRadius: Console.radius)
-                    .stroke(BroadcastColors.borderBright, lineWidth: 1))
+                .background(shape.fill(style.lit ?? BroadcastColors.cardBg))
+                .overlay(shape.fill(BroadcastColors.textPrimary
+                    .opacity(configuration.isPressed ? 0.18 : (isHovered && isEnabled ? 0.07 : 0)))
+                    .allowsHitTesting(false))
+                .overlay(shape.strokeBorder(BroadcastColors.borderMedium, lineWidth: 1))
                 .opacity(isEnabled ? 1 : 0.4)
-                .contentShape(Rectangle())
+                .contentShape(shape)
+                .onHover { isHovered = $0 }
         }
+    }
+}
+
+/// Small solid label: Preview, Program, Live, PiP.
+struct TallyTag: View {
+    let text: String
+    let color: Color
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundColor(Console.legend(on: color))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(color))
+            .fixedSize()
     }
 }
 
@@ -67,17 +80,16 @@ struct SwitcherSectionHeader<Trailing: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                Text(title.uppercased())
-                    .font(.system(size: 12, weight: .heavy))
-                    .foregroundColor(BroadcastColors.textSecondary)
-                    .accessibilityLabel(title)
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(BroadcastColors.textPrimary)
                 Spacer(minLength: 8)
                 trailing()
             }
             .padding(.horizontal, 10)
             .frame(height: 40)
-            .background(BroadcastColors.surfaceBg)
-            Rectangle().fill(BroadcastColors.borderBright).frame(height: 1)
+            .background(BroadcastColors.panelBg)
+            Rectangle().fill(BroadcastColors.borderMedium).frame(height: 1)
         }
     }
 }
@@ -103,7 +115,25 @@ struct ConsoleMeter: View {
     }
 }
 
-/// Square-capped volume fader with a mark at 100%. Only the cap drags, so a stray
+/// The same meter standing up, for beside the transition fader.
+struct ConsoleVerticalMeter: View {
+    let level: Float
+    private let steps = 20
+
+    var body: some View {
+        VStack(spacing: 2) {
+            ForEach((0..<steps).reversed(), id: \.self) { step in
+                let isLit = level * Float(steps) > Float(step)
+                Rectangle().fill(!isLit ? BroadcastColors.track
+                    : step >= 18 ? BroadcastColors.vuRed : (step >= 14 ? BroadcastColors.vuYellow : BroadcastColors.vuGreen))
+            }
+        }
+        .frame(width: 6)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Volume fader with a mark at 100%. Only the cap drags, so a stray
 /// click never jumps the level. Double-click the cap for 100%.
 struct ConsoleFader: View {
     let label: String

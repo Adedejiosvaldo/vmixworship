@@ -66,7 +66,9 @@ public struct InputSettingsSheet: View {
                             .foregroundColor(BroadcastColors.programRed)
                     }
                     if input.type == .videoFile {
-                        note("Its sound plays only while it's live. Set the volume in the Audio panel.")
+                        Toggle("Repeat when it ends", isOn: $input.isLooping)
+                            .toggleStyle(.checkbox)
+                        note("It waits at the start, plays when it goes live, and rewinds when it comes off. Its sound plays only while it's live. Set the volume in the Audio panel.")
                     }
                     if input.type == .webUrl {
                         note(WebInputLink.outputWarning, isWarning: true)
