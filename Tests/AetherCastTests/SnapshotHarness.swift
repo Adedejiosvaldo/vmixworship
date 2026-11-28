@@ -1,0 +1,84 @@
+import SwiftUI
+import AppKit
+import Testing
+
+@testable import AetherCast
+
+/// Renders the app's key surfaces via an in-process NSHostingView + cacheDisplay
+/// so AppKit-backed controls (ScrollView, HSplitView, Menu, TextField) render
+/// accurately without needing macOS Screen Recording permission.
+@MainActor
+private func renderSnapshot(_ name: String, width: CGFloat = 1440, height: CGFloat = 900, @ViewBuilder content: () -> some View) throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("aethercast-snapshots", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+    let rootView = content()
+        .frame(width: width, height: height)
+        .preferredColorScheme(.dark)
+        .environment(\.colorScheme, .dark)
+
+    let hosting = NSHostingView(rootView: rootView)
+    hosting.frame = NSRect(x: 0, y: 0, width: width, height: height)
+    hosting.appearance = NSAppearance(named: .darkAqua)
+
+    let window = NSWindow(
+        contentRect: NSRect(x: -10000, y: -10000, width: width, height: height),
+        styleMask: [.borderless],
+        backing: .buffered,
+        defer: false
+    )
+    window.appearance = NSAppearance(named: .darkAqua)
+    window.contentView = hosting
+    window.displayIfNeeded()
+    hosting.layoutSubtreeIfNeeded()
+
+    // Let onAppear / @State initializers settle one run-loop turn.
+    RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+    hosting.layoutSubtreeIfNeeded()
+
+    guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else {
+        Issue.record("Could not allocate bitmap rep for \(name)")
+        return
+    }
+    hosting.cacheDisplay(in: hosting.bounds, to: rep)
+
+    guard let png = rep.representation(using: .png, properties: [:]) else {
+        Issue.record("Could not encode PNG for \(name)")
+        return
+    }
+    try png.write(to: dir.appendingPathComponent("snap-\(name).png"))
+    window.orderOut(nil)
+}
+
+@Test("Snapshot harness renders the key studio surfaces for visual review")
+@MainActor
+func testSnapshotHarness() throws {
+    let state = AppState.shared
+
+    state.inputs = [
+        VideoInput(channelIndex: 1, name: "Cam 1 (Pulpit)", type: .motionLoop, motionSeed: 0),
+        VideoInput(channelIndex: 2, name: "Cam 2 (Worship)", type: .motionLoop, motionSeed: 3),
+        VideoInput(channelIndex: 3, name: "Screen / Keynote", type: .presentation),
+        VideoInput(channelIndex: 4, name: "Countdown", type: .countdown, motionSeed: 5),
+        VideoInput(channelIndex: 5, name: "SMPTE Bars", type: .colorBars)
+    ]
+    state.programInputIndex = 1
+    state.previewInputIndex = 2
+    state.isStageDisplayEnabled = true
+    state.fusion.buildDefaultSchedule()
+    if let first = state.fusion.schedule.first {
+        state.fusion.cueSlide(item: first, slideIndex: 0)
+    }
+    if state.fusion.schedule.count > 1 {
+        state.fusion.selectSlide(item: state.fusion.schedule[1], slideIndex: 0)
+    }
+
+    state.activeStudioTab = StudioTab.switcher.rawValue
+    try renderSnapshot("switcher") { MainStudioView(appState: state) }
+
+    state.activeStudioTab = StudioTab.presentation.rawValue
+    try renderSnapshot("presentation") { MainStudioView(appState: state) }
+
+    state.activeStudioTab = StudioTab.settings.rawValue
+    try renderSnapshot("settings") { MainStudioView(appState: state) }
+}

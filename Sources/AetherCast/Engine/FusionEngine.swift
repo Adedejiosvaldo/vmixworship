@@ -23,6 +23,8 @@ public final class FusionEngine: ObservableObject {
     // Order of Service Schedule
     @Published public var schedule: [ScheduleItem] = []
     @Published public var selectedScheduleItemId: UUID?
+    /// The most recently deleted schedule item, so ⌘Z can put it back — live state included.
+    @Published public private(set) var lastRemovedItem: RemovedItemSnapshot?
     
     // Active Presentation State (On-Air Program)
     @Published public var activeItem: ScheduleItem?
@@ -144,7 +146,9 @@ public final class FusionEngine: ObservableObject {
     }
     
     public func removeItem(_ id: UUID) {
-        schedule.removeAll { $0.id == id }
+        guard let idx = schedule.firstIndex(where: { $0.id == id }) else { return }
+        lastRemovedItem = RemovedItemSnapshot(item: schedule[idx], index: idx, wasLive: activeItem?.id == id, at: Date())
+        schedule.remove(at: idx)
         if cuedItem?.id == id {
             cuedItem = schedule.first
             cuedSlideIndex = 0
@@ -155,6 +159,21 @@ public final class FusionEngine: ObservableObject {
             activeSlide = nil
             updateLowerThirdFormatted()
         }
+    }
+    
+    /// Restores the item deleted by `removeItem`, going back live with it if it was live.
+    /// Returns its title, or nil when there is nothing to restore.
+    @discardableResult
+    public func restoreRemovedItem() -> String? {
+        guard let snap = lastRemovedItem else { return nil }
+        schedule.insert(snap.item, at: min(snap.index, schedule.count))
+        lastRemovedItem = nil
+        if snap.wasLive && activeItem == nil {
+            activeItem = snap.item
+            activeSlide = snap.item.slides.first
+            updateLowerThirdFormatted()
+        }
+        return snap.item.title
     }
     
     public func moveItem(_ id: UUID, by offset: Int) {
@@ -304,4 +323,12 @@ public final class FusionEngine: ObservableObject {
             self.lowerThirdSubtitle = slide.headerText ?? ""
         }
     }
+}
+
+/// What `FusionEngine.removeItem` deleted, so undo can restore it — including whether it was live.
+public struct RemovedItemSnapshot: Sendable {
+    public let item: ScheduleItem
+    public let index: Int
+    public let wasLive: Bool
+    public let at: Date
 }

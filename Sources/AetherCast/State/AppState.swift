@@ -17,6 +17,9 @@ public final class AppState: ObservableObject {
     @Published public var inputs: [VideoInput] = []
     @Published public var programInputIndex: Int = 1 // 1-indexed (Cam 1)
     @Published public var previewInputIndex: Int = 2 // 1-indexed (Cam 2)
+    /// The last non-presentation (camera/video/media) input that was live on Program,
+    /// so returning from full-screen slides or switching to Lower Third restores the camera automatically.
+    @Published public var lastVideoProgramInputId: UUID?
     
     // Transition Control
     @Published public var transition = TransitionConfig(type: .fade, durationMs: 500.0)
@@ -39,6 +42,13 @@ public final class AppState: ObservableObject {
     @Published public var stageTimer = StageCountdownTimer(title: "Sermon Countdown", targetSeconds: 1800, elapsedSeconds: 0, isRunning: true)
     @Published public var stageAlert = StageAlert(message: "", isActive: false, isUrgent: true)
     @Published public var liveClock: String = "10:30:00 AM"
+    
+    // Operator Feedback & Undo
+    /// Transient message shown in the bottom status bar (auto-clears after a few seconds).
+    @Published public var operatorNotice: OperatorNotice?
+    /// The most recently removed video input, so ⌘Z can put it back exactly where it was.
+    @Published public private(set) var lastRemovedInput: RemovedInputSnapshot?
+    private var noticeTask: Task<Void, Never>?
     
     // Navigation / Workspace View Mode & Switcher Behavior
     @Published public var activeStudioTab: Int = StudioTab.switcher.rawValue
@@ -309,10 +319,24 @@ public final class AppState: ObservableObject {
         triggerAutoSave()
     }
     
-    // Remove Input and safely re-index channels & bus assignments
+    // Remove Input and safely re-index channels & bus assignments.
+    //
+    // Bus fallback is predictable, never silent-but-arbitrary: the live input hands off to
+    // the cued preview input; the cued preview falls back to whatever is live. The removal
+    // is recorded so ⌘Z (undoLastRemoval) restores the exact previous state.
     public func removeInput(id: UUID) {
         guard let removeIdx = inputs.firstIndex(where: { $0.id == id }) else { return }
-        let removedChannel = inputs[removeIdx].channelIndex
+        let removed = inputs[removeIdx]
+        let prevProgramId = programInput?.id
+        let prevPreviewId = previewInput?.id
+        let wasProgram = prevProgramId == removed.id
+        let wasPreview = prevPreviewId == removed.id
+        
+        lastRemovedInput = RemovedInputSnapshot(
+            input: removed, index: removeIdx,
+            wasProgram: wasProgram, wasPreview: wasPreview, at: Date()
+        )
+        
         inputs.remove(at: removeIdx)
         
         // Re-index remaining inputs sequentially
@@ -320,21 +344,92 @@ public final class AppState: ObservableObject {
             inputs[i].channelIndex = i + 1
         }
         
-        // Safely adjust program and preview indices
+        // A picture-in-picture showing this input releases it instead of keeping a dead assignment.
+        if let pip = overlays.firstIndex(where: { $0.placement == .pictureInPicture && $0.assignedInputId == removed.id }) {
+            overlays[pip].assignedInputId = nil
+            overlays[pip].isActive = false
+        }
+        
         if inputs.isEmpty {
             programInputIndex = 1
             previewInputIndex = 1
         } else {
-            if programInputIndex > inputs.count || programInputIndex == removedChannel {
-                programInputIndex = max(1, min(programInputIndex, inputs.count))
+            // Program stays on the same input when it survives; otherwise it takes the cued
+            // preview (the operator's standby), or the first remaining input.
+            if let pid = prevProgramId, let idx = inputs.firstIndex(where: { $0.id == pid }) {
+                programInputIndex = idx + 1
+            } else if let cueIdx = prevPreviewId.flatMap({ pid in inputs.firstIndex(where: { $0.id == pid }) }) {
+                programInputIndex = cueIdx + 1
+            } else {
+                programInputIndex = 1
             }
-            if previewInputIndex > inputs.count || previewInputIndex == removedChannel {
-                previewInputIndex = inputs.count >= 2 ? 2 : 1
+            // Preview stays on the same input when it survives; otherwise it cues what is now live.
+            if let pid = prevPreviewId, let idx = inputs.firstIndex(where: { $0.id == pid }) {
+                previewInputIndex = idx + 1
+            } else {
+                previewInputIndex = programInputIndex
             }
         }
         
         audio.handleAudioFollowVideo(programInputID: programInput?.id)
         triggerAutoSave()
+        
+        if wasProgram {
+            let fallbackName = programInput?.name ?? ""
+            showNotice(OperatorNotice(
+                message: "Removed “\(removed.name)” — Program fell back to \(fallbackName.isEmpty ? "the first input" : "“\(fallbackName)”").",
+                undoAvailable: true
+            ))
+        } else {
+            showNotice(OperatorNotice(message: "Removed “\(removed.name)”.", undoAvailable: true))
+        }
+    }
+    
+    /// Puts back the most recent removal (a video input or a schedule item),
+    /// restoring the exact Program/Preview/live state it had before.
+    public func undoLastRemoval() {
+        let inputAt = lastRemovedInput?.at ?? .distantPast
+        let itemAt = fusion.lastRemovedItem?.at ?? .distantPast
+        
+        if inputAt >= itemAt {
+            guard let snap = lastRemovedInput else { return }
+            // The other bus stays on the same input it was showing before the restore.
+            let prevProgramId = programInput?.id
+            let prevPreviewId = previewInput?.id
+            
+            inputs.insert(snap.input, at: min(snap.index, inputs.count))
+            for i in inputs.indices { inputs[i].channelIndex = i + 1 }
+            
+            if let idx = inputs.firstIndex(where: { $0.id == snap.input.id }) {
+                if snap.wasProgram { programInputIndex = idx + 1 }
+                if snap.wasPreview { previewInputIndex = idx + 1 }
+            }
+            if !snap.wasProgram, let pid = prevProgramId, let idx = inputs.firstIndex(where: { $0.id == pid }) {
+                programInputIndex = idx + 1
+            }
+            if !snap.wasPreview, let pid = prevPreviewId, let idx = inputs.firstIndex(where: { $0.id == pid }) {
+                previewInputIndex = idx + 1
+            }
+            lastRemovedInput = nil
+            audio.handleAudioFollowVideo(programInputID: programInput?.id)
+            triggerAutoSave()
+            showNotice(OperatorNotice(message: "Restored “\(snap.input.name)”.", undoAvailable: false))
+        } else if let name = fusion.restoreRemovedItem() {
+            triggerAutoSave()
+            showNotice(OperatorNotice(message: "Restored “\(name)” to the service order.", undoAvailable: false))
+        }
+    }
+    
+    /// Shows a transient message in the bottom status bar; it clears itself after a few seconds.
+    public func showNotice(_ notice: OperatorNotice) {
+        operatorNotice = notice
+        noticeTask?.cancel()
+        guard !notice.message.isEmpty else { return }
+        noticeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            guard let self, !Task.isCancelled else { return }
+            if self.operatorNotice == notice { self.operatorNotice = nil }
+        }
     }
     
     // MARK: - Transitions
@@ -345,6 +440,9 @@ public final class AppState: ObservableObject {
         programInputIndex = previewInputIndex
         previewInputIndex = oldProgram
         tBarPosition = 0.0
+        if let pgm = programInput, pgm.type != .presentation {
+            lastVideoProgramInputId = pgm.id
+        }
         
         audio.handleAudioFollowVideo(programInputID: programInput?.id)
     }
@@ -439,12 +537,14 @@ public final class AppState: ObservableObject {
         projectScriptureLowerThird([verse])
     }
     
-    /// Puts scripture over Program as a lower third (Program stays on its current input),
-    /// starting at `startIndex`; → steps through the remaining verses.
+    /// Puts scripture over Program as a lower third (cutting back to the live camera/video input
+    /// automatically if Program was showing full-screen slides), starting at `startIndex`.
     public func projectScriptureLowerThird(_ verses: [ScriptureVerse], startIndex: Int = 0) {
         fusion.presentQuickScripture(verses: verses, startIndex: startIndex)
-        if let idx = overlays.firstIndex(where: { $0.placement == .lowerThird }) {
-            overlays[idx].isActive = true
+        if programInput?.type == .presentation {
+            returnToVideo(keepLowerThird: true)
+        } else {
+            setLowerThird(true)
         }
     }
     
@@ -455,6 +555,46 @@ public final class AppState: ObservableObject {
     /// The lower third is hidden while Program shows the full-screen slides.
     public var isLowerThirdHiddenBySlides: Bool {
         programInput?.type == .presentation
+    }
+    
+    /// All non-presentation video/camera/media inputs available to cut back to from the Presentation tab.
+    public var videoInputs: [VideoInput] {
+        inputs.filter { $0.type != .presentation }
+    }
+    
+    /// The camera or video input that should take Program when leaving full-screen slides.
+    public var returnVideoInput: VideoInput? {
+        if let lastId = lastVideoProgramInputId,
+           let match = inputs.first(where: { $0.id == lastId && $0.type != .presentation }) {
+            return match
+        }
+        if let prv = previewInput, prv.type != .presentation {
+            return prv
+        }
+        return inputs.first(where: { $0.type != .presentation })
+    }
+    
+    /// Cuts Program from full-screen slides back to the active camera/video input without
+    /// requiring the operator to leave the Presentation tab.
+    public func returnToVideo(keepLowerThird: Bool = false) {
+        if let target = returnVideoInput {
+            selectProgramInput(target.channelIndex)
+        }
+        setLowerThird(keepLowerThird)
+    }
+    
+    /// Updates the Scripture display mode (Full Screen vs. Lower Third) and immediately
+    /// switches the live output if scripture is currently on air — no second tap needed.
+    public func applyScriptureSendMode(_ mode: ScriptureSendMode) {
+        UserDefaults.standard.set(mode.rawValue, forKey: "scriptureSendMode")
+        guard fusion.activeItem?.type == .scripture else { return }
+        switch mode {
+        case .lowerThird:
+            returnToVideo(keepLowerThird: true)
+        case .fullScreen:
+            setLowerThird(false)
+            showSlidesOnProgram()
+        }
     }
     
     public func setLowerThird(_ active: Bool) {
@@ -471,6 +611,7 @@ public final class AppState: ObservableObject {
     /// then step through the remaining verses.
     public func projectScriptureFullScreen(_ verses: [ScriptureVerse], startIndex: Int = 0) {
         fusion.presentQuickScripture(verses: verses, startIndex: startIndex)
+        setLowerThird(false)
         showSlidesOnProgram()
     }
     
@@ -492,39 +633,63 @@ public final class AppState: ObservableObject {
             && UserDefaults.standard.string(forKey: "scriptureSendMode") == ScriptureSendMode.lowerThird.rawValue
         fusion.goLive()
         if asLowerThird {
-            setLowerThird(true)
+            if programInput?.type == .presentation {
+                returnToVideo(keepLowerThird: true)
+            } else {
+                setLowerThird(true)
+            }
         } else {
             setLowerThird(false)
             showSlidesOnProgram()
         }
     }
     
-    /// Cuts the slides input to Program, adding one if the setup doesn't have it yet.
+    /// Cuts the slides input to Program, remembering the prior video/camera input so the
+    /// operator can return to video in one click from the Presentation tab.
     public func showSlidesOnProgram() {
+        // Remember what's live so returning to video is one click; don't clobber cued preview.
+        let prevPreviewId = previewInput?.id
+        if let current = programInput, current.type != .presentation {
+            lastVideoProgramInputId = current.id
+        }
         if let pIndex = inputs.firstIndex(where: { $0.type == .presentation }) {
             selectProgramInput(pIndex + 1)
         } else {
             addInput(VideoInput(channelIndex: inputs.count + 1, name: "Slides", type: .presentation))
             selectProgramInput(inputs.count)
         }
+        // Never leave Preview sitting on the slides input we just took; restore what was cued.
+        if previewInput?.type == .presentation || previewInputIndex == programInputIndex {
+            if let pid = prevPreviewId, pid != programInput?.id,
+               let idx = inputs.firstIndex(where: { $0.id == pid && $0.type != .presentation }) {
+                previewInputIndex = idx + 1
+            } else if let vid = returnVideoInput {
+                previewInputIndex = vid.channelIndex
+            }
+        }
     }
     
     public func projectSlideFullScreen(item: ScheduleItem, slideIndex: Int) {
         fusion.selectSlide(item: item, slideIndex: slideIndex)
-        if let pIndex = inputs.firstIndex(where: { $0.type == .presentation }) {
-            selectProgramInput(pIndex + 1)
-        }
+        showSlidesOnProgram()
     }
     
     public func projectSlideLowerThird(item: ScheduleItem, slideIndex: Int) {
         fusion.selectSlide(item: item, slideIndex: slideIndex)
-        if let idx = overlays.firstIndex(where: { $0.placement == .lowerThird }) {
-            overlays[idx].isActive = true
+        if programInput?.type == .presentation {
+            returnToVideo(keepLowerThird: true)
+        } else {
+            setLowerThird(true)
         }
     }
     
     public func selectProgramInput(_ index: Int) {
         guard index >= 1 && index <= inputs.count else { return }
+        if let current = programInput, current.type != .presentation, inputs[index - 1].type == .presentation {
+            lastVideoProgramInputId = current.id
+        } else if inputs[index - 1].type != .presentation {
+            lastVideoProgramInputId = inputs[index - 1].id
+        }
         programInputIndex = index
         audio.handleAudioFollowVideo(programInputID: programInput?.id)
     }
@@ -568,6 +733,26 @@ public enum StudioTab: Int {
     case presentation = 1
     case stage = 2
     case settings = 3
+}
+
+/// A transient message for the operator, shown in the bottom status bar.
+public struct OperatorNotice: Equatable, Sendable {
+    public var message: String
+    public var undoAvailable: Bool
+    
+    public init(message: String, undoAvailable: Bool = false) {
+        self.message = message
+        self.undoAvailable = undoAvailable
+    }
+}
+
+/// What `removeInput` took out, so ⌘Z can restore the exact bus state.
+public struct RemovedInputSnapshot: Sendable {
+    public let input: VideoInput
+    public let index: Int
+    public let wasProgram: Bool
+    public let wasPreview: Bool
+    public let at: Date
 }
 
 public enum SettingsSection: String, CaseIterable, Identifiable {

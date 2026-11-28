@@ -4,32 +4,31 @@ public enum AudioMixerWidthMode: String, CaseIterable, Identifiable {
     case compact = "Compact"
     case standard = "Standard"
     case expanded = "Expanded"
-    
+
     public var id: String { rawValue }
-    
+
     public var width: CGFloat {
         switch self {
-        case .compact: return 48
-        case .standard: return 295
+        case .compact: return 54
+        case .standard: return 296
         case .expanded: return 520
         }
     }
 }
 
-/// Audio mixer docked beside the inputs on the Switcher
-/// Sits directly to the right of the Video Input Matrix on the main switcher deck.
+/// Audio mixer docked beside the inputs on the Switcher.
 public struct AudioMixerPanel: View {
     @ObservedObject public var audio: AudioMixerEngine
     @AppStorage("audioMixerMode") private var widthModeRaw: String = AudioMixerWidthMode.standard.rawValue
-    
+
     private var mode: AudioMixerWidthMode {
         AudioMixerWidthMode(rawValue: widthModeRaw) ?? .standard
     }
-    
+
     public init(audio: AudioMixerEngine) {
         self.audio = audio
     }
-    
+
     public var body: some View {
         Group {
             if mode == .compact {
@@ -39,149 +38,130 @@ public struct AudioMixerPanel: View {
             }
         }
         .frame(width: mode.width)
-        .background(BroadcastColors.panelBg)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
-        .overlay(
-            RoundedRectangle(cornerRadius: 4)
-                .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
-        )
+        .background(BroadcastColors.canvasBg)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: mode)
     }
-    
-    // MARK: - Compact Mode (48px Vertical Master Tower)
+
+    // MARK: - Compact Mode
     private var compactMasterTower: some View {
-        VStack(spacing: 6) {
-            // Uncollapse / Expand button
+        VStack(spacing: 8) {
             Button(action: {
                 withAnimation { widthModeRaw = AudioMixerWidthMode.standard.rawValue }
             }) {
-                Image(systemName: "chevron.left.2")
-                    .font(.system(size: 11, weight: .bold))
+                Image(systemName: "sidebar.left")
+                    .font(.system(size: 11))
                     .foregroundColor(BroadcastColors.textSecondary)
                     .frame(width: 38, height: 24)
                     .background(BroadcastColors.surfaceBg)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
             }
-            .buttonStyle(.broadcastPress(scale: 0.95))
+            .buttonStyle(.broadcastPress)
             .help("Expand Audio Mixer")
-            
-            Text("MASTER")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 2)
-                .background(BroadcastColors.previewGreen.opacity(0.85))
-                .clipShape(RoundedRectangle(cornerRadius: 3))
-            
-            // Dual LED Peak Meters
+
+            Text("Main")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(BroadcastColors.textSecondary)
+
             HStack(spacing: 3) {
                 let isMasterClipping = audio.masterPeakLeft > 0.98 || audio.masterPeakRight > 0.98
                 LEDMeter(level: audio.masterPeakLeft, isClipping: isMasterClipping)
                 LEDMeter(level: audio.masterPeakRight, isClipping: isMasterClipping)
             }
             .frame(maxHeight: .infinity)
-            
-            // Gain %
+
             Text("\(Int(audio.masterVolume * 100))%")
                 .monospacedDigit()
-                .font(.system(size: 11, weight: .bold))
-                .foregroundColor(BroadcastColors.textSecondary)
-            
-            // Master Mute
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(BroadcastColors.textMuted)
+
             Button(action: {
-                let allMuted = audio.channels.allSatisfy { $0.isMuted }
-                for i in audio.channels.indices {
-                    audio.channels[i].isMuted = !allMuted
-                }
+                audio.toggleMuteAll()
             }) {
-                Image(systemName: "speaker.slash.fill")
+                Image(systemName: "speaker.slash")
                     .font(.system(size: 11))
                     .foregroundColor(BroadcastColors.textMuted)
-                    .frame(width: 36, height: 22)
+                    .frame(width: 38, height: 24)
                     .background(BroadcastColors.surfaceBg)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
             }
-            .buttonStyle(.broadcastPress(scale: 0.95))
-            .help("Mute all audio channels")
+            .buttonStyle(.broadcastPress)
+            .help("Mute all channels (click again to unmute all)")
         }
-        .padding(4)
+        .padding(6)
     }
-    
-    // MARK: - Full Console (Standard or Expanded)
+
+    // MARK: - Full Console
     private var fullMixerConsole: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            // Header Bar
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(BroadcastColors.previewGreen)
-                    .frame(width: 5.5, height: 5.5)
-                
-                Text("AUDIO MIXER")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(BroadcastColors.textPrimary)
-                
+        VStack(alignment: .leading, spacing: 0) {
+            // Pane Header Bar (matches Inputs 36pt header)
+            HStack(spacing: 6) {
+                Text("Audio Mixer")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(BroadcastColors.textSecondary)
+
                 Spacer()
-                
-                // Width Mode Switcher: Compact | Standard | Wide
-                HStack(spacing: 1.5) {
+
+                HStack(spacing: 3) {
                     Button(action: {
                         withAnimation { widthModeRaw = AudioMixerWidthMode.compact.rawValue }
                     }) {
                         Image(systemName: "sidebar.right")
                             .font(.system(size: 11))
-                            .frame(width: 18, height: 18)
-                            .background(Color.white.opacity(0.04))
-                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                            .frame(width: 22, height: 22)
+                            .background(BroadcastColors.surfaceBg)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
                     }
-                    .buttonStyle(.broadcastPress(scale: 0.94))
+                    .buttonStyle(.broadcastPress)
                     .help("Collapse to compact meter tower")
-                    
+
                     Button(action: {
                         withAnimation {
                             widthModeRaw = mode == .expanded ? AudioMixerWidthMode.standard.rawValue : AudioMixerWidthMode.expanded.rawValue
                         }
                     }) {
                         Image(systemName: mode == .expanded ? "arrow.right.and.line.vertical.and.arrow.left" : "arrow.left.and.line.vertical.and.arrow.right")
-                            .font(.system(size: 11))
-                            .foregroundColor(mode == .expanded ? BroadcastColors.accent : BroadcastColors.textSecondary)
-                            .frame(width: 18, height: 18)
-                            .background(mode == .expanded ? BroadcastColors.accent.opacity(0.2) : Color.white.opacity(0.04))
-                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                            .font(.system(size: 10))
+                            .foregroundColor(mode == .expanded ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
+                            .frame(width: 22, height: 22)
+                            .background(mode == .expanded ? BroadcastColors.cardBg : BroadcastColors.surfaceBg)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
                     }
-                    .buttonStyle(.broadcastPress(scale: 0.94))
-                    .help(mode == .expanded ? "Switch to Standard Width (275px)" : "Expand Mixer Console (500px)")
+                    .buttonStyle(.broadcastPress)
+                    .help(mode == .expanded ? "Standard Width" : "Expand Mixer Console")
                 }
                 .foregroundColor(BroadcastColors.textMuted)
-                
-                // Mute All Panic Button
+
                 Button(action: {
-                    for i in audio.channels.indices {
-                        audio.channels[i].isMuted = true
-                    }
+                    audio.toggleMuteAll()
                 }) {
-                    Image(systemName: "speaker.slash.fill")
+                    Image(systemName: "speaker.slash")
                         .font(.system(size: 11))
                         .foregroundColor(BroadcastColors.textMuted)
-                        .padding(3.5)
+                        .frame(width: 22, height: 22)
                         .background(BroadcastColors.surfaceBg)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
                 .buttonStyle(.plain)
-                .help("Mute all audio channels")
+                .help("Mute all channels (click again to unmute all)")
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 4)
-            .background(BroadcastColors.cardBg)
-            
-            // Faders Row: Master, Recording, Channels
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(BroadcastColors.panelBg)
+
+            Rectangle()
+                .fill(BroadcastColors.borderSubtle)
+                .frame(height: 1)
+
+            // Faders Row
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    // 1. MASTER STRIP (Green Accent)
+                HStack(alignment: .top, spacing: 8) {
                     MasterStrip(audio: audio)
-                    
-                    Divider().background(BroadcastColors.borderMedium)
-                    
-                    // 2. INPUT CHANNELS STRIPS
+
+                    Rectangle()
+                        .fill(BroadcastColors.borderSubtle)
+                        .frame(width: 1, height: 148)
+                        .padding(.vertical, 4)
+
                     ForEach(Array(audio.channels.enumerated()), id: \.element.id) { index, channel in
                         ChannelStrip(
                             channel: Binding(
@@ -191,164 +171,161 @@ public struct AudioMixerPanel: View {
                         )
                     }
                 }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 4)
+                .padding(12)
             }
+            Spacer(minLength: 0)
         }
     }
 }
 
-/// Compact Master Output Fader & Peak Meter
+/// Master Output Fader & Peak Meter
 private struct MasterStrip: View {
     @ObservedObject var audio: AudioMixerEngine
-    
+
     var body: some View {
-        VStack(spacing: 4) {
-            // Strip Title
-            Text("MASTER")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundColor(.white)
+        VStack(spacing: 6) {
+            Text("Main")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(BroadcastColors.textPrimary)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 2)
-                .background(BroadcastColors.previewGreen.opacity(0.85))
-                .clipShape(RoundedRectangle(cornerRadius: 3))
-            
-            // Meters + Fader
-            HStack(spacing: 3) {
-                // Dual LED Peak Meters
+                .padding(.vertical, 3)
+                .background(BroadcastColors.cardBg)
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+
+            HStack(spacing: 4) {
                 let isMasterClipping = audio.masterPeakLeft > 0.98 || audio.masterPeakRight > 0.98
                 LEDMeter(level: audio.masterPeakLeft, isClipping: isMasterClipping)
                 LEDMeter(level: audio.masterPeakRight, isClipping: isMasterClipping)
-                
-                // Vertical Fader
+
                 Slider(value: $audio.masterVolume, in: 0.0...1.25)
                     .accentColor(BroadcastColors.textPrimary)
                     .rotationEffect(.degrees(-90))
                     .frame(width: 80, height: 18)
             }
-            .frame(height: 90)
-            
-            // Gain Readout
+            .frame(height: 92)
+
             Text("\(Int(audio.masterVolume * 100))%")
                 .monospacedDigit()
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 11, weight: .medium))
                 .foregroundColor(BroadcastColors.textSecondary)
         }
-        .frame(width: 52)
-        .padding(4)
-        .background(BroadcastColors.surfaceBg)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .frame(width: 58)
+        .padding(6)
+        .background(BroadcastColors.panelBg)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6)
+                .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
+        )
     }
 }
 
-/// Compact Channel Strip for Video & Audio Inputs
+/// Channel Strip for Video & Audio Inputs
 private struct ChannelStrip: View {
     @Binding var channel: AudioChannel
-    
+
     var body: some View {
-        VStack(spacing: 4) {
-            // Header: Channel Name + AFV Tag
-            HStack(spacing: 2) {
+        VStack(spacing: 6) {
+            HStack(spacing: 3) {
                 Text(channel.name)
                     .font(.system(size: 11, weight: .medium))
                     .help(channel.name)
-                    .foregroundColor(channel.isMuted ? BroadcastColors.textMuted : BroadcastColors.textPrimary)
+                    .foregroundColor(channel.isMuted ? BroadcastColors.textMuted : BroadcastColors.textSecondary)
                     .lineLimit(1)
-                
+
                 if channel.audioFollowVideo {
                     Text("AFV")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(BroadcastColors.accent)
-                        .padding(.horizontal, 2)
-                        .padding(.vertical, 1)
-                        .background(BroadcastColors.accent.opacity(0.2))
-                        .clipShape(RoundedRectangle(cornerRadius: 2))
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundColor(BroadcastColors.textMuted)
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 2)
-            .background(channel.isMuted ? BroadcastColors.cardBg : BroadcastColors.cardHover)
-            .clipShape(RoundedRectangle(cornerRadius: 3))
-            
-            // Meters + Fader
-            HStack(spacing: 3) {
-                // Peak Meter
+            .padding(.vertical, 3)
+            .background(BroadcastColors.surfaceBg)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+
+            HStack(spacing: 4) {
                 LEDMeter(level: channel.peakLevelLeft, isClipping: channel.isClipping)
-                
-                // Vertical Slider
+
                 Slider(value: $channel.volume, in: 0.0...1.25)
                     .accentColor(channel.isMuted ? BroadcastColors.textMuted : BroadcastColors.textPrimary)
                     .rotationEffect(.degrees(-90))
                     .frame(width: 80, height: 18)
             }
-            .frame(height: 90)
-            
-            // Gain Readout
+            .frame(height: 92)
+
             Text("\(Int(channel.volume * 100))%")
                 .monospacedDigit()
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 11))
                 .foregroundColor(BroadcastColors.textMuted)
-            
-            // Action Buttons: MUTE & SOLO
-            HStack(spacing: 2) {
+
+            HStack(spacing: 3) {
                 Button(action: {
                     channel.isMuted.toggle()
                 }) {
                     Text("M")
-                        .font(.system(size: 11, weight: .bold))
-                        .frame(maxWidth: .infinity, minHeight: 18)
-                        .background(channel.isMuted ? BroadcastColors.programRed : BroadcastColors.cardBg)
-                        .foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .font(.system(size: 10, weight: .semibold))
+                        .frame(maxWidth: .infinity, minHeight: 20)
+                        .background(channel.isMuted ? BroadcastColors.programRed.opacity(0.85) : BroadcastColors.surfaceBg)
+                        .foregroundColor(channel.isMuted ? .white : BroadcastColors.textMuted)
+                        .clipShape(RoundedRectangle(cornerRadius: 3.5))
                 }
-                .buttonStyle(.broadcastPress(scale: 0.94))
+                .buttonStyle(.broadcastPress)
                 .help("Mute Channel")
-                
+
                 Button(action: {
                     channel.isSolo.toggle()
                 }) {
                     Text("S")
-                        .font(.system(size: 11, weight: .bold))
-                        .frame(maxWidth: .infinity, minHeight: 18)
-                        .background(channel.isSolo ? BroadcastColors.overlayAmber : BroadcastColors.cardBg)
-                        .foregroundColor(channel.isSolo ? .black : BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .font(.system(size: 10, weight: .semibold))
+                        .frame(maxWidth: .infinity, minHeight: 20)
+                        .background(channel.isSolo ? BroadcastColors.cardHover : BroadcastColors.surfaceBg)
+                        .foregroundColor(channel.isSolo ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
+                        .clipShape(RoundedRectangle(cornerRadius: 3.5))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3.5)
+                                .stroke(channel.isSolo ? BroadcastColors.borderBright : Color.clear, lineWidth: 1)
+                        )
                 }
-                .buttonStyle(.broadcastPress(scale: 0.94))
+                .buttonStyle(.broadcastPress)
                 .help("Solo Channel")
             }
         }
-        .frame(width: 68)
-        .padding(4)
-        .background(BroadcastColors.surfaceBg)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .frame(width: 70)
+        .padding(6)
+        .background(BroadcastColors.panelBg)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6)
+                .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
+        )
     }
 }
 
-/// Broadcast 16-Segment LED Ladder Peak Meter
+/// 14-Segment LED Peak Meter
 private struct LEDMeter: View {
     var level: Float
     var isClipping: Bool
-    
+
     private let segments = 14
-    
+
     var body: some View {
-        VStack(spacing: 1) {
+        VStack(spacing: 1.5) {
             ForEach(0..<segments, id: \.self) { i in
                 let segIndex = segments - 1 - i
                 let threshold = Float(segIndex) / Float(segments)
                 let isLit = level >= threshold
-                
+
                 Rectangle()
                     .fill(segmentColor(for: segIndex, isLit: isLit))
-                    .frame(width: 4, height: 5)
+                    .frame(width: 3.5, height: 4.5)
             }
         }
-        .padding(1)
-        .background(Color.black.opacity(0.8))
-        .clipShape(RoundedRectangle(cornerRadius: 1))
+        .padding(1.5)
+        .background(BroadcastColors.canvasBg)
+        .clipShape(RoundedRectangle(cornerRadius: 2))
     }
-    
+
     private func segmentColor(for index: Int, isLit: Bool) -> Color {
         guard isLit else {
             return Color.white.opacity(0.06)

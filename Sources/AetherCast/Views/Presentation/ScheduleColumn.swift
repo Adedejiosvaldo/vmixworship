@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// What the schedule item editor sheet is open for.
 enum ScheduleEditorTarget: Identifiable {
@@ -20,28 +21,26 @@ struct ScheduleColumn: View {
     @ObservedObject var fusion: FusionEngine
     @Binding var editorTarget: ScheduleEditorTarget?
     @State private var importError: String?
+    /// Set when the operator tries to delete the item that is currently live;
+    /// the confirmation dialog keeps the projector from clearing by accident.
+    @State private var pendingLiveItemDeletion: ScheduleItem?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            // Header Bar
-            HStack(spacing: 8) {
-                HStack(spacing: 5) {
-                    Image(systemName: "list.bullet.rectangle.portrait.fill")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.accent)
-                    Text("SCHEDULE")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(BroadcastColors.textPrimary)
-                }
-
-                Text("\(fusion.schedule.count) ITEMS")
-                    .monospacedDigit()
-                    .font(.system(size: 12, weight: .bold))
+        VStack(alignment: .leading, spacing: 0) {
+            // Pane Header Bar (matches Preview & Live 34pt headers)
+            HStack(spacing: 7) {
+                Text("Schedule")
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundColor(BroadcastColors.textSecondary)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 2)
-                    .background(Color.white.opacity(0.06))
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
+
+                Text("\(fusion.schedule.count)")
+                    .monospacedDigit()
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(BroadcastColors.textMuted)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1.5)
+                    .background(Color.white.opacity(0.05))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
 
                 Spacer()
 
@@ -57,12 +56,12 @@ struct ScheduleColumn: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "plus")
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.system(size: 10, weight: .semibold))
                         Text("Add")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 11, weight: .medium))
                     }
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 3)
                     .background(BroadcastColors.surfaceBg)
                     .foregroundColor(BroadcastColors.textPrimary)
                     .clipShape(RoundedRectangle(cornerRadius: 4))
@@ -76,40 +75,40 @@ struct ScheduleColumn: View {
                 .fixedSize()
                 .help("Add slides, an imported sermon deck, a video or a countdown")
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 4)
-            .background(BroadcastColors.chassisBezel)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            .background(BroadcastColors.panelBg)
+
+            Rectangle()
+                .fill(BroadcastColors.borderSubtle)
+                .frame(height: 1)
 
             if fusion.schedule.isEmpty {
-                Button(action: { editorTarget = .new }) {
-                    VStack(spacing: 8) {
-                        Image(systemName: "plus.rectangle.on.rectangle")
-                            .font(.system(size: 26))
-                            .foregroundColor(BroadcastColors.textMuted)
-                        Text("No items in service schedule")
-                            .font(.system(size: 12.5, weight: .bold))
-                            .foregroundColor(BroadcastColors.textPrimary)
-                        Text("Click here to add a song, sermon or announcement, or select items from the library below.")
-                            .font(.system(size: 12))
+                VStack(spacing: 12) {
+                    Image(systemName: "plus.rectangle.on.rectangle")
+                        .font(.system(size: 22, weight: .light))
+                        .foregroundColor(BroadcastColors.textMuted)
+                    VStack(spacing: 3) {
+                        Text("No items in schedule")
+                            .font(.system(size: 12, weight: .medium))
                             .foregroundColor(BroadcastColors.textSecondary)
+                        Text("Add a song, scripture or slide deck below")
+                            .font(.system(size: 11))
+                            .foregroundColor(BroadcastColors.textMuted)
                             .multilineTextAlignment(.center)
-                            .lineSpacing(2)
                     }
-                    .padding(20)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(BroadcastColors.surfaceBg.opacity(0.5))
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(BroadcastColors.borderSubtle, style: StrokeStyle(lineWidth: 1, dash: [4]))
-                    )
-                    .contentShape(Rectangle())
+                    HStack(spacing: 6) {
+                        quickAddPill("New Slides", icon: "text.below.photo") { editorTarget = .new }
+                        quickAddPill("PDF / Keynote", icon: "doc.richtext") { importDeck() }
+                    }
                 }
-                .buttonStyle(.plain)
+                .padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture { editorTarget = .new }
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 5) {
+                    LazyVStack(spacing: 3) {
                         ForEach(Array(fusion.schedule.enumerated()), id: \.element.id) { index, item in
                             ScheduleItemRow(
                                 item: item,
@@ -140,32 +139,69 @@ struct ScheduleColumn: View {
                                 Button("Move Down") { fusion.moveItem(item.id, by: 1) }
                                     .disabled(index == fusion.schedule.count - 1)
                                 Divider()
-                                Button("Delete", role: .destructive) { fusion.removeItem(item.id) }
+                                Button("Delete", role: .destructive) {
+                                    if fusion.activeItem?.id == item.id {
+                                        pendingLiveItemDeletion = item
+                                    } else {
+                                        fusion.removeItem(item.id)
+                                        appState.showNotice(OperatorNotice(
+                                            message: "Removed “\(item.title)” from the service order.",
+                                            undoAvailable: true
+                                        ))
+                                    }
+                                }
+                            }
+                            .confirmationDialog(
+                                "Delete “\(pendingLiveItemDeletion?.title ?? "")”?",
+                                isPresented: Binding(
+                                    get: { pendingLiveItemDeletion != nil },
+                                    set: { if !$0 { pendingLiveItemDeletion = nil } }
+                                ),
+                                titleVisibility: .visible
+                            ) {
+                                if let liveItem = pendingLiveItemDeletion {
+                                    Button("Delete Live Item", role: .destructive) {
+                                        fusion.removeItem(liveItem.id)
+                                        appState.showNotice(OperatorNotice(
+                                            message: "Removed live item “\(liveItem.title)” — the projector cleared. ⌘Z puts it back.",
+                                            undoAvailable: true
+                                        ))
+                                        pendingLiveItemDeletion = nil
+                                    }
+                                }
+                                Button("Cancel", role: .cancel) { pendingLiveItemDeletion = nil }
+                            } message: {
+                                Text("“\(pendingLiveItemDeletion?.title ?? "")” is on air right now. Deleting it clears the projector and the stream overlay until you go live with another item or undo with ⌘Z.")
                             }
                         }
                     }
-                    .padding(2)
+                    .padding(8)
 
                     // Quick-add bottom dock
                     Color.clear
-                        .frame(height: 48)
+                        .frame(height: 36)
                         .frame(maxWidth: .infinity)
                         .contentShape(Rectangle())
                         .onTapGesture { editorTarget = .new }
                         .overlay(
-                            HStack(spacing: 6) {
-                                Image(systemName: "plus.circle")
-                                    .font(.system(size: 12))
-                                Text("Click to add item · Right-click for options")
-                                    .font(.system(size: 12))
+                            HStack(spacing: 5) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 11))
+                                Text("Add item")
+                                    .font(.system(size: 11))
                             }
                             .foregroundColor(BroadcastColors.textMuted)
                         )
                 }
             }
         }
-        .padding(6)
-        .studioCard()
+        .background(BroadcastColors.canvasBg)
+        .overlay(
+            Rectangle()
+                .fill(BroadcastColors.borderSubtle)
+                .frame(width: 1),
+            alignment: .trailing
+        )
         .alert("Import failed", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -182,145 +218,97 @@ private struct ScheduleItemRow: View {
     var onCue: () -> Void = {}
     var onTakeLive: () -> Void = {}
 
-    private var typeColor: (bg: Color, border: Color, text: Color) {
-        switch item.type {
-        case .song:
-            return (Color(red: 0.08, green: 0.22, blue: 0.45), Color(red: 0.22, green: 0.60, blue: 0.96), Color(red: 0.55, green: 0.82, blue: 1.0))
-        case .scripture:
-            return (Color(red: 0.05, green: 0.30, blue: 0.18), Color(red: 0.20, green: 0.75, blue: 0.45), Color(red: 0.65, green: 0.95, blue: 0.75))
-        case .sermon:
-            return (Color(red: 0.28, green: 0.14, blue: 0.40), Color(red: 0.75, green: 0.40, blue: 0.95), Color(red: 0.88, green: 0.72, blue: 1.0))
-        case .media:
-            return (Color(red: 0.35, green: 0.18, blue: 0.05), Color(red: 0.90, green: 0.55, blue: 0.15), Color(red: 1.0, green: 0.80, blue: 0.50))
-        case .countdown, .switcherCue:
-            return (Color(red: 0.18, green: 0.20, blue: 0.25), Color(red: 0.45, green: 0.50, blue: 0.60), Color(red: 0.80, green: 0.85, blue: 0.90))
-        }
-    }
-
     var body: some View {
         HStack(spacing: 8) {
-            // Embossed index plate
+            // Subtle monochrome index keycap (with status dot if live/cued)
             ZStack {
-                RoundedRectangle(cornerRadius: 3.5)
-                    .fill(
-                        isLive ? BroadcastColors.programRed :
-                        (isCued ? BroadcastColors.previewGreen : Color(white: 0.12))
-                    )
-                RoundedRectangle(cornerRadius: 3.5)
-                    .stroke(
-                        isLive ? Color.white.opacity(0.4) :
-                        (isCued ? Color.white.opacity(0.3) : Color.white.opacity(0.12)),
-                        lineWidth: 0.8
-                    )
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Color.white.opacity(0.05))
                 Text("\(index + 1)")
                     .monospacedDigit()
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor((isLive || isCued) ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
             }
-            .frame(width: 24, height: 24)
+            .frame(width: 22, height: 22)
 
             // Content Info
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    // Type Badge
-                    Text(item.type.shortName.uppercased())
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(typeColor.text)
-                        .padding(.horizontal, 4.5)
-                        .padding(.vertical, 1.5)
-                        .background(typeColor.bg)
-                        .clipShape(RoundedRectangle(cornerRadius: 2.5))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 2.5)
-                                .stroke(typeColor.border.opacity(0.7), lineWidth: 0.6)
-                        )
-
-                    Text(item.title)
-                        .font(.system(size: 12, weight: (isLive || isCued) ? .bold : .semibold))
-                        .foregroundColor((isLive || isCued) ? .white : BroadcastColors.textPrimary)
-                        .lineLimit(1)
-                }
+                Text(item.title)
+                    .font(.system(size: 12, weight: (isLive || isCued) ? .semibold : .medium))
+                    .foregroundColor((isLive || isCued) ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
+                    .lineLimit(1)
 
                 HStack(spacing: 4) {
-                    Text("\(item.slides.count) SLIDES")
-                        .monospacedDigit()
-                        .font(.system(size: 12, weight: .medium))
+                    Text(item.type.shortName)
+                        .font(.system(size: 11))
                         .foregroundColor(BroadcastColors.textMuted)
 
-                    if !item.subtitle.isEmpty {
-                        Text("•")
-                            .font(.system(size: 12))
-                            .foregroundColor(BroadcastColors.textMuted.opacity(0.5))
-                        Text(item.subtitle)
-                            .font(.system(size: 12))
-                            .foregroundColor(BroadcastColors.textSecondary)
-                            .lineLimit(1)
-                    }
+                    Text("·")
+                        .font(.system(size: 11))
+                        .foregroundColor(BroadcastColors.textMuted.opacity(0.5))
+
+                    Text("\(item.slides.count) slide\(item.slides.count == 1 ? "" : "s")")
+                        .monospacedDigit()
+                        .font(.system(size: 11))
+                        .foregroundColor(BroadcastColors.textMuted)
                 }
             }
 
             Spacer()
 
-            // 1-Click Action triggers (Live production ergonomics)
-            HStack(spacing: 4) {
-                // Quick CUE
-                Button(action: onCue) {
-                    Text("CUE")
-                        .font(.system(size: 12, weight: .semibold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3.5)
-                        .background(
-                            RoundedRectangle(cornerRadius: 3)
-                                .fill(isCued ? BroadcastColors.previewGreen : Color.white.opacity(0.06))
-                        )
-                        .foregroundColor(isCued ? .white : BroadcastColors.previewGreen)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 3)
-                                .stroke(BroadcastColors.previewGreen.opacity(0.7), lineWidth: 0.8)
-                        )
+            // Status / Action indicator (only on active/cued row — no wall of buttons)
+            if isLive {
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(BroadcastColors.programRed)
+                        .frame(width: 5.5, height: 5.5)
+                    Text("Live")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(BroadcastColors.textPrimary)
                 }
-                .buttonStyle(.broadcastPress(scale: 0.93))
-                .help("Cue this item to Preview monitor")
-
-                // Quick LIVE
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color.white.opacity(0.06))
+                )
+            } else if isCued {
                 Button(action: onTakeLive) {
-                    HStack(spacing: 2) {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 12))
-                        Text("LIVE")
-                            .font(.system(size: 12, weight: .semibold))
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(BroadcastColors.previewGreen)
+                            .frame(width: 5.5, height: 5.5)
+                        Text("Go Live")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(BroadcastColors.textPrimary)
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3.5)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
                     .background(
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(BroadcastColors.programRed)
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(BroadcastColors.cardHover)
                     )
-                    .foregroundColor(.white)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 3)
-                            .stroke(Color.white.opacity(0.3), lineWidth: 0.8)
+                        RoundedRectangle(cornerRadius: 4)
+                            .stroke(BroadcastColors.borderBright, lineWidth: 1)
                     )
                 }
-                .buttonStyle(.broadcastPress(scale: 0.93))
-                .help("Send this item directly Live to Sanctuary screen")
+                .buttonStyle(.broadcastPress)
+                .help("Send this cued item live")
             }
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 5)
+        .padding(.vertical, 6)
         .background(
-            RoundedRectangle(cornerRadius: 4)
-                .fill(
-                    isLive ? BroadcastColors.programRed.opacity(0.18) :
-                    (isCued ? BroadcastColors.previewGreen.opacity(0.12) : BroadcastColors.cardBg)
-                )
+            RoundedRectangle(cornerRadius: 5)
+                .fill((isLive || isCued) ? BroadcastColors.cardBg : Color.clear)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 4)
+            RoundedRectangle(cornerRadius: 5)
                 .stroke(
-                    isLive ? BroadcastColors.programRed :
-                    (isCued ? BroadcastColors.previewGreen : BroadcastColors.borderSubtle),
-                    lineWidth: (isLive || isCued) ? 1.5 : 1
+                    isLive ? BroadcastColors.programRed.opacity(0.55) :
+                    (isCued ? BroadcastColors.borderBright : Color.clear),
+                    lineWidth: 1
                 )
         )
         .contentShape(Rectangle())
@@ -370,20 +358,43 @@ struct ScheduleItemEditor: View {
     var body: some View {
         VStack(spacing: 0) {
             // Item details
-            HStack(spacing: 12) {
-                Text(isNew ? "New Item" : "Edit Item")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(.white)
-                TextField("Title (e.g. Amazing Grace, Announcements)", text: $item.title)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 360)
-                Picker("Type", selection: $item.type) {
-                    ForEach(ScheduleItemType.creatable) { Text($0.shortName).tag($0) }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Item details")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(BroadcastColors.textMuted)
+                HStack(spacing: 12) {
+                    TextField("Title (e.g. Amazing Grace, Announcements)", text: $item.title)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 360)
+                    Picker("Type", selection: $item.type) {
+                        ForEach(ScheduleItemType.creatable) { Text($0.shortName).tag($0) }
+                    }
+                    .frame(width: 200)
                 }
-                .frame(width: 200)
-                Spacer()
+                // 1-click: pull whatever is on your clipboard (lyrics, notes) straight into slides.
+                Button(action: pasteClipboardIntoSlides) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "doc.on.clipboard")
+                            .font(.system(size: 11))
+                        Text("Paste from Clipboard")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3.5)
+                    .background(BroadcastColors.surfaceBg)
+                    .foregroundColor(BroadcastColors.textSecondary)
+                    .clipShape(RoundedRectangle(cornerRadius: 4.5))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4.5)
+                            .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.broadcastPress)
+                .help("Splits a blank line between blocks into separate slides; fills the title if empty")
             }
-            .padding(14)
+            .padding(.horizontal, 14)
+            .padding(.top, 14)
+            .padding(.bottom, 8)
 
             Divider()
 
@@ -502,6 +513,23 @@ struct ScheduleItemEditor: View {
         }
         .padding(16)
         .frame(width: 520)
+    }
+
+    /// Pulls clipboard text straight into slides (blank line = new slide); fills title + replaces blank starter slide.
+    private func pasteClipboardIntoSlides() {
+        guard let paste = NSPasteboard.general.string(forType: .string) ?? NSPasteboard.general.string(forType: .html),
+              !paste.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let prefix = item.type == .song ? "Verse" : "Slide"
+        let newSlides = ScheduleItem.slides(fromText: paste, titlePrefix: prefix)
+        guard !newSlides.isEmpty else { return }
+        if item.slides.count == 1, item.slides[0].bodyText.isEmpty { item.slides = [] }
+        if item.title.trimmingCharacters(in: .whitespaces).isEmpty {
+            let firstLine = paste.trimmingCharacters(in: .whitespacesAndNewlines)
+                .split(separator: "\n").first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
+            if !firstLine.isEmpty { item.title = String(firstLine.prefix(60)) }
+        }
+        item.slides.append(contentsOf: newSlides)
+        selectedSlideId = newSlides.first?.id ?? selectedSlideId
     }
 
     private func iconButton(_ icon: String, help: String, action: @escaping () -> Void) -> some View {
@@ -643,6 +671,22 @@ private struct SlideEditorPane: View {
 }
 
 // MARK: - Adding imported decks, videos and countdowns
+
+private func quickAddPill(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        HStack(spacing: 5) {
+            Image(systemName: icon).font(.system(size: 11))
+            Text(title).font(.system(size: 11, weight: .medium))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(BroadcastColors.surfaceBg)
+        .foregroundColor(BroadcastColors.textSecondary)
+        .clipShape(RoundedRectangle(cornerRadius: 5))
+        .overlay(RoundedRectangle(cornerRadius: 5).stroke(BroadcastColors.borderSubtle, lineWidth: 1))
+    }
+    .buttonStyle(.broadcastPress)
+}
 
 extension ScheduleColumn {
     fileprivate func importDeck() {
