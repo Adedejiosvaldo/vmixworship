@@ -123,7 +123,6 @@ public final class AudioMixerEngine: ObservableObject {
         }
         core.removeVideoSources(except: ids.union(core.slideVideoKeys))
         channels = updated
-        applyAudioFollowVideo()
     }
     
     /// Routes a video player's soundtrack into the mixer instead of straight to the speakers.
@@ -162,30 +161,28 @@ public final class AudioMixerEngine: ObservableObject {
         channels = updated
     }
 
-    /// Unmutes audio-follow-video channels whose input is on Program, mutes the rest.
+    /// Tells the mixer which input is live, so follow-video channels open and close with it.
     public func handleAudioFollowVideo(programInputID: UUID?) {
         self.programInputID = programInputID
-        applyAudioFollowVideo()
+        applyChannelSettings()
     }
-    
-    private func applyAudioFollowVideo() {
-        var updated = channels
-        for i in updated.indices where updated[i].audioFollowVideo {
-            if case .videoInput(let id) = updated[i].source {
-                updated[i].isMuted = id != programInputID
-            }
-        }
-        if updated != channels { channels = updated }
+
+    /// Whether a channel is in the mix that goes out. The operator's mute always wins;
+    /// following the picture is separate, so switching inputs never undoes a mute.
+    /// There is deliberately no Solo: this mix is the stream and recording, so soloing
+    /// here would silence everyone else for the audience.
+    public func isAudible(_ channel: AudioChannel) -> Bool {
+        if channel.isMuted { return false }
+        if channel.audioFollowVideo, case .videoInput(let id) = channel.source { return id == programInputID }
+        return true
     }
-    
+
     private func applyChannelSettings() {
-        let hasSolo = channels.contains { $0.isSolo }
         for channel in channels {
-            let audible = !channel.isMuted && (!hasSolo || channel.isSolo)
-            core.setChannel(channel.source, volume: audible ? Float(channel.volume) : 0, pan: Float(channel.pan))
+            core.setChannel(channel.source, volume: isAudible(channel) ? Float(channel.volume) : 0, pan: Float(channel.pan))
         }
     }
-    
+
     // MARK: Meters
     
     private func startMetering() {

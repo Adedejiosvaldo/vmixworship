@@ -26,6 +26,15 @@ public final class AppState: ObservableObject {
     
     // Transition Control
     @Published public var transition = TransitionConfig(type: .fade, durationMs: 500.0)
+    /// The Switcher's one-click transitions: this operator's preference, kept across setups.
+    @Published public var transitionPresets: [TransitionPreset] = {
+        guard let data = UserDefaults.standard.data(forKey: "transitionPresets"),
+              let saved = try? JSONDecoder().decode([TransitionPreset].self, from: data),
+              saved.count == TransitionPreset.defaults.count else { return TransitionPreset.defaults }
+        return saved
+    }() {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(transitionPresets), forKey: "transitionPresets") }
+    }
     @Published public var tBarPosition: Double = 0.0 // 0.0 (Preview) to 1.0 (Program)
     @Published public var isFTB: Bool = false // Fade to Black
     
@@ -113,6 +122,20 @@ public final class AppState: ObservableObject {
                 self.audio.handleAudioFollowVideo(programInputID: self.programInput?.id)
             }
         
+        // Videos play only while the audience can see them. Delivered on the next main-queue
+        // turn, so a Cut or the end of an Auto is seen as one change, not as a gap that
+        // would stop and rewind the incoming video.
+        playbackObserver = Publishers.CombineLatest4($programInputIndex, $previewInputIndex,
+                                                     $tBarPosition.map { $0 > 0 }.removeDuplicates(), $overlays)
+            .combineLatest($inputs)
+            .map { _ in () }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in
+                guard let self else { return }
+                VideoPlayerEngine.shared.setNonLooping(Set(self.inputs.filter { !$0.isLooping }.map(\.id)))
+                VideoPlayerEngine.shared.setOnAir(self.onAirVideoIDs)
+            }
+
         // Schedule edits are part of the setup, so save them like any other change.
         scheduleObserver = fusion.$schedule
             .dropFirst()
@@ -120,6 +143,7 @@ public final class AppState: ObservableObject {
     }
     
     private var scheduleObserver: AnyCancellable?
+    private var playbackObserver: AnyCancellable?
     private var inputsObserver: AnyCancellable?
     private var videoAudioObserver: AnyCancellable?
     
@@ -467,6 +491,39 @@ public final class AppState: ObservableObject {
         audio.handleAudioFollowVideo(programInputID: programInput?.id)
     }
     
+    /// Video inputs the audience can see: Program, the incoming picture during a
+    /// transition, and an active picture-in-picture.
+    public var onAirVideoIDs: Set<UUID> {
+        var visible = [programInput]
+        if tBarPosition > 0 { visible.append(previewInput) }
+        for overlay in overlays where overlay.isActive && overlay.placement == .pictureInPicture {
+            visible.append(inputs.first { $0.id == overlay.assignedInputId })
+        }
+        return Set(visible.compactMap { $0 }.filter { $0.type == .videoFile }.map(\.id))
+    }
+
+    /// Runs one of the one-click transitions now. Auto and the fader use it from then on.
+    public func runTransition(_ preset: TransitionPreset) {
+        // Never swap the effect halfway through a fade the audience is watching.
+        guard !inputs.isEmpty, !transition.isAutoRunning, tBarPosition == 0 else { return }
+        transition.type = preset.type
+        transition.durationMs = preset.durationMs
+        performAutoTransition()
+    }
+
+    /// Starts a video from its first frame as it goes live.
+    public func playLive(_ input: VideoInput) {
+        guard input.type == .videoFile else { return }
+        VideoPlayerEngine.shared.playFromStart(input.id, url: input.fileURL)
+        takeInputLive(input.channelIndex)
+    }
+
+    public func toggleLooping(_ id: UUID) {
+        guard let index = inputs.firstIndex(where: { $0.id == id }) else { return }
+        inputs[index].isLooping.toggle()
+        triggerAutoSave()
+    }
+
     /// Stops a running Auto and puts the fader back, without changing Program.
     private func cancelTransition() {
         transitionTask?.cancel()
@@ -497,6 +554,7 @@ public final class AppState: ObservableObject {
         if transition.isAutoRunning { return }
         transition.isAutoRunning = true
         
+        let start = tBarPosition // carry on from a half-pulled fader instead of jumping back
         let steps = 30
         let intervalNs = UInt64((transition.durationMs / Double(steps)) * 1_000_000)
         
@@ -505,7 +563,7 @@ public final class AppState: ObservableObject {
             for step in 1...steps {
                 try? await Task.sleep(nanoseconds: intervalNs)
                 guard let self = self, !Task.isCancelled else { break }
-                self.tBarPosition = Double(step) / Double(steps)
+                self.tBarPosition = start + (1 - start) * Double(step) / Double(steps)
             }
             guard let self = self, !Task.isCancelled else { return }
             self.transition.isAutoRunning = false

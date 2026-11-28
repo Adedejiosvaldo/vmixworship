@@ -221,12 +221,12 @@ struct AetherCastApp: App {
             
             CommandMenu("Broadcast") {
                 Button(appState.broadcast.isStreaming ? "Stop Live Stream" : "Start Live Stream") {
-                    appState.broadcast.toggleStreaming()
+                    appState.broadcast.toggleStreamingFromUI()
                 }
                 .keyboardShortcut("l", modifiers: [.command, .shift]) // ⇧⌘S is Save As
 
                 Button(appState.broadcast.isRecording ? "Stop Master Recording" : "Start Master Recording") {
-                    appState.broadcast.toggleRecording()
+                    appState.broadcast.toggleRecordingFromUI()
                 }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
             }

@@ -167,9 +167,9 @@ struct TransitionColumn: View {
     }
 }
 
-/// The program bus composition: program input, transition, overlays and FTB.
-/// Used by the on-screen Program monitor and by the recorder/streamer, so what is
-/// recorded and streamed is exactly what the operator sees.
+/// The operator's view of the program bus: program input, transition and overlays.
+/// During fade to black it keeps the picture, with a clear label, so the operator can
+/// line up what comes next. The stream, recording and projector draw their own black.
 public struct ProgramOutputView: View {
     @ObservedObject public var appState: AppState
     
@@ -251,10 +251,16 @@ public struct ProgramOutputView: View {
             
             GraphicsLayer(graphics: appState.graphics)
             
-            // FTB Blackout
             if appState.isFTB {
-                Color.black
-                    .transition(.opacity)
+                Text("Audience sees black")
+                    .font(.system(size: 15, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
+                    .foregroundColor(.white)
+                    .padding(.vertical, 5)
+                    .frame(maxWidth: .infinity)
+                    .background(Color.black.opacity(0.85))
+                    .frame(maxHeight: .infinity, alignment: .bottom)
             }
         }
     }

@@ -469,7 +469,7 @@ private struct StreamingSettings: View {
 
         HStack {
             Button(broadcast.isStreaming ? "Stop Stream" : (broadcast.isConnectingStream ? "Connecting…" : "Go Live")) {
-                broadcast.toggleStreaming()
+                broadcast.toggleStreamingFromUI()
             }
             .buttonStyle(BroadcastActionButtonStyle(isDanger: true))
             .disabled(!broadcast.canStream)

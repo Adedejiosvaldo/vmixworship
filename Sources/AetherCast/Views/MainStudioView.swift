@@ -180,7 +180,7 @@ struct StudioToolbar: ToolbarContent {
             }
             .help("Open the projector, stage monitor or multiview window")
 
-            Button(action: { broadcast.toggleStreaming() }) {
+            Button(action: { broadcast.toggleStreamingFromUI() }) {
                 Label(broadcast.isStreaming ? "On Air \(broadcast.formattedStreamTime)" :
                         (broadcast.isConnectingStream ? "Connecting…" : "Stream"),
                       systemImage: "dot.radiowaves.left.and.right")
@@ -190,7 +190,7 @@ struct StudioToolbar: ToolbarContent {
             }
             .help(broadcast.isStreaming ? "Stop the live stream (⇧⌘L)" : "Start the live stream (⇧⌘L)")
 
-            Button(action: { broadcast.toggleRecording() }) {
+            Button(action: { broadcast.toggleRecordingFromUI() }) {
                 Label(broadcast.isRecording ? "Rec \(broadcast.formattedRecordTime)" : "Record",
                       systemImage: broadcast.isRecording ? "record.circle.fill" : "record.circle")
                     .labelStyle(.titleAndIcon)

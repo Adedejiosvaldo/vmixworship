@@ -298,6 +298,7 @@ private struct ProgramBusStrip: View {
     @ObservedObject var fusion: FusionEngine
 
     private var streamCaption: String {
+        if appState.isFTB { return "Faded to black" }
         guard let pgm = appState.programInput else { return "No source" }
         if pgm.type == .presentation { return "Slides, full screen" }
         if appState.isLowerThirdOnAir, fusion.activeItem != nil { return "\(pgm.name) + lower third" }

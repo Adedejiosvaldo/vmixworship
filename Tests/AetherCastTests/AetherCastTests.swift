@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import CoreImage
 import SwiftUI
+import AVFoundation
 @testable import AetherCast
 
 @Suite("AetherCast Engine Unit Tests")
@@ -628,6 +629,147 @@ struct AetherCastTests {
         }
     }
 
+    @Test("A muted video stays muted when it goes live, and Solo can't silence the output")
+    @MainActor
+    func testMuteSurvivesSwitching() {
+        let audio = AudioMixerEngine()
+        let video = UUID(), other = UUID()
+        audio.channels = [
+            AudioChannel(source: .videoInput(video), name: "Video", sourceName: "", audioFollowVideo: true),
+            AudioChannel(source: .device("mic"), name: "Mic", sourceName: "", isSolo: false),
+            AudioChannel(source: .device("mic2"), name: "Mic 2", sourceName: "", isSolo: true)
+        ]
+        audio.handleAudioFollowVideo(programInputID: other)
+        #expect(audio.channels.map(audio.isAudible) == [false, true, true])
+        #expect(!audio.channels[0].isMuted) // closed by the picture, not by a mute
+        audio.handleAudioFollowVideo(programInputID: video)
+        #expect(audio.isAudible(audio.channels[0]))
+
+        audio.channels[0].isMuted = true
+        audio.handleAudioFollowVideo(programInputID: other)
+        audio.handleAudioFollowVideo(programInputID: video)
+        #expect(audio.channels[0].isMuted)
+        #expect(!audio.isAudible(audio.channels[0]))
+    }
+
+    @Test("On-air videos: Program, the incoming side of a transition, and active PiP only")
+    @MainActor
+    func testOnAirVideoIDs() {
+        let state = AppState()
+        state.newSetup()
+        state.inputs = (1...3).map { VideoInput(channelIndex: $0, name: "V\($0)", type: .videoFile) }
+            + [VideoInput(channelIndex: 4, name: "Cam", type: .colorBars)]
+        let ids = state.inputs.map(\.id)
+        state.programInputIndex = 1
+        state.previewInputIndex = 2
+        #expect(state.onAirVideoIDs == [ids[0]])
+        state.tBarPosition = 0.4
+        #expect(state.onAirVideoIDs == [ids[0], ids[1]])
+        state.performCut()
+        #expect(state.onAirVideoIDs == [ids[1]])
+        state.assignPictureInPicture(inputId: ids[2])
+        #expect(state.onAirVideoIDs == [ids[1]])
+        state.togglePictureInPicture(inputId: ids[2])
+        #expect(state.onAirVideoIDs == [ids[1], ids[2]])
+        state.programInputIndex = 4
+        #expect(state.onAirVideoIDs == [ids[2]])
+    }
+
+    @Test("One-click transitions use their own length and never interrupt a transition")
+    @MainActor
+    func testTransitionPresets() async throws {
+        let state = AppState()
+        state.newSetup()
+        state.inputs = (1...2).map { VideoInput(channelIndex: $0, name: "C\($0)", type: .colorBars) }
+        state.programInputIndex = 1
+        state.previewInputIndex = 2
+        state.runTransition(TransitionPreset(.wipeLeft, 150))
+        #expect(state.transition.type == .wipeLeft && state.transition.durationMs == 150)
+        state.runTransition(TransitionPreset(.zoom, 900)) // ignored: one is running
+        #expect(state.transition.type == .wipeLeft)
+        let deadline = Date().addingTimeInterval(5)
+        while state.transition.isAutoRunning && Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
+        #expect(state.programInputIndex == 2)
+
+        state.tBarPosition = 0.5
+        state.runTransition(TransitionPreset(.zoom, 900)) // ignored: fader is half way
+        #expect(state.transition.type == .wipeLeft && !state.transition.isAutoRunning)
+        state.performAutoTransition()                     // finishes from there, never backwards
+        var lowest = 1.0
+        while state.transition.isAutoRunning && Date() < deadline {
+            lowest = min(lowest, state.tBarPosition)
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        #expect(lowest >= 0.5)
+        #expect(state.programInputIndex == 1)
+    }
+
+    @Test("A real video waits on frame one, plays on air, rewinds off air, and can stop at its end")
+    @MainActor
+    func testVideoPlaybackFollowsAir() async throws {
+        // One second of solid green at 10 fps
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("aethercast-\(UUID()).mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let track = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 320, AVVideoHeightKey: 180])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: track, sourcePixelBufferAttributes: nil)
+        writer.add(track)
+        #expect(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        for frame in 0..<10 {
+            while !track.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 5_000_000) }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferCreate(nil, 320, 180, kCVPixelFormatType_32BGRA, nil, &buffer)
+            let pixels = try #require(buffer)
+            CVPixelBufferLockBaseAddress(pixels, [])
+            let bytes = CVPixelBufferGetBaseAddress(pixels)!.assumingMemoryBound(to: UInt8.self)
+            for i in 0..<(CVPixelBufferGetBytesPerRow(pixels) * 180) { bytes[i] = i % 4 == 1 || i % 4 == 3 ? 255 : 0 }
+            CVPixelBufferUnlockBaseAddress(pixels, [])
+            #expect(adaptor.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 10)))
+        }
+        track.markAsFinished()
+        writer.endSession(atSourceTime: CMTime(value: 10, timescale: 10))
+        await writer.finishWriting()
+        #expect(writer.status == .completed)
+
+        func wait(_ what: Comment, until done: () -> Bool) async throws {
+            let deadline = Date().addingTimeInterval(8)
+            while !done() && Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
+            #expect(done(), what)
+        }
+
+        let engine = VideoPlayerEngine()
+        let id = UUID()
+        _ = engine.player(for: id, url: url)
+        try await wait("loads") { engine.status(for: id).duration > 0.9 }
+        // Off air: not playing, but its first frame can already be sent out.
+        try await wait("paused first frame is available to the stream") { engine.currentFrame(for: id, url: url) != nil }
+        #expect(!engine.status(for: id).isPlaying)
+        #expect(engine.status(for: id).time == 0)
+
+        engine.setOnAir([id])
+        try await wait("plays on air") { engine.status(for: id).time > 0.1 }
+        engine.setOnAir([])
+        #expect(!engine.status(for: id).isPlaying)
+        try await wait("rewinds off air") { engine.status(for: id).time == 0 }
+
+        // A cued position is respected when it goes on air.
+        engine.seek(id, to: 0.6)
+        try await wait("cues") { abs(engine.status(for: id).time - 0.6) < 0.05 }
+        engine.setNonLooping([id])
+        engine.setOnAir([id])
+        try await wait("stops at its end when repeat is off") {
+            !engine.status(for: id).isPlaying && engine.status(for: id).remaining < 0.15
+        }
+        // Repeat on: it goes round and keeps playing.
+        engine.setNonLooping([])
+        engine.playFromStart(id, url: url)
+        try await wait("gets near the end") { engine.status(for: id).time > 0.7 }
+        try await wait("repeats") { engine.status(for: id).time < 0.5 && engine.status(for: id).isPlaying }
+        engine.setOnAir([])
+    }
+
     @Test("Composer: blank line splits slides, [Label] and section names name them, round-trips")
     func testComposer() {
         let text = "Verse 1\nAmazing grace\nhow sweet\n\n[Chorus]\nMy chains are gone\n\nBridge:\n\nThe earth shall soon\n\nplain block"
@@ -721,9 +863,9 @@ struct AetherCastTests {
         
         // Muted while the camera is on Program, live once the video is
         audio.handleAudioFollowVideo(programInputID: cam.id)
-        #expect(audio.channels.first { $0.source == .videoInput(sermon.id) }?.isMuted == true)
+        #expect(audio.channels.first { $0.source == .videoInput(sermon.id) }.map(audio.isAudible) == false)
         audio.handleAudioFollowVideo(programInputID: sermon.id)
-        #expect(audio.channels.first { $0.source == .videoInput(sermon.id) }?.isMuted == false)
+        #expect(audio.channels.first { $0.source == .videoInput(sermon.id) }.map(audio.isAudible) == true)
         
         // Removing the input removes its channel
         audio.syncVideoChannels(inputs: [cam])
