@@ -91,21 +91,50 @@ public struct MainStudioView: View {
     }
 }
 
-// MARK: - Native Window Accessor
+// MARK: - Title bar behaviour for the custom top bar
+
+/// The app draws its own top bar where the macOS title bar would be, so this view
+/// gives that bar's empty space real title-bar behaviour: drag to move, double-click
+/// to zoom (honouring System Settings › Desktop & Dock › "Double-click a window's
+/// title bar to…"), and a window that opens filling the screen.
 public struct WindowAccessor: NSViewRepresentable {
     public init() {}
-    public func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        DispatchQueue.main.async {
-            if let window = view.window {
-                // Keep false so AppKit never intercepts the first click on SwiftUI
-                // tab/mode buttons as a window-background drag candidate.
-                window.isMovableByWindowBackground = false
-            }
-        }
-        return view
-    }
+    public func makeNSView(context: Context) -> NSView { TitleBarAreaView() }
     public func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+final class TitleBarAreaView: NSView {
+    private static var filledWindows = Set<ObjectIdentifier>()
+
+    override var mouseDownCanMoveWindow: Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let window else { return }
+        if event.clickCount == 2 {
+            switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+            case "Minimize": window.miniaturize(nil)
+            case "None": break
+            default: window.zoom(nil)
+            }
+        } else {
+            window.performDrag(with: event)
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let window else { return }
+        window.isMovableByWindowBackground = false
+        window.collectionBehavior.insert(.fullScreenPrimary)
+        // Open filling the screen, once per window (not on every layout pass).
+        let id = ObjectIdentifier(window)
+        guard !Self.filledWindows.contains(id) else { return }
+        Self.filledWindows.insert(id)
+        DispatchQueue.main.async {
+            guard let screen = window.screen ?? NSScreen.main else { return }
+            window.setFrame(screen.visibleFrame, display: true, animate: false)
+        }
+    }
 }
 
 // MARK: - Quick Output Window Launcher Button
@@ -410,8 +439,8 @@ public struct TopStudioToolbar: View {
         }
         .padding(.trailing, 12)
         .frame(height: 42)
+        .background(WindowAccessor())   // above the fill, below the controls
         .background(BroadcastColors.panelBg)
-        .background(WindowAccessor())
     }
 
     private func miniVUMeterBar(level: Float) -> some View {

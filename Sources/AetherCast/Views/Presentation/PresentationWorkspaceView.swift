@@ -93,6 +93,16 @@ private struct PresentationToolbar: View {
         self.onOpenAlerts = onOpenAlerts
     }
 
+    /// The item after the live one in the order of service (or the first item if nothing live is from it).
+    private var nextServiceItem: ScheduleItem? {
+        let schedule = fusion.schedule
+        guard !schedule.isEmpty else { return nil }
+        if let live = fusion.activeItem, let idx = schedule.firstIndex(where: { $0.id == live.id }) {
+            return schedule.indices.contains(idx + 1) ? schedule[idx + 1] : nil
+        }
+        return schedule.first
+    }
+
 
     var body: some View {
         HStack(spacing: 8) {
@@ -115,8 +125,37 @@ private struct PresentationToolbar: View {
                         .foregroundColor(BroadcastColors.textMuted)
                 }
             }
+            .layoutPriority(2)
 
-            Spacer()
+            // What comes next in the order of service — one click puts it in Preview.
+            if let next = nextServiceItem {
+                Rectangle().fill(BroadcastColors.borderMedium).frame(width: 1, height: 18)
+                let isReady = fusion.cuedItem?.id == next.id
+                Button(action: { fusion.cueSlide(item: next, slideIndex: 0) }) {
+                    HStack(spacing: 6) {
+                        Text(isReady ? "In Preview" : "Next")
+                            .font(AetherType.ui(11, .semibold))
+                            .foregroundColor(BroadcastColors.brass)
+                        AetherIcon(next.type.glyph, size: 12)
+                            .foregroundColor(BroadcastColors.textMuted)
+                        Text(next.title)
+                            .font(AetherType.content(13, .medium))
+                            .foregroundColor(BroadcastColors.textSecondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    .padding(.horizontal, 8)
+                    .frame(height: 28)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(isReady ? BroadcastColors.brassSoft : Color.clear))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.broadcastPress)
+                .help(isReady ? "\(next.title) is ready — press Go Live" : "Put \(next.title) in Preview")
+            }
+
+            Spacer(minLength: 12)
+
+            SermonTimerControl(appState: appState)
 
             ToolbarToggle(title: "Blackout", isOn: fusion.isBlackout, onColor: BroadcastColors.programRed) {
                 fusion.isBlackout.toggle()
@@ -187,6 +226,61 @@ private struct PresentationToolbar: View {
         .padding(.horizontal, 14)
         .frame(height: 44)
         .background(BroadcastColors.panelBg)
+    }
+}
+
+/// The preacher's clock, where the operator is already looking.
+/// Click: start/pause. Menu: length, +5 min, reset. Amber near the end, red when over.
+private struct SermonTimerControl: View {
+    @ObservedObject var appState: AppState
+
+    private var timer: StageCountdownTimer { appState.stageTimer }
+
+    private var tint: Color {
+        if timer.isOvertime { return BroadcastColors.programRed }
+        if timer.isRunning && timer.remainingSeconds <= timer.warningThresholdSeconds { return BroadcastColors.overlayAmber }
+        return timer.isRunning ? BroadcastColors.textPrimary : BroadcastColors.textMuted
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: { appState.stageTimer.isRunning.toggle() }) {
+                HStack(spacing: 6) {
+                    Text(timer.isRunning ? "Sermon" : (timer.elapsedSeconds == 0 ? "Sermon" : "Paused"))
+                        .font(AetherType.ui(11, .semibold))
+                        .foregroundColor(BroadcastColors.textMuted)
+                    Text(timer.formattedTime)
+                        .monospacedDigit()
+                        .font(AetherType.ui(13, .semibold))
+                        .foregroundColor(tint)
+                }
+                .padding(.leading, 8)
+                .padding(.trailing, 4)
+                .frame(height: 28)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.broadcastPress)
+            .help(timer.isRunning ? "Pause the sermon timer" : "Start the sermon timer")
+
+            Menu {
+                ForEach([15, 20, 25, 30, 40, 45, 60], id: \.self) { m in
+                    Button("\(m) minutes") {
+                        appState.stageTimer.targetSeconds = m * 60
+                        appState.stageTimer.elapsedSeconds = 0
+                    }
+                }
+                Divider()
+                Button("Add 5 Minutes") { appState.stageTimer.targetSeconds += 300 }
+                Button("Reset") {
+                    appState.stageTimer.elapsedSeconds = 0
+                    appState.stageTimer.isRunning = false
+                }
+            } label: { EmptyView() }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Timer length, add time, reset")
+        }
+        .background(RoundedRectangle(cornerRadius: 6).fill(timer.isOvertime ? BroadcastColors.programRed.opacity(0.14) : Color.clear))
     }
 }
 

@@ -346,8 +346,13 @@ struct AetherCastTests {
         fusion.cueSlide(item: flyers, slideIndex: 1)
         fusion.goLive()
         fusion.loopSeconds = 1
-        // A looping item wraps from the last slide back to the first
-        try await Task.sleep(nanoseconds: 1_300_000_000)
+        // A looping item wraps from the last slide back to the first. Wait for it rather than
+        // sleeping a fixed time: other tests can hold the main actor (snapshot rendering) and
+        // delay the 1-second tick, which is starvation, not a loop bug.
+        let deadline = Date().addingTimeInterval(5)
+        while fusion.activeItem?.activeSlideIndex != 0 && Date() < deadline {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
         #expect(fusion.activeItem?.activeSlideIndex == 0)
         
         // Taking something else live stops the loop

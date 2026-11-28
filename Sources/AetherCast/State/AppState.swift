@@ -39,7 +39,7 @@ public final class AppState: ObservableObject {
     ]
     
     // Stage Display & Timer State
-    @Published public var stageTimer = StageCountdownTimer(title: "Sermon Countdown", targetSeconds: 1800, elapsedSeconds: 0, isRunning: true)
+    @Published public var stageTimer = StageCountdownTimer(title: "Sermon", targetSeconds: 1800, elapsedSeconds: 0, isRunning: false)
     @Published public var stageAlert = StageAlert(message: "", isActive: false, isUrgent: true)
     @Published public var liveClock: String = "10:30:00 AM"
     
