@@ -511,332 +511,266 @@ private struct SongsPane: View {
     @ObservedObject var appState: AppState
     @ObservedObject var store: SongStore
 
-    private enum Mode: String, CaseIterable { case library = "My Library", online = "Search Online" }
+    private enum Mode: String, CaseIterable { case library = "Library", online = "Online" }
 
     @State private var mode: Mode = .library
-    @State private var filterText = ""
-    @State private var selectedSongId: UUID?
+    @State private var query = ""
+    @State private var highlightedId: UUID?
 
-    @State private var onlineQuery = ""
+    /// The song whose sections are open — built once so cue/next stay on one item.
+    @State private var openSong: Song?
+    @State private var openItem: ScheduleItem?
+    @State private var openOnlineResult: OnlineSongResult?
+    @State private var cuedSection: Int?
+
     @State private var onlineResults: [OnlineSongResult] = []
-    @State private var selectedResultId: Int?
     @State private var isSearching = false
     @State private var searchError: String?
     @State private var hasSearched = false
 
     private var filteredSongs: [Song] {
-        let q = filterText.trimmingCharacters(in: .whitespaces).lowercased()
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return store.songs }
-        return store.songs.filter { $0.title.lowercased().contains(q) || $0.author.lowercased().contains(q) }
+        return store.songs.filter {
+            $0.title.lowercased().contains(q) || $0.author.lowercased().contains(q)
+                || $0.sections.contains { $0.lyrics.lowercased().contains(q) }
+        }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Picker("", selection: $mode) {
-                    ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 240)
+            LibraryHeader {
+                HStack(spacing: 6) {
+                    ScopeChip(title: mode.rawValue) {
+                        ForEach(Mode.allCases, id: \.self) { m in
+                            Button(m == .library ? "My Library" : "Search Online (LRCLIB)") { switchMode(m) }
+                        }
+                    }
+                    .help(mode == .library ? "Searching your song library" : "Searching lyrics online")
 
-                if mode == .library {
-                    searchField("Filter by title or author", text: $filterText, onSubmit: {})
+                    LibraryField(
+                        placeholder: mode == .library ? "Find a song — title, author or a line" : "Song title and artist, e.g. Way Maker Sinach",
+                        text: $query,
+                        onSubmit: submitSearch
+                    )
+
+                    if mode == .online {
+                        FooterButton(title: isSearching ? "Searching…" : "Search", primary: false, action: submitSearch)
+                            .disabled(isSearching || query.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                }
+
+                if let song = openSong {
+                    HStack(spacing: 10) {
+                        Button(action: closeSong) {
+                            Text("← All songs")
+                                .font(AetherType.ui(12, .medium))
+                                .foregroundColor(BroadcastColors.textSecondary)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Text(song.title)
+                            .font(AetherType.content(15, .semibold))
+                            .foregroundColor(BroadcastColors.textPrimary)
+                            .lineLimit(1)
+                        if !song.author.isEmpty {
+                            Text(song.author)
+                                .font(AetherType.ui(11))
+                                .foregroundColor(BroadcastColors.textMuted)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+            }
+
+            Rectangle().fill(BroadcastColors.borderSubtle).frame(height: 1)
+
+            Group {
+                if let song = openSong {
+                    sectionList(song)
+                } else if mode == .library {
+                    libraryList
                 } else {
-                    searchField("Song title and artist, e.g. Way Maker Sinach", text: $onlineQuery, onSubmit: searchOnline)
-                    Button(isSearching ? "Searching…" : "Search") { searchOnline() }
-                        .buttonStyle(BroadcastActionButtonStyle())
-                        .disabled(isSearching || onlineQuery.trimmingCharacters(in: .whitespaces).isEmpty)
+                    onlineList
                 }
             }
-            .padding(6)
-            .background(BroadcastColors.surfaceBg)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            HStack(spacing: 0) {
-                if mode == .library { libraryList } else { onlineList }
-                Divider()
-                detailPane
-                    .frame(width: 340)
-            }
+            footer
+        }
+        .onChange(of: query) { _, _ in
+            if mode == .library { highlightedId = filteredSongs.first?.id }
         }
     }
 
-    private func searchField(_ placeholder: String, text: Binding<String>, onSubmit: @escaping () -> Void) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 12))
-                .foregroundColor(BroadcastColors.textSecondary)
-            TextField(placeholder, text: text)
-                .textFieldStyle(.plain)
-                .font(.system(size: 12))
-                .foregroundColor(.white)
-                .onSubmit(onSubmit)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(BroadcastColors.canvasBg)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
-        .overlay(RoundedRectangle(cornerRadius: 4).stroke(BroadcastColors.borderMedium, lineWidth: 1))
-    }
+    // MARK: Lists
 
     private var libraryList: some View {
-        ScrollView {
-            LazyVStack(spacing: 1) {
-                if filteredSongs.isEmpty {
-                    Text(store.songs.isEmpty ? "Your library is empty. Use Search Online to find songs." : "No songs match \"\(filterText)\".")
-                        .font(.system(size: 12))
-                        .foregroundColor(BroadcastColors.textSecondary)
-                        .padding(20)
-                }
-                ForEach(filteredSongs) { song in
-                    row(title: song.title, subtitle: song.author, trailing: "\(song.sections.count) slides",
-                        isSelected: selectedSongId == song.id,
-                        onAddToSchedule: { addToSchedule(song) })
-                        .onTapGesture(count: 2) { goLive(song) }
-                        .simultaneousGesture(TapGesture().onEnded { selectedSongId = song.id })
-                        .contextMenu {
-                            Button("Add to Schedule") { addToSchedule(song) }
-                            Button("Go Live") { goLive(song) }
-                            Divider()
-                            Button("Delete from Library", role: .destructive) { store.delete(song) }
+        Group {
+            if store.songs.isEmpty {
+                LibraryEmptyState(
+                    title: "Your library is empty",
+                    detail: "Search online to find lyrics. Songs you save stay here for offline use.",
+                    actionTitle: "Search Online"
+                ) { switchMode(.online) }
+            } else if filteredSongs.isEmpty {
+                LibraryEmptyState(title: "No songs match “\(query)”", detail: "Try part of the title, the author, or a line from the lyrics.")
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 1) {
+                        ForEach(filteredSongs) { song in
+                            songRow(title: song.title, detail: song.author, count: song.sections.count,
+                                    isHighlighted: highlightedId == song.id)
+                                .onTapGesture { open(song) }
+                                .contextMenu {
+                                    Button("Open") { open(song) }
+                                    Button("Add to Service") { addToService(song) }
+                                    Divider()
+                                    Button("Delete from Library", role: .destructive) { store.delete(song) }
+                                }
                         }
+                    }
+                    .padding(8)
                 }
             }
         }
-        .frame(maxWidth: .infinity)
     }
 
     private var onlineList: some View {
-        ScrollView {
-            LazyVStack(spacing: 1) {
-                if isSearching {
-                    ProgressView().padding(20)
-                } else if let searchError {
-                    Text(searchError)
-                        .font(.system(size: 12))
-                        .foregroundColor(BroadcastColors.textSecondary)
-                        .padding(20)
-                } else if onlineResults.isEmpty {
-                    Text(hasSearched ? "No lyrics found. Try the song title plus the artist's name." : "Search for a song by title. Lyrics you save stay in your library for offline use.")
-                        .font(.system(size: 12))
-                        .foregroundColor(BroadcastColors.textSecondary)
-                        .padding(20)
-                }
-                ForEach(onlineResults) { result in
-                    let saved = store.contains(title: result.title, author: result.artist)
-                    row(title: result.title, subtitle: [result.artist, result.album].filter { !$0.isEmpty }.joined(separator: " · "),
-                        trailing: saved ? "In library" : "", isSelected: selectedResultId == result.id)
-                        .onTapGesture { selectedResultId = result.id }
+        Group {
+            if isSearching {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let searchError {
+                LibraryEmptyState(title: "Couldn’t search right now", detail: searchError, actionTitle: "Try Again", action: submitSearch)
+            } else if onlineResults.isEmpty {
+                LibraryEmptyState(
+                    title: hasSearched ? "No lyrics found" : "Find a song online",
+                    detail: hasSearched ? "Try the song title plus the artist’s name." : "Type a title and press Return. Check your church’s CCLI licence covers projecting it."
+                )
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 1) {
+                        ForEach(onlineResults) { result in
+                            let saved = store.contains(title: result.title, author: result.artist)
+                            songRow(title: result.title,
+                                    detail: [result.artist, result.album].filter { !$0.isEmpty }.joined(separator: " · "),
+                                    count: nil, isHighlighted: false, trailing: saved ? "In library" : nil)
+                                .onTapGesture { open(result) }
+                        }
+                    }
+                    .padding(8)
                 }
             }
         }
-        .frame(maxWidth: .infinity)
     }
 
-    private func row(title: String, subtitle: String, trailing: String, isSelected: Bool, onAddToSchedule: (() -> Void)? = nil) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "music.note")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(isSelected ? .white : BroadcastColors.accent)
-                .frame(width: 20, height: 20)
-                .background(isSelected ? Color.white.opacity(0.2) : BroadcastColors.canvasBg)
-                .clipShape(RoundedRectangle(cornerRadius: 3.5))
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.system(size: 12, weight: isSelected ? .bold : .semibold))
-                    .foregroundColor(isSelected ? .white : BroadcastColors.textPrimary)
-                    .lineLimit(1)
-                Text(subtitle)
-                    .font(.system(size: 12))
-                    .foregroundColor(isSelected ? .white.opacity(0.85) : BroadcastColors.textSecondary)
-                    .lineLimit(1)
-            }
-            Spacer()
-            if let onAddToSchedule {
-                Button(action: onAddToSchedule) {
-                    HStack(spacing: 3) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 9, weight: .bold))
-                        Text("Schedule")
-                            .font(.system(size: 10, weight: .medium))
+    /// Sections read like verses: label in the margin, lyrics in serif.
+    private func sectionList(_ song: Song) -> some View {
+        ScrollView {
+            LazyVStack(spacing: 1) {
+                ForEach(Array(song.sections.enumerated()), id: \.element.id) { index, section in
+                    let isCued = cuedSection == index
+                    HStack(alignment: .firstTextBaseline, spacing: 14) {
+                        Text(section.label)
+                            .font(AetherType.ui(11, .semibold))
+                            .foregroundColor(isCued ? BroadcastColors.brass : BroadcastColors.textMuted)
+                            .frame(width: 70, alignment: .trailing)
+                        Text(section.lyrics)
+                            .font(AetherType.content(16))
+                            .lineSpacing(4)
+                            .foregroundColor(isCued ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2.5)
-                    .background(BroadcastColors.surfaceBg)
-                    .foregroundColor(BroadcastColors.textSecondary)
-                    .clipShape(RoundedRectangle(cornerRadius: 3.5))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 3.5)
-                            .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
-                    )
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(isCued ? BroadcastColors.brassSoft : .clear))
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { cue(index); appState.takeCued() }
+                    .simultaneousGesture(TapGesture().onEnded { cue(index) })
                 }
-                .buttonStyle(.broadcastPress)
-                .help("Add this song to the service schedule in one click")
             }
-            Text(trailing)
-                .monospacedDigit()
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(isSelected ? .white.opacity(0.85) : BroadcastColors.textMuted)
-                .padding(.horizontal, 4.5)
-                .padding(.vertical, 1.5)
-                .background(Color.white.opacity(0.04))
-                .clipShape(RoundedRectangle(cornerRadius: 2.5))
+            .padding(8)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: 4)
-                .fill(isSelected ? BroadcastColors.accent.opacity(0.3) : Color.clear)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 4)
-                .stroke(isSelected ? BroadcastColors.accent : Color.clear, lineWidth: 1)
-        )
+    }
+
+    private func songRow(title: String, detail: String, count: Int?, isHighlighted: Bool, trailing: String? = nil) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(AetherType.content(16, isHighlighted ? .semibold : .regular))
+                    .foregroundColor(BroadcastColors.textPrimary)
+                    .lineLimit(1)
+                if !detail.isEmpty {
+                    Text(detail)
+                        .font(AetherType.ui(11))
+                        .foregroundColor(BroadcastColors.textMuted)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            if let trailing {
+                Text(trailing).font(AetherType.ui(11)).foregroundColor(BroadcastColors.brass)
+            }
+            if let count {
+                Text("\(count) slide\(count == 1 ? "" : "s")")
+                    .monospacedDigit()
+                    .font(AetherType.ui(11))
+                    .foregroundColor(BroadcastColors.textMuted)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 7).fill(isHighlighted ? BroadcastColors.brassSoft : .clear))
         .contentShape(Rectangle())
     }
 
+    // MARK: Footer
+
     @ViewBuilder
-    private var detailPane: some View {
-        if mode == .library, let song = store.songs.first(where: { $0.id == selectedSongId }) {
-            songDetail(song) {
-                Button("Add to Schedule") { addToSchedule(song) }
-                    .buttonStyle(BroadcastActionButtonStyle())
-                Button("Go Live") { goLive(song) }
-                    .buttonStyle(BroadcastActionButtonStyle(isDanger: true))
-            }
-        } else if mode == .online, let result = onlineResults.first(where: { $0.id == selectedResultId }) {
-            let song = result.makeSong()
-            songDetail(song) {
-                Button("Save to Library") { saveOnline(result, addToSchedule: false) }
-                    .buttonStyle(BroadcastActionButtonStyle())
-                Button("Save & Add to Schedule") { saveOnline(result, addToSchedule: true) }
-                    .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.accent, isActive: true))
+    private var footer: some View {
+        if let song = openSong {
+            let sectionName = cuedSection.flatMap { song.sections.indices.contains($0) ? song.sections[$0].label : nil }
+            LibraryFooter(label: sectionName.map { "\(song.title) — \($0)" } ?? song.title) {
+                if let result = openOnlineResult {
+                    FooterButton(title: "Save to Library", primary: false) { save(result, addToService: false) }
+                    FooterButton(title: "Save & Add to Service") { save(result, addToService: true) }
+                } else {
+                    FooterButton(title: "Add to Service") { addToService(song) }
+                }
             }
         } else {
-            VStack(spacing: 8) {
-                Image(systemName: "music.note.list")
-                    .font(.system(size: 26))
+            LibraryFooter(
+                label: mode == .library ? "\(filteredSongs.count) song\(filteredSongs.count == 1 ? "" : "s")" : "Online lyrics",
+                isEmpty: true
+            ) {
+                Text(mode == .library ? "Click a song to open it · Return opens the first match" : "Lyrics from LRCLIB")
+                    .font(AetherType.ui(11))
                     .foregroundColor(BroadcastColors.textMuted)
-                Text(mode == .library ? "Select a song to preview lyrics" : "Select a search result to preview")
-                    .font(.system(size: 12))
-                    .foregroundColor(BroadcastColors.textSecondary)
+                    .lineLimit(1)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    private func sectionBadge(for label: String) -> some View {
-        Text(label)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundColor(BroadcastColors.textSecondary)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Color.white.opacity(0.06))
-            .clipShape(RoundedRectangle(cornerRadius: 4))
+    // MARK: Actions
+
+    private func switchMode(_ m: Mode) {
+        mode = m
+        closeSong()
+        if m == .online, !query.isEmpty { submitSearch() }
     }
 
-    private func songDetail<Actions: View>(_ song: Song, @ViewBuilder actions: () -> Actions) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Header Info
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(song.title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(BroadcastColors.textPrimary)
-                    Text("\(song.author) · \(song.sections.count) slides")
-                        .font(.system(size: 11))
-                        .foregroundColor(BroadcastColors.textMuted)
-                }
-                Spacer()
-            }
-            .padding(.bottom, 2)
-
-            // Section Cards
-            ScrollView {
-                VStack(alignment: .leading, spacing: 5) {
-                    ForEach(Array(song.sections.enumerated()), id: \.element.id) { secIdx, section in
-                        HStack(alignment: .top, spacing: 8) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                sectionBadge(for: section.label)
-                                Text(section.lyrics)
-                                    .font(.system(size: 12, weight: .regular))
-                                    .lineSpacing(3)
-                                    .foregroundColor(BroadcastColors.textPrimary)
-                            }
-                            Spacer()
-                            HStack(spacing: 4) {
-                                Button("Cue") {
-                                    let item = ScheduleItem.song(song)
-                                    appState.fusion.cueSlide(item: item, slideIndex: secIdx)
-                                }
-                                .font(.system(size: 11, weight: .medium))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(BroadcastColors.surfaceBg)
-                                .foregroundColor(BroadcastColors.textSecondary)
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 4)
-                                        .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
-                                )
-                                .buttonStyle(.broadcastPress)
-                                .help("Cue this section to Preview monitor")
-
-                                Button("Live") {
-                                    let item = ScheduleItem.song(song)
-                                    appState.fusion.cueSlide(item: item, slideIndex: secIdx)
-                                    appState.fusion.goLive()
-                                }
-                                .font(.system(size: 11, weight: .medium))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(BroadcastColors.cardBg)
-                                .foregroundColor(BroadcastColors.textPrimary)
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 4)
-                                        .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-                                )
-                                .buttonStyle(.broadcastPress)
-                                .help("Send this section directly to Sanctuary Live screen")
-                            }
-                        }
-                        .padding(8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 5)
-                                .fill(BroadcastColors.surfaceBg)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 5)
-                                .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
-                        )
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            HStack { actions() }
-
-            if mode == .online {
-                Text("Lyrics from LRCLIB. Check your church's CCLI licence covers projecting this song.")
-                    .font(.system(size: 12))
-                    .foregroundColor(BroadcastColors.textMuted)
-            }
+    private func submitSearch() {
+        if mode == .library {
+            if let first = filteredSongs.first { open(first) }
+            return
         }
-        .padding(10)
-    }
-
-    private func searchOnline() {
-        let query = onlineQuery.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty, !isSearching else { return }
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty, !isSearching else { return }
         isSearching = true
         searchError = nil
-        selectedResultId = nil
         Task {
             do {
-                onlineResults = try await LyricsService.search(query)
-                selectedResultId = onlineResults.first?.id
+                onlineResults = try await LyricsService.search(q)
             } catch {
                 onlineResults = []
                 searchError = error.localizedDescription
@@ -846,19 +780,48 @@ private struct SongsPane: View {
         }
     }
 
-    private func saveOnline(_ result: OnlineSongResult, addToSchedule add: Bool) {
+    private func open(_ song: Song) {
+        highlightedId = song.id
+        openSong = song
+        openOnlineResult = nil
+        openItem = ScheduleItem.song(song)
+        cuedSection = nil
+        cue(0)
+    }
+
+    private func open(_ result: OnlineSongResult) {
+        let song = result.makeSong()
+        openSong = song
+        openOnlineResult = result
+        openItem = ScheduleItem.song(song)
+        cuedSection = nil
+        cue(0)
+    }
+
+    private func closeSong() {
+        openSong = nil
+        openItem = nil
+        openOnlineResult = nil
+        cuedSection = nil
+    }
+
+    /// Puts a section in Preview. Nothing reaches the projector until Go Live.
+    private func cue(_ index: Int) {
+        guard let item = openItem, item.slides.indices.contains(index) else { return }
+        cuedSection = index
+        appState.fusion.cueSlide(item: item, slideIndex: index)
+    }
+
+    private func save(_ result: OnlineSongResult, addToService add: Bool) {
         let song = store.save(result.makeSong())
-        if add { addToSchedule(song) }
+        if add { addToService(song) }
+        openOnlineResult = nil
+        openSong = song
     }
 
-    private func addToSchedule(_ song: Song) {
+    private func addToService(_ song: Song) {
         appState.fusion.addItem(ScheduleItem.song(song))
-    }
-
-    private func goLive(_ song: Song) {
-        let item = ScheduleItem.song(song)
-        appState.fusion.addItem(item)
-        appState.fusion.goLive()
+        appState.showNotice(OperatorNotice(message: "Added “\(song.title)” to the order of service."))
     }
 }
 
@@ -894,33 +857,19 @@ private struct MediaPane: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Picker("", selection: $category) {
-                    ForEach(Category.allCases, id: \.self) { cat in
-                        Text(label(for: cat)).tag(cat)
-                    }
+            LibraryHeader {
+                HStack(spacing: 12) {
+                    TextTabs(tabs: Category.allCases, selection: $category, label: label(for:))
+                    Spacer()
+                    FooterButton(title: "Import…", primary: false) { media.importWithPanel() }
+                        .help("Add your own images or videos as backgrounds")
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 340)
-                
-                Text(fusion.activeItem == nil
-                     ? "Go live with an item to change its background. Right-click to set a theme default."
-                     : "Click to use for \"\(fusion.activeItem?.title ?? "")\". Right-click to set a theme default.")
-                    .font(.system(size: 12))
-                    .foregroundColor(BroadcastColors.textSecondary)
-                    .lineLimit(1)
-                Spacer()
-                Button(action: { media.importWithPanel() }) {
-                    Label("Import…", systemImage: "square.and.arrow.down")
-                }
-                .buttonStyle(BroadcastActionButtonStyle())
             }
-            .padding(.horizontal, 10)
-            .padding(.top, 8)
-            
+
+            Rectangle().fill(BroadcastColors.borderSubtle).frame(height: 1)
+
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], spacing: 16) {
                     if showsMotion {
                         ForEach(Self.motionPatterns) { pattern in
                             tile(.motion(pattern.rawValue), label: pattern.shortTitle, id: "motion-\(pattern.rawValue)", removable: nil) {
@@ -934,20 +883,31 @@ private struct MediaPane: View {
                         }
                     }
                 }
-                .padding(10)
+                .padding(14)
                 
                 if visibleItems.isEmpty && category != .motion {
                     Text(category == .all ? "Drag images or videos here, or click Import, to add your own backgrounds."
                                           : "No \(category.rawValue.lowercased()) yet. Drag files here or click Import.")
-                        .font(.system(size: 12))
+                        .font(AetherType.ui(12))
                         .foregroundColor(BroadcastColors.textMuted)
-                        .padding(.bottom, 10)
+                        .padding(.bottom, 14)
                 }
+            }
+            .frame(maxHeight: .infinity)
+
+            LibraryFooter(
+                label: fusion.activeItem.map { "Background for \($0.title)" } ?? "Nothing live",
+                isEmpty: fusion.activeItem == nil
+            ) {
+                Text(fusion.activeItem == nil ? "Go live with something, then click a background" : "Click to apply · right-click to set a theme default")
+                    .font(AetherType.ui(11))
+                    .foregroundColor(BroadcastColors.textMuted)
+                    .lineLimit(1)
             }
         }
         .overlay(
-            RoundedRectangle(cornerRadius: 4)
-                .stroke(BroadcastColors.accent, lineWidth: 2)
+            RoundedRectangle(cornerRadius: 6)
+                .stroke(BroadcastColors.brass, lineWidth: 2)
                 .opacity(isDropTargeted ? 1 : 0)
         )
         .dropDestination(for: URL.self) { urls, _ in
@@ -976,51 +936,55 @@ private struct MediaPane: View {
     private func tile<Preview: View>(_ background: SlideBackground, label: String, id: String, removable: MediaItem?,
                                      @ViewBuilder preview: () -> Preview) -> some View {
         let isCurrent = fusion.activeSlide?.background == background
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 7) {
             preview()
                 .aspectRatio(16/9, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-                .overlay(alignment: .topLeading) {
-                    // Theme badges sit on the thumbnail so they never squeeze the name.
-                    VStack(alignment: .leading, spacing: 2) {
-                        if themes.scripture.background == background { badge("Scripture theme") }
-                        if themes.slides.background == background { badge("Slides theme") }
-                    }
-                    .padding(4)
-                }
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(isCurrent ? BroadcastColors.brass : BroadcastColors.borderSubtle, lineWidth: isCurrent ? 2 : 1)
+                )
                 .overlay(alignment: .topTrailing) {
                     if let item = removable, hoveredId == id {
                         Button(action: { pendingRemoval = item }) {
-                            Image(systemName: "trash")
-                                .font(.system(size: 12, weight: .semibold))
+                            Text("Remove")
+                                .font(AetherType.ui(10, .medium))
                                 .foregroundColor(.white)
-                                .padding(5)
-                                .background(Color.black.opacity(0.7))
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.7)))
                         }
                         .buttonStyle(.plain)
-                        .padding(4)
+                        .padding(5)
                         .help("Remove from library")
                     }
                 }
-            HStack(spacing: 4) {
-                if let item = removable {
-                    Image(systemName: item.kind == .video ? "film" : "photo")
-                        .font(.system(size: 12))
-                        .foregroundColor(BroadcastColors.textMuted)
-                }
+            VStack(alignment: .leading, spacing: 2) {
                 Text(label)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(BroadcastColors.textPrimary)
+                    .font(AetherType.content(14, isCurrent ? .semibold : .regular))
+                    .foregroundColor(isCurrent ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                let defaults = [
+                    themes.scripture.background == background ? "Scripture default" : nil,
+                    themes.slides.background == background ? "Songs & slides default" : nil
+                ].compactMap { $0 }
+                if !defaults.isEmpty {
+                    Text(defaults.joined(separator: " · "))
+                        .font(AetherType.ui(10, .medium))
+                        .foregroundColor(BroadcastColors.brass)
+                        .lineLimit(1)
+                } else if let item = removable {
+                    Text(item.kind == .video ? "Video" : "Image")
+                        .font(AetherType.ui(10))
+                        .foregroundColor(BroadcastColors.textMuted)
+                } else {
+                    Text("Motion")
+                        .font(AetherType.ui(10))
+                        .foregroundColor(BroadcastColors.textMuted)
+                }
             }
         }
-        .padding(4)
-        .background(BroadcastColors.surfaceBg)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
-        .overlay(RoundedRectangle(cornerRadius: 4)
-            .stroke(isCurrent ? BroadcastColors.accent : BroadcastColors.borderSubtle, lineWidth: isCurrent ? 2 : 1))
         .contentShape(Rectangle())
         .onHover { hoveredId = $0 ? id : (hoveredId == id ? nil : hoveredId) }
         .onTapGesture { applyToLiveItem(background) }
@@ -1037,17 +1001,6 @@ private struct MediaPane: View {
                 Button("Remove from Library…", role: .destructive) { pendingRemoval = item }
             }
         }
-    }
-    
-    private func badge(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 12, weight: .semibold))
-            .padding(.horizontal, 5)
-            .padding(.vertical, 2)
-            .background(BroadcastColors.accent)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
-            .foregroundColor(.white)
-            .fixedSize()
     }
     
     private func remove(_ item: MediaItem) {

@@ -82,6 +82,12 @@ func testSnapshotHarness() throws {
     state.activeStudioTab = StudioTab.settings.rawValue
     try renderSnapshot("settings") { MainStudioView(appState: state) }
 
+    for tab in [PresentationWorkspaceView.ResourceTab.songs, .media, .flyers] {
+        try renderSnapshot("library-\(tab.rawValue.lowercased())", width: 820, height: 640) {
+            ResourceDock(appState: state, selectedTab: .constant(tab))
+        }
+    }
+
     try renderSnapshot("add-input", width: 660, height: 440) { AddInputSheet(appState: state) }
 }
 
