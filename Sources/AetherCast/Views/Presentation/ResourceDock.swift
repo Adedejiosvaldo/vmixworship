@@ -53,6 +53,8 @@ struct ScripturePane: View {
     @State private var verseInput = "1"
     /// The single reference box: "Genesis 1:1", "jn 3 16", "1 cor 13:4-7".
     @State private var referenceInput = "Genesis 1:1"
+    /// Set when a click writes the box, so the box doesn't reload and re-scroll the chapter.
+    @State private var echoedReference: String?
     @State private var keywordText = ""
     @State private var verses: [ScriptureVerse] = []
     @State private var isKeywordResult = false
@@ -115,6 +117,10 @@ struct ScripturePane: View {
                     .foregroundColor(BroadcastColors.textPrimary)
                     .focused($focusedField, equals: .reference)
                     .onChange(of: referenceInput) { _, value in
+                        if value == echoedReference {
+                            echoedReference = nil
+                            return
+                        }
                         if let completed = Self.completeReference(value), completed != value {
                             referenceInput = completed
                             return
@@ -283,9 +289,14 @@ struct ScripturePane: View {
             selection = index...index
         }
         if !isKeywordResult, focusedField != .reference, let first = selectedVerses.first, let last = selectedVerses.last {
-            referenceInput = first.verse == last.verse
+            let label = first.verse == last.verse
                 ? "\(first.book) \(first.chapter):\(first.verse)"
                 : "\(first.book) \(first.chapter):\(first.verse)-\(last.verse)"
+            if label != referenceInput {
+                echoedReference = label
+                referenceInput = label
+                verseInput = first.verse == last.verse ? "\(first.verse)" : "\(first.verse)-\(last.verse)"
+            }
         }
         cuePreview()
     }
