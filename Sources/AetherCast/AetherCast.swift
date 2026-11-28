@@ -61,7 +61,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case 123: // Left arrow
             appState.fusion.previousSlide()
         default:
-            return false
+            // 1–9 on the Switcher: put that input in Preview.
+            guard appState.activeStudioTab == StudioTab.switcher.rawValue,
+                  let number = event.charactersIgnoringModifiers.flatMap({ Int($0) }),
+                  (1...9).contains(number), number <= appState.inputs.count else { return false }
+            appState.selectPreviewInput(number)
         }
         return true
     }

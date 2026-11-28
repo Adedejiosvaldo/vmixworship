@@ -95,14 +95,7 @@ public final class ProjectPersistenceManager: ObservableObject {
     
     private let fileManager = FileManager.default
     
-    private var appSupportDirectory: URL {
-        let paths = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)
-        let dir = paths[0].appendingPathComponent("AetherCast", isDirectory: true)
-        if !fileManager.fileExists(atPath: dir.path) {
-            try? fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
-        }
-        return dir
-    }
+    private var appSupportDirectory: URL { AppStorageLocation.directory }
     
     public var defaultSetupsDirectory: URL {
         let paths = fileManager.urls(for: .documentDirectory, in: .userDomainMask)

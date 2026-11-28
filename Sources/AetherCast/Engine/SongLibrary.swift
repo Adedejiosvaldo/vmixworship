@@ -102,9 +102,7 @@ public final class SongStore: ObservableObject {
     public private(set) var deleted: [LibraryDeletion] = []
     
     private var folder: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("AetherCast", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = AppStorageLocation.directory
         return dir
     }
     private var fileURL: URL { folder.appendingPathComponent("songs.json") }

@@ -275,6 +275,7 @@ private struct GeneralSettings: View {
         SettingsGroup(title: "Keyboard shortcuts",
                       footnote: "Shortcuts are ignored while you're typing in a text field.") {
             shortcut("Space", "Cut Preview to Program")
+            shortcut("1 – 9", "Put that input in Preview (Switcher)")
             shortcut("Return", "Go live with the cued slide (Presentation)")
             shortcut("← →", "Previous / next live slide")
             shortcut("Esc", "Clear all overlays")

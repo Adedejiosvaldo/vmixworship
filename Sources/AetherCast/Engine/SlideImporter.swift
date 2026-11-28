@@ -61,8 +61,8 @@ enum SlideImporter {
     /// Renders each PDF page to a 1920-wide PNG.
     static func renderPages(of pdfURL: URL, name: String) throws -> [URL] {
         guard let document = PDFDocument(url: pdfURL), document.pageCount > 0 else { throw ImportError.unreadable }
-        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("AetherCast/Imported Slides/\(name) \(UUID().uuidString.prefix(8))", isDirectory: true)
+        let folder = AppStorageLocation.directory
+            .appendingPathComponent("Imported Slides/\(name) \(UUID().uuidString.prefix(8))", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         
         var urls: [URL] = []

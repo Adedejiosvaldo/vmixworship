@@ -121,9 +121,7 @@ public final class MediaLibrary: ObservableObject {
     @Published public private(set) var items: [MediaItem] = []
 
     private var fileURL: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("AetherCast", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = AppStorageLocation.directory
         return dir.appendingPathComponent("media-library.json")
     }
 

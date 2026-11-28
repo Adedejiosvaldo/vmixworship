@@ -488,6 +488,77 @@ struct AetherCastTests {
         #expect(!state.isLowerThirdOnAir)
     }
 
+    @Test("Tests never write to the operator's real files")
+    @MainActor
+    func testStorageIsIsolated() {
+        let real = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].path
+        #expect(AppStorageLocation.isRunningTests)
+        #expect(!AppStorageLocation.directory.path.hasPrefix(real))
+        #expect(!ProjectPersistenceManager.shared.autoSaveURL.path.hasPrefix(real))
+    }
+
+    @Test("Changing Program during Auto stops Auto, so it never cuts a second time")
+    @MainActor
+    func testProgramChangeCancelsAuto() async throws {
+        let state = AppState()
+        state.inputs = (1...3).map { VideoInput(channelIndex: $0, name: "Cam \($0)", type: .colorBars) }
+
+        // Cut during Auto
+        state.programInputIndex = 1
+        state.previewInputIndex = 2
+        state.transition.durationMs = 150
+        state.performAutoTransition()
+        #expect(state.transition.isAutoRunning)
+        state.performCut()
+        #expect(state.programInputIndex == 2)
+        #expect(!state.transition.isAutoRunning)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        #expect(state.programInputIndex == 2)
+        #expect(state.tBarPosition == 0)
+
+        // Any other route to Program during Auto
+        state.performAutoTransition()
+        state.selectProgramInput(3)
+        #expect(!state.transition.isAutoRunning)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        #expect(state.programInputIndex == 3)
+
+        // Left alone, Auto still finishes
+        state.previewInputIndex = 1
+        state.performAutoTransition()
+        let deadline = Date().addingTimeInterval(5)
+        while state.transition.isAutoRunning && Date() < deadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        #expect(state.programInputIndex == 1)
+        #expect(state.previewInputIndex == 3)
+    }
+
+    @Test("Taking an input live moves the old one to Preview; choosing PiP does not air it")
+    @MainActor
+    func testTakeInputLiveAndAssignPiP() {
+        let state = AppState()
+        state.inputs = (1...3).map { VideoInput(channelIndex: $0, name: "Cam \($0)", type: .colorBars) }
+        state.programInputIndex = 1
+        state.previewInputIndex = 2
+
+        // A double-click previews on the first click, then takes it live.
+        state.selectPreviewInput(3)
+        state.takeInputLive(3)
+        #expect(state.programInputIndex == 3)
+        #expect(state.previewInputIndex == 1)
+        state.takeInputLive(3)   // already live: nothing moves
+        #expect(state.programInputIndex == 3)
+        #expect(state.previewInputIndex == 1)
+
+        state.assignPictureInPicture(inputId: state.inputs[1].id)
+        #expect(!state.isPictureInPicture(state.inputs[1].id))
+        state.togglePictureInPicture(inputId: state.inputs[1].id)
+        #expect(state.isPictureInPicture(state.inputs[1].id))
+        state.assignPictureInPicture(inputId: nil)
+        #expect(!state.overlays.contains { $0.placement == .pictureInPicture && $0.isActive })
+    }
+
     @Test("Composer: blank line splits slides, [Label] and section names name them, round-trips")
     func testComposer() {
         let text = "Verse 1\nAmazing grace\nhow sweet\n\n[Chorus]\nMy chains are gone\n\nBridge:\n\nThe earth shall soon\n\nplain block"

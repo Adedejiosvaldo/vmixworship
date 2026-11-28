@@ -15,7 +15,10 @@ public final class AppState: ObservableObject {
     
     // Video Inputs Matrix
     @Published public var inputs: [VideoInput] = []
-    @Published public var programInputIndex: Int = 1 // 1-indexed (Cam 1)
+    @Published public var programInputIndex: Int = 1 { // 1-indexed (Cam 1)
+        // Whatever changes Program wins: a half-finished Auto must never cut again afterwards.
+        didSet { if programInputIndex != oldValue { cancelTransition() } }
+    }
     @Published public var previewInputIndex: Int = 2 // 1-indexed (Cam 2)
     /// The last non-presentation (camera/video/media) input that was live on Program,
     /// so returning from full-screen slides or switching to Lower Third restores the camera automatically.
@@ -165,8 +168,11 @@ public final class AppState: ObservableObject {
         self.inputs = preset.inputs
         self.programInputIndex = max(1, min(preset.programInputIndex, max(1, preset.inputs.count)))
         self.previewInputIndex = max(1, min(preset.previewInputIndex, max(1, preset.inputs.count)))
+        cancelTransition()
         self.transition = preset.transition
-        self.tBarPosition = preset.tBarPosition
+        // A setup saved mid-transition must not reopen with Auto stuck or the fader halfway.
+        self.transition.isAutoRunning = false
+        self.tBarPosition = 0
         self.isFTB = preset.isFTB
         // Keep saved input assignments, but only for the overlay kinds that still exist.
         self.overlays = AppState.defaultOverlays.map { overlay in
@@ -197,6 +203,7 @@ public final class AppState: ObservableObject {
     }
     
     public func newSetup() {
+        cancelTransition()
         self.inputs = []
         self.programInputIndex = 1
         self.previewInputIndex = 1
@@ -440,6 +447,7 @@ public final class AppState: ObservableObject {
     
     public func performCut() {
         guard !inputs.isEmpty else { return }
+        cancelTransition()
         let oldProgram = programInputIndex
         programInputIndex = previewInputIndex
         previewInputIndex = oldProgram
@@ -451,6 +459,31 @@ public final class AppState: ObservableObject {
         audio.handleAudioFollowVideo(programInputID: programInput?.id)
     }
     
+    /// Stops a running Auto and puts the fader back, without changing Program.
+    private func cancelTransition() {
+        transitionTask?.cancel()
+        transitionTask = nil
+        if transition.isAutoRunning { transition.isAutoRunning = false }
+        if tBarPosition != 0 { tBarPosition = 0 }
+    }
+
+    /// Takes an input straight to Program; what was live moves to Preview, so Cut goes back to it.
+    public func takeInputLive(_ index: Int) {
+        guard index >= 1 && index <= inputs.count, index != programInputIndex else { return }
+        let oldProgram = programInputIndex
+        selectProgramInput(index)
+        selectPreviewInput(oldProgram)
+    }
+
+    /// Chooses the picture-in-picture input without putting it on air.
+    /// If it is already on air, the picture changes to the new input.
+    public func assignPictureInPicture(inputId: UUID?) {
+        guard let idx = overlays.firstIndex(where: { $0.placement == .pictureInPicture }) else { return }
+        overlays[idx].assignedInputId = inputId
+        if inputId == nil { overlays[idx].isActive = false }
+        triggerAutoSave()
+    }
+
     public func performAutoTransition() {
         guard !inputs.isEmpty else { return }
         if transition.isAutoRunning { return }
