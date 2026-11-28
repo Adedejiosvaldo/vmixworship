@@ -81,4 +81,6 @@ func testSnapshotHarness() throws {
 
     state.activeStudioTab = StudioTab.settings.rawValue
     try renderSnapshot("settings") { MainStudioView(appState: state) }
+
+    try renderSnapshot("add-input", width: 660, height: 440) { AddInputSheet(appState: state) }
 }

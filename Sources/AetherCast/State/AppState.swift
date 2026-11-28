@@ -270,7 +270,9 @@ public final class AppState: ObservableObject {
     
     // MARK: - Input Management
     
-    public func addInput(_ input: VideoInput) {
+    /// - Parameter preservePreview: when true, never move what's cued on Preview
+    ///   (used by one-click add flows; safe because Program is untouched anyway).
+    public func addInput(_ input: VideoInput, preservePreview: Bool = false) {
         var newInput = input
         newInput.channelIndex = inputs.count + 1
         inputs.append(newInput)
@@ -278,10 +280,12 @@ public final class AppState: ObservableObject {
         if inputs.count == 1 {
             programInputIndex = 1
             previewInputIndex = 1
-        } else if inputs.count == 2 {
-            previewInputIndex = 2
-        } else {
-            selectPreviewInput(newInput.channelIndex)
+        } else if !preservePreview {
+            if inputs.count == 2 {
+                previewInputIndex = 2
+            } else {
+                selectPreviewInput(newInput.channelIndex)
+            }
         }
         triggerAutoSave()
     }
