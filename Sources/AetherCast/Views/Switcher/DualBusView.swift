@@ -16,8 +16,7 @@ public struct DualBusView: View {
                 title: "Preview",
                 input: appState.previewInput,
                 color: BroadcastColors.previewGreen,
-                note: "Next up",
-                noteColor: BroadcastColors.textMuted
+                note: ""
             ) {
                 ZStack {
                     Color.black
@@ -29,12 +28,16 @@ public struct DualBusView: View {
 
             Rectangle().fill(BroadcastColors.borderSubtle).frame(width: 1)
 
+            TransitionColumn(appState: appState)
+                .frame(width: TransitionColumn.width)
+
+            Rectangle().fill(BroadcastColors.borderSubtle).frame(width: 1)
+
             monitor(
                 title: "Program",
                 input: appState.programInput,
                 color: BroadcastColors.programRed,
-                note: appState.isFTB ? "Faded to black" : "\(Int(broadcast.selectedResolution.height))p\(broadcast.targetFps)",
-                noteColor: appState.isFTB ? BroadcastColors.programRed : BroadcastColors.textMuted
+                note: appState.isFTB ? "FADED TO BLACK" : "\(Int(broadcast.selectedResolution.height))p\(broadcast.targetFps)"
             ) {
                 ProgramOutputView(appState: appState)
             }
@@ -43,50 +46,48 @@ public struct DualBusView: View {
     }
 
     private func monitor<Picture: View>(title: String, input: VideoInput?, color: Color,
-                                        note: String, noteColor: Color,
+                                        note: String,
                                         @ViewBuilder picture: () -> Picture) -> some View {
         VStack(spacing: 0) {
+            // Solid strip, like the tally on a real monitor wall.
             HStack(spacing: 10) {
-                Text(title)
+                Text(title.uppercased())
+                    .font(.system(size: 13, weight: .heavy))
+                    .accessibilityLabel(title)
+                Text(input.map { "\($0.channelIndex)  \($0.name)" } ?? "No input")
                     .font(AetherType.ui(13, .semibold))
-                    .foregroundColor(color)
-                Text(input?.name ?? "No input")
-                    .font(AetherType.content(15, .semibold))
-                    .foregroundColor(input == nil ? BroadcastColors.textMuted : BroadcastColors.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 Text(note)
                     .monospacedDigit()
-                    .font(AetherType.ui(12))
-                    .foregroundColor(noteColor)
+                    .font(AetherType.ui(12, .semibold))
                     .lineLimit(1)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 40)
+            .foregroundColor(Console.legend(on: color))
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(color)
 
             picture()
                 .aspectRatio(16/9, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(color, lineWidth: 2))
-                .padding(.horizontal, 14)
-                .padding(.bottom, 14)
+                .overlay(Rectangle().stroke(color, lineWidth: 2))
+                .padding(6)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
-/// How Preview becomes Program: style and fader on the left, Auto and Cut in the
-/// middle under both pictures, Fade to Black on its own at the right.
-struct TakeBar: View {
+/// How Preview becomes Program, between the two pictures:
+/// style and length, Cut, Auto, the manual fader, then FTB on its own at the bottom.
+struct TransitionColumn: View {
+    static let width: CGFloat = 150
+
     @ObservedObject var appState: AppState
 
-    /// Cut has its own button, so it isn't offered as a style. A setup saved with
-    /// another style still shows it, so the menu never misreports what Auto will do.
-    private var styles: [TransitionType] {
-        let standard: [TransitionType] = [.fade, .wipeLeft, .wipeRight, .slideLeft, .zoom]
-        return standard.contains(appState.transition.type) ? standard : standard + [appState.transition.type]
-    }
+    private static let styles: [(type: TransitionType, name: String)] = [
+        (.fade, "Mix"), (.slideLeft, "Slide"), (.wipeLeft, "Wipe ←"), (.wipeRight, "Wipe →"), (.zoom, "Zoom")
+    ]
 
     private var durations: [Double] {
         let standard: [Double] = [250, 500, 750, 1000, 1500, 2000]
@@ -94,79 +95,71 @@ struct TakeBar: View {
             ? standard : (standard + [appState.transition.durationMs]).sorted()
     }
 
-    private func styleName(_ type: TransitionType) -> String {
-        type == .fade ? "Dissolve" : type.rawValue
-    }
+    private func seconds(_ ms: Double) -> String { "\((ms / 1000).formatted()) s" }
 
     var body: some View {
         let isAuto = appState.transition.isAutoRunning
         let isReady = appState.previewInput != nil
+        let current = appState.transition.type
+        // Also names a style from an older setup that has no key, so AUTO never surprises.
+        let currentName = Self.styles.first { $0.type == current }?.name ?? current.rawValue
 
-        HStack(spacing: 16) {
-            HStack(spacing: 8) {
-                Picker("Transition", selection: $appState.transition.type) {
-                    ForEach(styles) { Text(styleName($0)).tag($0) }
+        VStack(spacing: 6) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible())], spacing: 4) {
+                ForEach(Self.styles, id: \.type) { style in
+                    Button(style.name) { appState.transition.type = style.type }
+                        .buttonStyle(.consoleKey(lit: current == style.type ? BroadcastColors.overlayAmber : nil,
+                                                 height: 26, fillsWidth: true))
+                        .help("Use \(style.name) for Auto and the fader")
+                        .accessibilityAddTraits(current == style.type ? .isSelected : [])
                 }
-                .labelsHidden()
-                .fixedSize()
-                .help("The transition Auto and the fader use")
-
-                Picker("Length", selection: $appState.transition.durationMs) {
-                    ForEach(durations, id: \.self) { ms in
-                        Text("\((ms / 1000).formatted()) s").tag(ms)
+                Menu {
+                    Picker("Length", selection: $appState.transition.durationMs) {
+                        ForEach(durations, id: \.self) { Text(seconds($0)).tag($0) }
                     }
+                    .pickerStyle(.inline)
+                } label: {
+                    Text("\(seconds(appState.transition.durationMs)) ▾").monospacedDigit()
                 }
-                .labelsHidden()
-                .fixedSize()
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(.consoleKey(height: 26, fillsWidth: true))
                 .help("How long Auto takes")
-
-                TBarSlider(progress: $appState.tBarPosition) { appState.performCut() }
-                    .frame(minWidth: 70, maxWidth: 200)
-                    .help("Drag right to bring Preview in by hand")
             }
             .disabled(isAuto || !isReady)
-            .frame(maxWidth: .infinity, alignment: .leading)
 
-            HStack(spacing: 10) {
-                Button(action: { appState.performAutoTransition() }) {
-                    Text("Auto").frame(minWidth: 70)
-                }
-                .buttonStyle(.bordered)
-                .disabled(isAuto || !isReady)
-                .help("Bring Preview in with the chosen transition (⌘F)")
-
-                Button(action: { appState.performCut() }) {
-                    HStack(spacing: 8) {
-                        Text("Cut").fontWeight(.semibold)
-                        Text("space").font(AetherType.ui(11)).opacity(0.75)
-                    }
-                    .frame(minWidth: 110)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(BroadcastColors.programRed)
+            Button { appState.performCut() } label: { Text("CUT") }
+                .buttonStyle(.consoleKey(lit: BroadcastColors.programRed, height: 46, fillsWidth: true, fontSize: 20))
                 .disabled(!isReady)
                 .help("Swap Preview and Program right away (Space)")
-            }
-            .fixedSize()
+                .accessibilityLabel("Cut")
 
-            Group {
-                if appState.isFTB {
-                    Button("Bring Picture Back") { toggleFTB() }
-                        .buttonStyle(.borderedProminent)
-                        .tint(BroadcastColors.programRed)
-                } else {
-                    Button("Fade to Black") { toggleFTB() }
-                        .buttonStyle(.bordered)
+            Button { appState.performAutoTransition() } label: {
+                VStack(spacing: 0) {
+                    Text("AUTO").font(.system(size: 16, weight: .bold))
+                    Text("\(currentName) · \(seconds(appState.transition.durationMs))")
+                        .font(.system(size: 12, weight: .medium))
+                        .monospacedDigit()
                 }
             }
-            .fixedSize()
-            .help("Fade all of Program to black and back (⇧⌘B)")
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            .buttonStyle(.consoleKey(lit: isAuto ? BroadcastColors.overlayAmber : nil, height: 42, fillsWidth: true))
+            .disabled(isAuto || !isReady)
+            .help("Bring Preview in with the chosen transition (⌘F)")
+
+            TBarSlider(progress: $appState.tBarPosition) { appState.performCut() }
+                .frame(minHeight: 36, maxHeight: 150)
+                .disabled(isAuto || !isReady)
+                .help("Pull down to bring Preview in by hand")
+
+            Button(action: toggleFTB) { Text("FTB") }
+                .buttonStyle(.consoleKey(lit: appState.isFTB ? BroadcastColors.programRed : nil,
+                                         height: 34, fillsWidth: true, fontSize: 15))
+                .help(appState.isFTB ? "Bring the picture back (⇧⌘B)" : "Fade to black: fade all of Program out (⇧⌘B)")
+                .accessibilityLabel(appState.isFTB ? "Bring picture back from black" : "Fade to black")
         }
-        .controlSize(.large)
-        .padding(.horizontal, 14)
-        .frame(height: 56)
-        .background(BroadcastColors.panelBg)
+        .padding(8)
+        .frame(maxHeight: .infinity)
+        .background(BroadcastColors.surfaceBg)
     }
 
     private func toggleFTB() {
@@ -321,7 +314,7 @@ public struct InputRendererView: View {
                             Color.black
                         }
                     } else if let url = input.fileURL, let player = VideoPlayerEngine.shared.player(for: input.id, url: url) {
-                        VideoFilePlayerRepresentable(player: player)
+                        VideoFilePlayerRepresentable(player: player, fill: input.aspectRatioMode == .fill)
                     } else {
                         MotionBackgroundView(pattern: .celestialNebula, animated: true)
                     }
@@ -349,10 +342,16 @@ public struct InputRendererView: View {
                     }
                     
                 case .solidColor:
-                    Color(red: 0.05, green: 0.05, blue: 0.08)
+                    Color.black
                     
                 case .webUrl:
-                    WebVideoPlayerView(urlString: input.webURLString, isMuted: input.isMuted)
+                    // Web pages can't be drawn off-screen: SwiftUI would send a bright yellow
+                    // "unavailable" frame to the stream, so send black instead.
+                    if isOffscreenRender {
+                        Color.black
+                    } else {
+                        WebVideoPlayerView(urlString: input.webURLString, isMuted: input.isMuted)
+                    }
                 }
             }
             .scaleEffect(input.zoom)

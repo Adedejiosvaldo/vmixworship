@@ -140,13 +140,17 @@ public final class VideoPlayerEngine: ObservableObject {
 
 public struct VideoFilePlayerRepresentable: NSViewRepresentable {
     public let player: AVPlayer
+    public var fill = true
     
     public func makeNSView(context: Context) -> AVPlayerNSView {
-        AVPlayerNSView(player: player)
+        let view = AVPlayerNSView(player: player)
+        view.playerLayer?.videoGravity = fill ? .resizeAspectFill : .resizeAspect
+        return view
     }
     
     public func updateNSView(_ nsView: AVPlayerNSView, context: Context) {
         nsView.playerLayer?.player = player
+        nsView.playerLayer?.videoGravity = fill ? .resizeAspectFill : .resizeAspect
     }
 }
 

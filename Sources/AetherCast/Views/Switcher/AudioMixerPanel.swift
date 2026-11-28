@@ -25,7 +25,6 @@ public struct AudioMixerPanel: View {
 
                     ForEach(audio.channels) { channel in
                         Rectangle().fill(BroadcastColors.borderSubtle).frame(height: 1)
-                            .padding(.leading, 14)
                         AudioRow(
                             name: channel.name,
                             detail: channel.audioFollowVideo ? "On only while its input is live" : nil,
@@ -81,25 +80,24 @@ private struct AudioRow: View {
                 Spacer(minLength: 4)
 
                 if let isSolo {
-                    Toggle("Solo", isOn: isSolo)
-                        .toggleStyle(.button)
-                        .tint(BroadcastColors.overlayAmber)
+                    Button("SOLO") { isSolo.wrappedValue.toggle() }
+                        .buttonStyle(.consoleKey(lit: isSolo.wrappedValue ? BroadcastColors.overlayAmber : nil))
                         .help("Hear only this source (and any others on Solo)")
+                        .accessibilityLabel("Solo \(name)")
+                        .accessibilityValue(isSolo.wrappedValue ? "On" : "Off")
                 }
-                Toggle(isMuted ? "Muted" : "Mute", isOn: $isMuted)
-                    .toggleStyle(.button)
-                    .tint(BroadcastColors.programRed)
+                Button("MUTE") { isMuted.toggle() }
+                    .buttonStyle(.consoleKey(lit: isMuted ? BroadcastColors.programRed : nil))
                     .help(isMuted ? "Turn \(name) back on" : "Mute \(name)")
+                    .accessibilityLabel("Mute \(name)")
+                    .accessibilityValue(isMuted ? "On" : "Off")
             }
-            .controlSize(.regular)
 
             HStack(spacing: 10) {
-                VStack(spacing: 4) {
-                    Slider(value: $volume, in: 0.0...1.25)
-                        .controlSize(.small)
-                        .accessibilityLabel("\(name) volume")
-                    LevelBar(level: left)
-                    LevelBar(level: right)
+                VStack(spacing: 3) {
+                    ConsoleFader(label: "\(name) volume", value: $volume, range: 0...1.25)
+                    ConsoleMeter(level: left)
+                    ConsoleMeter(level: right)
                 }
                 .opacity(isMuted ? 0.45 : 1)
                 Text("\(Int((volume * 100).rounded()))%")
@@ -109,26 +107,7 @@ private struct AudioRow: View {
                     .frame(width: 50, alignment: .trailing)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-    }
-}
-
-/// One thin level bar. Turns amber when loud and red when it is about to distort.
-private struct LevelBar: View {
-    let level: Float
-
-    var body: some View {
-        GeometryReader { geo in
-            let value = CGFloat(min(max(level, 0), 1))
-            ZStack(alignment: .leading) {
-                Capsule().fill(BroadcastColors.track)
-                Capsule()
-                    .fill(value > 0.9 ? BroadcastColors.vuRed : (value > 0.7 ? BroadcastColors.vuYellow : BroadcastColors.vuGreen))
-                    .frame(width: geo.size.width * value)
-            }
-        }
-        .frame(height: 4)
-        .accessibilityHidden(true)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 10)
     }
 }

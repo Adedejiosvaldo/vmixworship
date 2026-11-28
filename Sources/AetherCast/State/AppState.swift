@@ -287,14 +287,22 @@ public final class AppState: ObservableObject {
         if inputs.count == 1 {
             programInputIndex = 1
             previewInputIndex = 1
+        } else if inputs.count == 2 {
+            // With one input, Preview and Program are the same, so Cut would do nothing.
+            previewInputIndex = 2
         } else if !preservePreview {
-            if inputs.count == 2 {
-                previewInputIndex = 2
-            } else {
-                selectPreviewInput(newInput.channelIndex)
-            }
+            selectPreviewInput(newInput.channelIndex)
         }
         triggerAutoSave()
+    }
+
+    /// "Slides", then "Slides 2", "Slides 3"…
+    public func uniqueInputName(_ name: String) -> String {
+        let taken = Set(inputs.map(\.name))
+        guard taken.contains(name) else { return name }
+        var number = 2
+        while taken.contains("\(name) \(number)") { number += 1 }
+        return "\(name) \(number)"
     }
     
     /// Adds dropped video and image files as inputs. Returns how many were added.

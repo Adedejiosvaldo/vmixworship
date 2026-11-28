@@ -1,28 +1,6 @@
 import SwiftUI
 
-/// Header shared by the Switcher's panels.
-struct SwitcherSectionHeader<Trailing: View>: View {
-    let title: String
-    @ViewBuilder let trailing: () -> Trailing
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text(title)
-                    .font(AetherType.ui(13, .semibold))
-                    .foregroundColor(BroadcastColors.textPrimary)
-                Spacer(minLength: 8)
-                trailing()
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 48)
-            .background(BroadcastColors.panelBg)
-            Rectangle().fill(BroadcastColors.borderSubtle).frame(height: 1)
-        }
-    }
-}
-
-/// Everything that can sit on top of Program, each with an on/off switch.
+/// Everything that can sit on top of Program, each with a key that lights when it is on air.
 struct OverlaysPanel: View {
     @ObservedObject var appState: AppState
     @ObservedObject var fusion: FusionEngine
@@ -36,10 +14,10 @@ struct OverlaysPanel: View {
         VStack(spacing: 0) {
             SwitcherSectionHeader(title: "Overlays") {
                 Button("Graphics…") { isGraphicsManagerOpen = true }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.consoleKey())
                     .help("Create name straps, logos and other graphics")
                 Button("Clear All") { appState.clearAllOverlays() }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.consoleKey())
                     .disabled(!anythingOn)
                     .help("Take every overlay off Program (Esc)")
             }
@@ -90,7 +68,7 @@ struct OverlaysPanel: View {
             .tint(BroadcastColors.textPrimary)
             .fixedSize()
             .disabled(appState.inputs.isEmpty)
-            .help("Choosing an input doesn't put it on air. The switch does.")
+            .help("Choosing an input doesn't put it on air. The ON key does.")
         }
     }
 
@@ -108,14 +86,14 @@ struct OverlaysPanel: View {
                     .foregroundColor(BroadcastColors.textMuted)
             }
             Spacer(minLength: 8)
-            Toggle(name, isOn: Binding(get: { isOn }, set: { _ in toggle() }))
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .labelsHidden()
-                .tint(BroadcastColors.overlayAmber)
+            Button(action: toggle) { Text(isOn ? "ON" : "OFF").frame(width: 34) }
+                .buttonStyle(.consoleKey(lit: isOn ? BroadcastColors.overlayAmber : nil, height: 30))
                 .disabled(!isEnabled)
+                .help(isOn ? "Take \(name) off Program" : "Put \(name) on Program")
+                .accessibilityLabel(name)
+                .accessibilityValue(isOn ? "On" : "Off")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
     }
 }

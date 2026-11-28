@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Manual transition fader: drag left to right to bring Preview onto Program.
+/// Manual transition fader: pull down to bring Preview onto Program.
 /// Only the handle drags, and it moves by how far you drag, so a stray click on
 /// the track can never jump the live picture.
 public struct TBarSlider: View {
@@ -9,7 +9,7 @@ public struct TBarSlider: View {
     @State private var dragStart: Double?
     @Environment(\.isEnabled) private var isEnabled
 
-    private let handleWidth: CGFloat = 18
+    private let handleHeight: CGFloat = 20
 
     public init(progress: Binding<Double>, onComplete: @escaping () -> Void) {
         self._progress = progress
@@ -18,29 +18,41 @@ public struct TBarSlider: View {
 
     public var body: some View {
         GeometryReader { geo in
-            let travel = max(1, geo.size.width - handleWidth)
-            let x = CGFloat(progress) * travel
+            let travel = max(1, geo.size.height - handleHeight)
+            let y = CGFloat(progress) * travel
 
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(BroadcastColors.track)
-                    .frame(height: 4)
-                Capsule()
+            ZStack(alignment: .top) {
+                // Notches every quarter
+                VStack(spacing: 0) {
+                    ForEach(0..<5, id: \.self) { notch in
+                        if notch > 0 { Spacer(minLength: 0) }
+                        Rectangle()
+                            .fill(BroadcastColors.borderBright)
+                            .frame(width: notch % 2 == 0 ? 90 : 70, height: 1)
+                    }
+                }
+                .padding(.vertical, handleHeight / 2)
+                Rectangle()
+                    .fill(BroadcastColors.canvasBg)
+                    .frame(width: 8)
+                    .overlay(Rectangle().stroke(BroadcastColors.borderBright, lineWidth: 1))
+                Rectangle()
                     .fill(BroadcastColors.programRed)
-                    .frame(width: progress > 0 ? x + handleWidth / 2 : 0, height: 4)
+                    .frame(width: 8, height: progress > 0 ? y + handleHeight / 2 : 0)
 
-                RoundedRectangle(cornerRadius: 5)
+                RoundedRectangle(cornerRadius: 2)
                     .fill(BroadcastColors.textPrimary)
-                    .frame(width: handleWidth, height: 26)
+                    .overlay(Rectangle().fill(BroadcastColors.canvasBg).frame(height: 2).padding(.horizontal, 10))
+                    .frame(width: 74, height: handleHeight)
                     .opacity(isEnabled ? 1 : 0.5)
                     .contentShape(Rectangle())
-                    .offset(x: x)
+                    .offset(y: y)
                     .gesture(
                         DragGesture(minimumDistance: 1, coordinateSpace: .global)
                             .onChanged { value in
                                 let start = dragStart ?? progress
                                 dragStart = start
-                                progress = max(0, min(1, start + Double(value.translation.width / travel)))
+                                progress = max(0, min(1, start + Double(value.translation.height / travel)))
                             }
                             .onEnded { _ in
                                 dragStart = nil
@@ -53,9 +65,8 @@ public struct TBarSlider: View {
                             }
                     )
             }
-            .frame(maxHeight: .infinity)
+            .frame(maxWidth: .infinity)
         }
-        .frame(height: 28)
         .accessibilityElement()
         .accessibilityLabel("Manual transition")
         .accessibilityValue("\(Int(progress * 100)) percent")

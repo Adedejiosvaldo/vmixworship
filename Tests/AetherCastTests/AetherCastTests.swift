@@ -587,6 +587,47 @@ struct AetherCastTests {
         }
     }
 
+    @Test("Adding inputs: unique names, a useful Preview, and Preview left alone after that")
+    @MainActor
+    func testAddingInputs() {
+        let state = AppState()
+        state.newSetup()
+        for _ in 1...3 {
+            state.addInput(VideoInput(channelIndex: 0, name: state.uniqueInputName("Slides"), type: .colorBars), preservePreview: true)
+        }
+        #expect(state.inputs.map(\.name) == ["Slides", "Slides 2", "Slides 3"])
+        #expect(state.inputs.map(\.channelIndex) == [1, 2, 3])
+        #expect(state.programInputIndex == 1)
+        #expect(state.previewInputIndex == 2)
+    }
+
+    @Test("Web links: accepts real addresses, fixes a missing https, rejects the rest")
+    func testWebInputLink() {
+        #expect(WebInputLink.normalized(" https://youtu.be/abc ") == "https://youtu.be/abc")
+        #expect(WebInputLink.normalized("youtube.com/watch?v=abc") == "https://youtube.com/watch?v=abc")
+        #expect(WebInputLink.normalized("") == nil)
+        #expect(WebInputLink.normalized("hello") == nil)
+        #expect(WebInputLink.normalized("amazing grace video") == nil)
+        #expect(WebInputLink.normalized("file:///etc/hosts") == nil)
+        #expect(WebInputLink.normalized("javascript:alert(1)") == nil)
+    }
+
+    @Test("Web and Black inputs go out as pure black, never a yellow placeholder")
+    @MainActor
+    func testWebAndBlackOutput() throws {
+        for type in [InputType.webUrl, .solidColor] {
+            let input = VideoInput(channelIndex: 1, name: "Out", type: type, webURLString: "about:blank")
+            let renderer = ImageRenderer(content: InputRendererView(input: input, appState: .shared, isProgramBus: true)
+                .frame(width: 320, height: 180)
+                .environment(\.isOffscreenRender, true))
+            let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+            for (x, y) in [(5, 5), (160, 90), (300, 170)] {
+                let color = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                #expect(max(color.redComponent, color.greenComponent, color.blueComponent) < 0.01)
+            }
+        }
+    }
+
     @Test("Composer: blank line splits slides, [Label] and section names name them, round-trips")
     func testComposer() {
         let text = "Verse 1\nAmazing grace\nhow sweet\n\n[Chorus]\nMy chains are gone\n\nBridge:\n\nThe earth shall soon\n\nplain block"

@@ -1,570 +1,320 @@
 import SwiftUI
+import AppKit
 
+/// One input's settings beside a large live picture. Every control here changes
+/// the real output; anything that doesn't apply to this kind of input isn't shown.
 public struct InputSettingsSheet: View {
     @Binding public var input: VideoInput
     @ObservedObject public var appState: AppState
     @Environment(\.dismiss) private var dismiss
-    
-    @State private var activeTab: Int = 0
-    
+
+    /// Edited separately so a half-typed link never reloads the picture.
+    @State private var webLink: String
+    @State private var isConfirmingRemoval = false
+
     public init(input: Binding<VideoInput>, appState: AppState) {
         self._input = input
         self.appState = appState
+        _webLink = State(initialValue: input.wrappedValue.webURLString ?? "")
     }
-    
+
+    private var isLive: Bool { appState.programInput?.id == input.id }
+
+    /// Only these kinds have a picture shape of their own to fit or fill.
+    private var canFill: Bool {
+        [.camera, .screen, .ndi, .videoFile, .image].contains(input.type)
+    }
+
+    private var hasSource: Bool {
+        [.camera, .screen, .ndi, .webUrl, .motionLoop].contains(input.type) || input.fileURL != nil
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
-            // Header bar
-            HStack {
-                HStack(spacing: 6) {
-                    Image(systemName: "gearshape.2.fill")
-                        .foregroundColor(BroadcastColors.textSecondary)
-                    Text("INPUT SETTINGS: [CH \(input.channelIndex)] \(input.name.uppercased())")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.white)
-                }
-                
-                Spacer()
-                
-                Button("Done") {
-                    dismiss()
-                }
-                .font(.system(size: 12, weight: .bold))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 4)
-                .background(BroadcastColors.cardBg)
-                .foregroundColor(BroadcastColors.textPrimary)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 4)
-                        .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-                )
-                .buttonStyle(.plain)
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                TextField("Name", text: $input.name, prompt: Text("Name this input"))
+                    .textFieldStyle(.plain)
+                    .font(AetherType.content(22, .semibold))
+                    .foregroundColor(BroadcastColors.textPrimary)
+                Text("Input \(input.channelIndex) · \(input.type.title)")
+                    .font(AetherType.ui(13))
+                    .foregroundColor(BroadcastColors.textMuted)
+                    .lineLimit(1)
+                    .fixedSize()
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(BroadcastColors.surfaceBg)
-            
-            Divider().background(BroadcastColors.borderMedium)
-            
-            // Tab Strip
-            HStack(spacing: 4) {
-                TabPill(title: "General", icon: "info.circle", isSelected: activeTab == 0) { activeTab = 0 }
-                TabPill(title: "Color Adjust", icon: "slider.horizontal.3", isSelected: activeTab == 1) { activeTab = 1 }
-                TabPill(title: "Position & Framing", icon: "aspectratio", isSelected: activeTab == 2) { activeTab = 2 }
-                TabPill(title: "Audio Routing", icon: "waveform", isSelected: activeTab == 3) { activeTab = 3 }
-                TabPill(title: "Chroma Key", icon: "person.crop.rectangle.fill", isSelected: activeTab == 4) { activeTab = 4 }
-                Spacer()
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(BroadcastColors.panelBg)
-            
-            Divider().background(BroadcastColors.borderSubtle)
-            
-            // Body Content
-            HStack(alignment: .top, spacing: 14) {
-                // Left 40%: Real-Time Live Inspector Preview
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("PREVIEW")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textMuted)
-                    
+            .padding(.horizontal, 22)
+            .padding(.vertical, 18)
+
+            Divider()
+
+            HStack(alignment: .top, spacing: 0) {
+                VStack(alignment: .leading, spacing: 12) {
                     ZStack {
                         Color.black
                         InputRendererView(input: input, appState: appState, isProgramBus: false)
                     }
                     .aspectRatio(16/9, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(BroadcastColors.borderBright, lineWidth: 1.5)
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(isLive ? BroadcastColors.programRed : BroadcastColors.borderMedium, lineWidth: isLive ? 2 : 1)
                     )
-                    
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack {
-                            Text("Resolution:")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(BroadcastColors.textMuted)
-                            Spacer()
-                            Text("\(Int(input.resolution.width)) x \(Int(input.resolution.height))")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(BroadcastColors.textPrimary)
-                        }
-                        
-                        HStack {
-                            Text("Frame Rate:")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(BroadcastColors.textMuted)
-                            Spacer()
-                            Text(String(format: "%.1f FPS", input.fps))
-                                .monospacedDigit()
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(BroadcastColors.textSecondary)
-                        }
-                        
-                        HStack {
-                            Text("Type:")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(BroadcastColors.textMuted)
-                            Spacer()
-                            Text(input.type.title)
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(BroadcastColors.textSecondary)
-                        }
-                        
-                        if input.type == .camera || input.type == .screen {
-                            DeviceSourcePicker(input: $input)
-                        }
+
+                    if isLive {
+                        Text("Live now. Changes show straight away.")
+                            .font(AetherType.ui(13, .semibold))
+                            .foregroundColor(BroadcastColors.programRed)
                     }
-                    .padding(8)
-                    .background(BroadcastColors.surfaceBg)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    if input.type == .videoFile {
+                        note("Its sound plays only while it's live. Set the volume in the Audio panel.")
+                    }
+                    if input.type == .webUrl {
+                        note(WebInputLink.outputWarning, isWarning: true)
+                    }
+                    Spacer(minLength: 0)
                 }
-                .frame(width: 260)
-                
-                Divider().background(BroadcastColors.borderSubtle)
-                
-                // Right 60%: Tab Settings Controls
+                .padding(22)
+                .frame(maxWidth: .infinity)
+
+                Divider()
+
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        switch activeTab {
-                        case 0:
-                            generalSettingsTab
-                        case 1:
-                            colorAdjustSettingsTab
-                        case 2:
-                            positionSettingsTab
-                        case 3:
-                            audioSettingsTab
-                        case 4:
-                            chromaKeyTab
-                        default:
-                            EmptyView()
+                    VStack(alignment: .leading, spacing: 28) {
+                        if hasSource { sourceSection }
+                        if input.type != .webUrl {
+                            framingSection
+                            colourSection
                         }
                     }
-                    .padding(12)
+                    .padding(22)
                 }
+                .frame(width: 380)
             }
-            .padding(12)
+            .background(BroadcastColors.canvasBg)
+
+            Divider()
+
+            HStack {
+                Button("Remove Input…", role: .destructive) {
+                    if isLive { isConfirmingRemoval = true } else { remove() }
+                }
+                .buttonStyle(.bordered)
+                Spacer()
+                Button("Done") { dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.cancelAction)
+            }
+            .controlSize(.large)
+            .padding(.horizontal, 22)
+            .frame(height: 58)
         }
-        .frame(width: 720, height: 480)
-        .background(BroadcastColors.canvasBg)
-        .onDisappear {
-            appState.triggerAutoSave()
+        .frame(width: 920, height: 620)
+        .background(BroadcastColors.panelBg)
+        .confirmationDialog("Remove “\(input.name)” while it's live?", isPresented: $isConfirmingRemoval, titleVisibility: .visible) {
+            Button("Remove Live Input", role: .destructive) { remove() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Another input will go live in its place. You can undo with ⌘Z.")
         }
+        .onDisappear { appState.triggerAutoSave() }
     }
-    
-    // TAB 0: GENERAL
-    private var generalSettingsTab: some View {
+
+    private func remove() {
+        let id = input.id
+        dismiss()
+        appState.removeInput(id: id)
+    }
+
+    // MARK: Source
+
+    @ViewBuilder private var sourceSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Input Name / Label")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(BroadcastColors.textSecondary)
-                
-                TextField("Channel Name", text: $input.name)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12))
-                    .padding(6)
-                    .background(BroadcastColors.surfaceBg)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-                    )
+            heading("Source")
+
+            switch input.type {
+            case .camera, .screen, .ndi:
+                DeviceSourcePicker(input: $input)
+            case .motionLoop:
+                Picker("Background", selection: $input.motionSeed) {
+                    ForEach(motionChoices) { Text($0.shortTitle).tag($0.rawValue) }
+                }
+                .labelsHidden()
+            case .webUrl:
+                HStack(spacing: 8) {
+                    TextField("Paste a link", text: $webLink)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit(useLink)
+                    Button("Use Link", action: useLink)
+                        .buttonStyle(.bordered)
+                        .disabled(WebInputLink.normalized(webLink) == nil
+                                  || WebInputLink.normalized(webLink) == input.webURLString)
+                }
+            default:
+                EmptyView()
             }
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Channel Number Keypad Shortcut")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(BroadcastColors.textSecondary)
-                
-                Text("Assigned to Key [\(input.channelIndex)]")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(BroadcastColors.textMuted)
-            }
-            
+
             if let url = input.fileURL {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Source File Location")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textSecondary)
-                    
-                    Text(url.path)
-                        .font(.system(size: 12))
-                        .foregroundColor(BroadcastColors.textMuted)
-                        .lineLimit(2)
-                        .padding(6)
-                        .background(BroadcastColors.surfaceBg)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                let exists = FileManager.default.fileExists(atPath: url.path)
+                HStack(spacing: 10) {
+                    Text(url.lastPathComponent)
+                        .font(AetherType.ui(13))
+                        .foregroundColor(BroadcastColors.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(url.path)
+                    Spacer(minLength: 4)
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.regular)
+                        .fixedSize()
+                        .disabled(!exists)
+                }
+                if !exists {
+                    note("This file has been moved or deleted. Put it back, or remove this input and add the file again.", isWarning: true)
                 }
             }
-            
-            if input.type == .webUrl {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("YouTube / Web Stream URL")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textSecondary)
-                    
-                    HStack(spacing: 6) {
-                        TextField("Paste YouTube or Stream Link", text: Binding(
-                            get: { input.webURLString ?? "" },
-                            set: { input.webURLString = $0 }
-                        ))
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12))
-                        .padding(6)
-                        .background(BroadcastColors.surfaceBg)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4)
-                                .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-                        )
-                        
-                        Button {
-                            if let paste = NSPasteboard.general.string(forType: .string) {
-                                input.webURLString = paste.trimmingCharacters(in: .whitespacesAndNewlines)
-                            }
-                        } label: {
-                            HStack(spacing: 3) {
-                                Image(systemName: "doc.on.clipboard")
-                                Text("Paste")
-                            }
-                            .font(.system(size: 12, weight: .semibold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 6)
-                            .background(BroadcastColors.cardBg)
-                            .foregroundColor(BroadcastColors.textPrimary)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 4)
-                                    .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    
-                    if let videoId = input.youtubeVideoId {
-                        HStack(spacing: 6) {
-                            Circle().fill(Color.red).frame(width: 6, height: 6)
-                            Text("Detected YouTube Video [ID: \(videoId)]")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(BroadcastColors.textSecondary)
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(Color.red.opacity(0.1))
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                    }
-                }
-            }
-            
-            Divider().background(BroadcastColors.borderSubtle).padding(.vertical, 4)
-            
-            // Delete Input Button
-            Button(action: {
-                let idToDelete = input.id
-                dismiss()
-                appState.removeInput(id: idToDelete)
-            }) {
-                HStack(spacing: 5) {
-                    Image(systemName: "trash.fill")
-                    Text("Remove Input from Studio")
-                }
-                .font(.system(size: 12, weight: .bold))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(BroadcastColors.programRed)
-                .foregroundColor(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-            }
-            .buttonStyle(.plain)
         }
     }
-    
-    // TAB 1: COLOR ADJUSTMENTS
-    private var colorAdjustSettingsTab: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            // Brightness
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("Brightness")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textSecondary)
-                    Spacer()
-                    Text(String(format: "%.2f", input.brightness))
-                        .monospacedDigit()
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textPrimary)
-                    Button("Reset") { input.brightness = 0.0 }
-                        .font(.system(size: 12))
-                        .buttonStyle(.plain)
-                        .foregroundColor(BroadcastColors.textSecondary)
-                }
-                Slider(value: $input.brightness, in: -0.5...0.5, step: 0.02)
-                    .accentColor(BroadcastColors.accent)
-            }
-            
-            // Contrast
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("Contrast")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textSecondary)
-                    Spacer()
-                    Text(String(format: "%.2f", input.contrast))
-                        .monospacedDigit()
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textPrimary)
-                    Button("Reset") { input.contrast = 1.0 }
-                        .font(.system(size: 12))
-                        .buttonStyle(.plain)
-                        .foregroundColor(BroadcastColors.textSecondary)
-                }
-                Slider(value: $input.contrast, in: 0.5...2.0, step: 0.05)
-                    .accentColor(BroadcastColors.accent)
-            }
-            
-            // Saturation
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("Saturation")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textSecondary)
-                    Spacer()
-                    Text(String(format: "%.2f", input.saturation))
-                        .monospacedDigit()
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textPrimary)
-                    Button("Reset") { input.saturation = 1.0 }
-                        .font(.system(size: 12))
-                        .buttonStyle(.plain)
-                        .foregroundColor(BroadcastColors.textSecondary)
-                }
-                Slider(value: $input.saturation, in: 0.0...2.0, step: 0.05)
-                    .accentColor(BroadcastColors.accent)
-            }
-            
-            Divider().background(BroadcastColors.borderSubtle)
-            
-            Button("Reset All Color Corrections") {
-                input.brightness = 0.0
-                input.contrast = 1.0
-                input.saturation = 1.0
-            }
-            .font(.system(size: 12, weight: .semibold))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(BroadcastColors.cardBg)
-            .foregroundColor(BroadcastColors.textSecondary)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
-            .buttonStyle(.plain)
-        }
+
+    /// Keeps an older input's own pattern in the list, so the menu always shows the truth.
+    private var motionChoices: [SyntheticPatternType] {
+        let current = SyntheticPatternType(rawValue: input.motionSeed) ?? .celestialNebula
+        let choices = SyntheticPatternType.backgrounds
+        return choices.contains(current) ? choices : choices + [current]
     }
-    
-    // TAB 2: POSITION & FRAMING
-    private var positionSettingsTab: some View {
+
+    private func useLink() {
+        guard let link = WebInputLink.normalized(webLink) else { return }
+        webLink = link
+        input.webURLString = link
+    }
+
+    // MARK: Framing
+
+    private var isFramingChanged: Bool {
+        input.zoom != 1 || input.panX != 0 || input.panY != 0
+    }
+
+    private var framingSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            // Aspect Ratio Mode
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Aspect Ratio Handling")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(BroadcastColors.textSecondary)
-                
-                Picker("Aspect Ratio", selection: $input.aspectRatioMode) {
-                    ForEach(AspectRatioMode.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
-                    }
-                }
-                .pickerStyle(.menu)
-            }
-            
-            // Zoom / Scale
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("Digital Zoom")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textSecondary)
-                    Spacer()
-                    Text(String(format: "%.1f%%", input.zoom * 100))
-                        .monospacedDigit()
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textPrimary)
-                    Button("100%") { input.zoom = 1.0 }
-                        .font(.system(size: 12))
-                        .buttonStyle(.plain)
-                        .foregroundColor(BroadcastColors.textSecondary)
-                }
-                Slider(value: $input.zoom, in: 1.0...2.5, step: 0.05)
-                    .accentColor(BroadcastColors.accent)
-            }
-            
-            // Pan X & Y
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Pan X")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textSecondary)
-                    Slider(value: $input.panX, in: -150...150, step: 5)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Pan Y")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textSecondary)
-                    Slider(value: $input.panY, in: -150...150, step: 5)
-                }
-            }
-            
-            Button("Center Framing") {
+            heading("Framing", canReset: isFramingChanged) {
+                input.zoom = 1
                 input.panX = 0
                 input.panY = 0
-                input.zoom = 1.0
             }
-            .font(.system(size: 12, weight: .semibold))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(BroadcastColors.cardBg)
-            .foregroundColor(BroadcastColors.textSecondary)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
-            .buttonStyle(.plain)
+            if canFill {
+                Picker("Shape", selection: Binding(
+                    get: { input.aspectRatioMode == .fill },
+                    set: { input.aspectRatioMode = $0 ? .fill : .fit }
+                )) {
+                    Text("Show All").tag(false)
+                    Text("Fill Screen").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .help("Show All may leave black edges. Fill Screen trims the picture to fit.")
+            }
+            slider("Zoom", $input.zoom, 1...2.5, value: "\(Int((input.zoom * 100).rounded()))%")
+            slider("Left / right", $input.panX, -150...150, value: signed(input.panX))
+            slider("Up / down", $input.panY, -150...150, value: signed(input.panY))
         }
     }
-    
-    // TAB 3: AUDIO ROUTING
-    private var audioSettingsTab: some View {
+
+    // MARK: Colour
+
+    private var isColourChanged: Bool {
+        input.brightness != 0 || input.contrast != 1 || input.saturation != 1
+    }
+
+    private var colourSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Toggle(isOn: $input.hasAudio) {
-                Text("Enable Embedded Audio")
-                    .font(.system(size: 12, weight: .bold))
+            heading("Colour", canReset: isColourChanged) {
+                input.brightness = 0
+                input.contrast = 1
+                input.saturation = 1
+            }
+            slider("Brightness", $input.brightness, -0.5...0.5, value: signed(input.brightness * 100))
+            slider("Contrast", $input.contrast, 0.5...2, value: "\(Int((input.contrast * 100).rounded()))%")
+            slider("Colour strength", $input.saturation, 0...2, value: "\(Int((input.saturation * 100).rounded()))%")
+        }
+    }
+
+    // MARK: Building blocks
+
+    private func signed(_ value: Double) -> String {
+        let rounded = Int(value.rounded())
+        return rounded > 0 ? "+\(rounded)" : "\(rounded)"
+    }
+
+    private func heading(_ title: String, canReset: Bool = false, reset: (() -> Void)? = nil) -> some View {
+        HStack {
+            Text(title)
+                .font(AetherType.ui(13, .semibold))
+                .foregroundColor(BroadcastColors.textPrimary)
+            Spacer()
+            if let reset {
+                Button("Reset", action: reset)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(!canReset)
+                    .accessibilityLabel("Reset \(title)")
+            }
+        }
+    }
+
+    private func slider(_ title: String, _ binding: Binding<Double>, _ range: ClosedRange<Double>, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                    .foregroundColor(BroadcastColors.textSecondary)
+                Spacer()
+                Text(value)
+                    .monospacedDigit()
                     .foregroundColor(BroadcastColors.textPrimary)
             }
-            .toggleStyle(.checkbox)
-            
-            Toggle(isOn: $input.audioFollowVideo) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Audio Follows Video (AFV)")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textPrimary)
-                    Text("Automatically unmute when switched to Program and mute when taken off air")
-                        .font(.system(size: 12))
-                        .foregroundColor(BroadcastColors.textMuted)
-                }
-            }
-            .toggleStyle(.checkbox)
-            
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("Input Gain")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textSecondary)
-                    Spacer()
-                    Text(String(format: "%.1f dB", input.audioGain))
-                        .monospacedDigit()
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textPrimary)
-                }
-                Slider(value: $input.audioGain, in: -30.0...12.0, step: 0.5)
-                    .accentColor(BroadcastColors.accent)
-            }
+            .font(AetherType.ui(13))
+            Slider(value: binding, in: range)
+                .controlSize(.small)
+                .accessibilityLabel(title)
         }
     }
-    
-    // TAB 4: CHROMA KEY
-    private var chromaKeyTab: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Toggle(isOn: $input.isChromaKeyEnabled) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Enable GPU Chroma Key")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textPrimary)
-                    Text("Removes solid green or blue backdrop for transparent overlays")
-                        .font(.system(size: 12))
-                        .foregroundColor(BroadcastColors.textMuted)
-                }
-            }
-            .toggleStyle(.checkbox)
-            
-            if input.isChromaKeyEnabled {
-                HStack(spacing: 12) {
-                    Text("Preset Color:")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textSecondary)
-                    
-                    Button("Green Screen") {
-                        // Preset green
-                    }
-                    .font(.system(size: 12, weight: .bold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.green.opacity(0.8))
-                    .foregroundColor(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .buttonStyle(.plain)
-                    
-                    Button("Blue Screen") {
-                        // Preset blue
-                    }
-                    .font(.system(size: 12, weight: .bold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.blue.opacity(0.8))
-                    .foregroundColor(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .buttonStyle(.plain)
-                }
-            }
-        }
+
+    private func note(_ text: String, isWarning: Bool = false) -> some View {
+        Text(text)
+            .font(AetherType.ui(12))
+            .foregroundColor(isWarning ? BroadcastColors.overlayAmber : BroadcastColors.textMuted)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-// Tab Pill Button
-public struct TabPill: View {
-    public var title: String
-    public var icon: String
-    public var isSelected: Bool
-    public var action: () -> Void
-    
-    public var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: icon)
-                    .font(.system(size: 12))
-                Text(title)
-                    .font(.system(size: 12, weight: isSelected ? .bold : .medium))
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(isSelected ? BroadcastColors.surfaceBg : Color.clear)
-            .foregroundColor(isSelected ? .white : BroadcastColors.textMuted)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
-            .overlay(
-                RoundedRectangle(cornerRadius: 4)
-                    .stroke(isSelected ? BroadcastColors.borderMedium : Color.clear, lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-/// Lets a camera or screen input switch to another device after it was added.
+/// Switches a camera, screen or NDI input to another device after it was added.
 private struct DeviceSourcePicker: View {
     @Binding var input: VideoInput
     @ObservedObject private var hub = LiveSourceHub.shared
-    
+
+    private var devices: [(id: String, name: String)] {
+        switch input.type {
+        case .camera: return hub.cameras.map { ($0.id, $0.localizedName) }
+        case .screen: return hub.displays.map { ($0.id, $0.name) }
+        default: return hub.ndiSources.map { ($0, $0) }
+        }
+    }
+
     var body: some View {
-        Picker(input.type == .camera ? "Camera:" : "Display:", selection: Binding(
-            get: { input.deviceID ?? "" },
+        let current = input.deviceID ?? ""
+        Picker("Device", selection: Binding(
+            get: { current },
             set: { input.deviceID = $0.isEmpty ? nil : $0 }
         )) {
-            Text("Default").tag("")
-            if input.type == .camera {
-                ForEach(hub.cameras) { Text($0.localizedName).tag($0.id) }
-            } else {
-                ForEach(hub.displays) { Text($0.name).tag($0.id) }
+            if input.type != .ndi || current.isEmpty {
+                Text(input.type == .ndi ? "Choose a source" : "Default").tag("")
+            }
+            ForEach(devices, id: \.id) { Text($0.name).tag($0.id) }
+            if !current.isEmpty && !devices.contains(where: { $0.id == current }) {
+                Text("Not connected").tag(current)
             }
         }
-        .font(.system(size: 12))
+        .labelsHidden()
         .onAppear { hub.refreshDevices() }
     }
 }

@@ -79,10 +79,17 @@ public struct InputMatrixView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SwitcherSectionHeader(title: "Inputs") {
-                Picker("Show", selection: $filter) {
-                    ForEach(InputFilter.allCases) { Text($0.rawValue).tag($0) }
+                Menu {
+                    Picker("Show", selection: $filter) {
+                        ForEach(InputFilter.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Text("\(filter.rawValue) ▾")
                 }
-                .labelsHidden()
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(.consoleKey())
                 .fixedSize()
                 .help("Choose which inputs to show")
 
@@ -97,12 +104,12 @@ public struct InputMatrixView: View {
                 .foregroundColor(BroadcastColors.textMuted)
                 .help("Make the input pictures smaller or larger")
 
-                Button { isAddInputSheetOpen = true } label: { Label("Add Input", systemImage: "plus") }
-                    .buttonStyle(.bordered)
+                Button { isAddInputSheetOpen = true } label: { Text("+ Add Input") }
+                    .buttonStyle(.consoleKey())
                     .fixedSize()
 
                 Button { isSidePanelShown.toggle() } label: { Image(systemName: "sidebar.right") }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.consoleKey())
                     .help(isSidePanelShown ? "Hide overlays and audio" : "Show overlays and audio")
                     .accessibilityLabel(isSidePanelShown ? "Hide overlays and audio" : "Show overlays and audio")
             }
@@ -136,7 +143,7 @@ public struct InputMatrixView: View {
                 ) { filter = .all }
             } else {
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: tileSize), spacing: 16)], spacing: 18) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: tileSize), spacing: 6)], spacing: 6) {
                         ForEach(filteredInputs) { input in
                             InputTile(
                                 input: input,
@@ -155,7 +162,7 @@ public struct InputMatrixView: View {
                             ))
                         }
                     }
-                    .padding(14)
+                    .padding(6)
                 }
                 .frame(maxHeight: .infinity)
             }
@@ -233,21 +240,19 @@ private struct InputTile: View {
     private var isProgram: Bool { appState.programInputIndex == input.channelIndex }
     private var isPreview: Bool { appState.previewInputIndex == input.channelIndex }
 
-    private var outline: Color {
-        isProgram ? BroadcastColors.programRed : (isPreview ? BroadcastColors.previewGreen : BroadcastColors.borderMedium)
+    private var tally: Color? {
+        isProgram ? BroadcastColors.programRed : (isPreview ? BroadcastColors.previewGreen : nil)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            VStack(alignment: .leading, spacing: 0) {
-                ZStack {
-                    Color.black
-                    InputRendererView(input: input, appState: appState, isProgramBus: isProgram)
-                }
-                .aspectRatio(16/9, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 7))
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(outline, lineWidth: isProgram || isPreview ? 3 : 1))
+        let legend = tally.map(Console.legend(on:)) ?? BroadcastColors.textPrimary
+        VStack(spacing: 0) {
+            ZStack {
+                Color.black
+                InputRendererView(input: input, appState: appState, isProgramBus: isProgram)
             }
+            .aspectRatio(16/9, contentMode: .fit)
+            .clipped()
             .contentShape(Rectangle())
             .onTapGesture(count: 2) {
                 if appState.doubleClickSendsToLive {
@@ -261,47 +266,50 @@ private struct InputTile: View {
             })
             .help(appState.doubleClickSendsToLive ? "Click for Preview, double-click to go live" : "Click for Preview")
 
+            // Solid strip: red = live, green = Preview, grey = neither.
             HStack(spacing: 8) {
                 Text("\(input.channelIndex)")
                     .monospacedDigit()
-                    .font(AetherType.ui(13, .semibold))
-                    .foregroundColor(BroadcastColors.textMuted)
+                    .font(.system(size: 16, weight: .heavy))
                 Text(input.name)
-                    .font(AetherType.ui(13, isProgram || isPreview ? .semibold : .regular))
-                    .foregroundColor(isProgram || isPreview ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
+                    .font(AetherType.ui(12, .semibold))
                     .lineLimit(1)
                     .help(input.name)
                 Spacer(minLength: 4)
                 if appState.isPictureInPicture(input.id) {
-                    status("PiP", BroadcastColors.overlayAmber)
+                    Text("PIP")
+                        .font(.system(size: 12, weight: .heavy))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 4)
+                        .background(BroadcastColors.overlayAmber)
+                        .fixedSize()
                 }
-                if isProgram {
-                    status("Live", BroadcastColors.programRed)
-                } else if isPreview {
-                    status("Preview", BroadcastColors.previewGreen)
+                if isProgram || isPreview {
+                    Text(isProgram ? "LIVE" : "PVW")
+                        .font(.system(size: 12, weight: .heavy))
+                        .fixedSize()
+                        .accessibilityLabel(isProgram ? "Live" : "Preview")
                 }
                 Menu { actions } label: {
                     Image(systemName: "ellipsis")
-                        .foregroundColor(BroadcastColors.textSecondary)
                         .frame(width: 24, height: 24)
                         .contentShape(Rectangle())
                 }
                 .menuStyle(.borderlessButton)
-                .tint(BroadcastColors.textPrimary)
                 .menuIndicator(.hidden)
+                .tint(legend)
                 .fixedSize()
                 .help("More for \(input.name)")
                 .accessibilityLabel("More for \(input.name)")
             }
+            .foregroundColor(legend)
+            .padding(.horizontal, 8)
+            .frame(height: 32)
+            .background(tally ?? BroadcastColors.cardBg)
         }
+        .overlay(Rectangle().strokeBorder(tally ?? BroadcastColors.borderBright, lineWidth: tally == nil ? 1 : 3)
+            .allowsHitTesting(false))
         .contextMenu { actions }
-    }
-
-    private func status(_ text: String, _ color: Color) -> some View {
-        Text(text)
-            .font(AetherType.ui(12, .semibold))
-            .foregroundColor(color)
-            .fixedSize()
     }
 
     @ViewBuilder private var actions: some View {

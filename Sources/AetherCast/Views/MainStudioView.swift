@@ -58,29 +58,29 @@ public struct MainStudioView: View {
         }
     }
 
-    // TAB 0: SWITCHER — pictures, take bar, then inputs beside overlays and audio
+    // TAB 0: SWITCHER — Preview, transitions, Program, then inputs beside overlays and audio
     private var liveStudioWorkspace: some View {
         GeometryReader { geo in
             // As tall as two 16:9 pictures need, but always leaving room for the inputs.
-            let fullHeight = (geo.size.width / 2 - 28) * 9 / 16 + 54
+            let fullHeight = ((geo.size.width - TransitionColumn.width) / 2 - 12) * 9 / 16 + 42
             VStack(spacing: 0) {
                 DualBusView(appState: appState)
-                    .frame(height: max(160, min(fullHeight, geo.size.height * 0.46)))
+                    .frame(height: max(310, min(fullHeight, geo.size.height * 0.5)))
 
-                Rectangle().fill(BroadcastColors.borderSubtle).frame(height: 1)
-                TakeBar(appState: appState)
-                Rectangle().fill(BroadcastColors.borderSubtle).frame(height: 1)
+                Rectangle().fill(BroadcastColors.borderBright).frame(height: 1)
 
                 HStack(spacing: 0) {
                     InputMatrixView(appState: appState)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                     if isSwitcherSidePanelShown {
-                        Rectangle().fill(BroadcastColors.borderSubtle).frame(width: 1)
+                        Rectangle().fill(BroadcastColors.borderBright).frame(width: 1)
                         ScrollView {
-                            OverlaysPanel(appState: appState, fusion: appState.fusion)
-                            Rectangle().fill(BroadcastColors.borderSubtle).frame(height: 1)
-                            AudioMixerPanel(audio: appState.audio)
+                            VStack(spacing: 0) {
+                                OverlaysPanel(appState: appState, fusion: appState.fusion)
+                                Rectangle().fill(BroadcastColors.borderBright).frame(height: 1)
+                                AudioMixerPanel(audio: appState.audio)
+                            }
                         }
                         .frame(width: 350)
                         .background(BroadcastColors.canvasBg)

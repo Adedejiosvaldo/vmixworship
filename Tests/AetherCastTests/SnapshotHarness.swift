@@ -96,7 +96,18 @@ func testSnapshotHarness() throws {
         }
     }
 
-    try renderSnapshot("add-input", width: 660, height: 440) { AddInputSheet(appState: state) }
+    func renderInputSheets(_ suffix: String) throws {
+        try renderSnapshot("add-input\(suffix)", width: 920, height: 660) { AddInputSheet(appState: state) }
+        try renderSnapshot("input-settings\(suffix)", width: 920, height: 620) {
+            InputSettingsSheet(input: .constant(state.inputs[0]), appState: state)
+        }
+    }
+    try renderInputSheets("")
+    for theme in [AppTheme.dark, .light] {
+        AppTheme.apply(theme)
+        try renderInputSheets("-\(theme.rawValue)")
+    }
+    AppTheme.apply(.sanctuary)
 
     try renderSnapshot("item-editor", width: 1080, height: 740) {
         ScheduleItemEditor(fusion: state.fusion, target: .new)
