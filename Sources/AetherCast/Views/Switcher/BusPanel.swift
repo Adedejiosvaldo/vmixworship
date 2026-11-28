@@ -5,16 +5,17 @@ import SwiftUI
 struct BusPanel: View {
     @ObservedObject var appState: AppState
     let keyHeight: CGFloat
+    let overlayWidth: CGFloat
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
             buses
             OverlayKeys(appState: appState, keyHeight: keyHeight)
-                .frame(width: 330)
+                .frame(width: overlayWidth)
         }
         .padding(8)
         .frame(height: Self.height(keyHeight: keyHeight))
-        .background(Console.panel)
+        .consolePlate()
     }
 
     /// Two rows of keys, the gap between them and the padding around them.
@@ -23,17 +24,19 @@ struct BusPanel: View {
     private var buses: some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Program").frame(height: keyHeight)
-                Text("Preview").frame(height: keyHeight)
+                Text("PGM").foregroundColor(Console.redLine).frame(height: keyHeight).accessibilityLabel("Program row")
+                Text("PRV").foregroundColor(Console.greenLine).frame(height: keyHeight).accessibilityLabel("Preview row")
             }
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundColor(BroadcastColors.textSecondary)
+            .font(.system(size: 12, weight: .bold))
             .fixedSize()
 
             GeometryReader { geo in
-                // A full row even with few inputs, like a real panel. More than fit: it scrolls.
+                // A full row even with few inputs, like a real panel. When there are more
+                // than fit it scrolls, and half of the next key shows so that's obvious.
                 let slots = max(8, appState.inputs.count, Int((geo.size.width + 4) / 100))
-                let width = min(110, max(58, (geo.size.width - CGFloat(slots - 1) * 4) / CGFloat(slots)))
+                let fitted = (geo.size.width - CGFloat(slots - 1) * 4) / CGFloat(slots)
+                let shown = CGFloat(Int(geo.size.width / 62))
+                let width = fitted >= 58 ? min(110, fitted) : (geo.size.width - shown * 4) / (shown + 0.5)
                 ScrollView(.horizontal, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 4) {
                         row(slots: slots, width: width, isProgram: true)
@@ -70,8 +73,8 @@ struct BusPanel: View {
                     .accessibilityLabel("\(isProgram ? "Program" : "Preview") \(index + 1), \(input.name)")
                     .accessibilityAddTraits(isOn ? .isSelected : [])
                 } else {
-                    Rectangle()
-                        .fill(Console.key.opacity(0.35))
+                    RoundedRectangle(cornerRadius: Console.corner)
+                        .fill(Console.well)
                         .frame(width: width, height: keyHeight)
                         .accessibilityHidden(true)
                 }
@@ -98,7 +101,7 @@ private struct OverlayKeys: View {
                         pictureInPicture(overlay)
                     } else {
                         Button(overlay.name) { appState.toggleOverlay(overlay.id) }
-                            .buttonStyle(.consoleKey(lit: overlay.isActive ? Console.yellow : nil,
+                            .buttonStyle(.consoleKey(lit: overlay.isActive ? Console.amber : nil,
                                                      height: keyHeight, fillsWidth: true))
                             .help("Show the live song or verse over Program")
                             .accessibilityValue(overlay.isActive ? "On" : "Off")
@@ -111,7 +114,7 @@ private struct OverlayKeys: View {
                         HStack(spacing: 4) {
                             ForEach(appState.graphics) { graphic in
                                 Button(graphic.name) { appState.toggleGraphic(graphic.id) }
-                                    .buttonStyle(.consoleKey(lit: graphic.isOnAir ? Console.yellow : nil, height: keyHeight))
+                                    .buttonStyle(.consoleKey(lit: graphic.isOnAir ? Console.amber : nil, height: keyHeight))
                                     .help(graphic.autoOffSeconds.map { "Turns off after \($0) seconds" } ?? "Click to show or hide")
                                     .accessibilityValue(graphic.isOnAir ? "On" : "Off")
                             }
@@ -141,7 +144,7 @@ private struct OverlayKeys: View {
                     Text(assigned?.name ?? "Choose input").font(.system(size: 11))
                 }
             }
-            .buttonStyle(.consoleKey(lit: overlay.isActive ? Console.yellow : nil, height: keyHeight, fillsWidth: true))
+            .buttonStyle(.consoleKey(lit: overlay.isActive ? Console.amber : nil, height: keyHeight, fillsWidth: true))
             .disabled(assigned == nil)
             .help("Show picture-in-picture over Program")
             .accessibilityLabel("Picture-in-picture, \(assigned?.name ?? "no input chosen")")

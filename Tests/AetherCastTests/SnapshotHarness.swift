@@ -144,6 +144,25 @@ func testSnapshotHarness() throws {
     AppTheme.apply(.dark)
     try renderSnapshot("switcher-few", width: 1728, height: 1050) { MainStudioView(appState: state) }
     try renderSnapshot("switcher-few-small", width: 1024, height: 680) { MainStudioView(appState: state) }
+    state.inputs = allInputs
+
+    // A busy moment: transition half way, FTB, overlays on air, a graphic, a mute, 14 inputs with long names.
+    let calm = (state.overlays, state.graphics, state.audio.isMasterMuted)
+    state.inputs = allInputs + (6...14).map { VideoInput(channelIndex: $0, name: "Balcony Wide Camera \($0)", type: .colorBars) }
+    state.assignPictureInPicture(inputId: state.inputs[2].id)
+    state.togglePictureInPicture(inputId: state.inputs[2].id)
+    var strap = Graphic.newLowerThird()
+    strap.autoOffSeconds = nil
+    strap.isOnAir = true
+    state.graphics = [strap]
+    state.audio.isMasterMuted = true
+    state.isFTB = true
+    state.tBarPosition = 0.5
+    try renderSnapshot("switcher-busy", width: 1728, height: 1050) { MainStudioView(appState: state) }
+    try renderSnapshot("switcher-busy-small", width: 1024, height: 680) { MainStudioView(appState: state) }
+    state.tBarPosition = 0
+    state.isFTB = false
+    (state.overlays, state.graphics, state.audio.isMasterMuted) = calm
     AppTheme.apply(.sanctuary)
     state.inputs = allInputs
 }

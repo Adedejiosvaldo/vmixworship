@@ -36,11 +36,12 @@ public struct AudioMixerPanel: View {
                         )
                     }
                 }
-                .padding(8)
+                .padding([.horizontal, .bottom], 8)
             }
             .frame(maxHeight: .infinity)
         }
         .frame(width: min(maxWidth, CGFloat(audio.channels.count + 1) * 88 + 12))
+        .consolePlate()
     }
 
     /// Looked up by id, because channels come and go as inputs are added and removed.
@@ -67,7 +68,7 @@ private struct ChannelStrip: View {
         VStack(spacing: 6) {
             Text(name)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(isMuted ? BroadcastColors.textMuted : BroadcastColors.textPrimary)
+                .foregroundColor(isMuted ? Console.textDim : Console.text)
                 .lineLimit(1)
                 .help(help)
 
@@ -84,9 +85,9 @@ private struct ChannelStrip: View {
             Text("\(Int((volume * 100).rounded()))%")
                 .monospacedDigit()
                 .font(.system(size: 12))
-                .foregroundColor(BroadcastColors.textSecondary)
+                .foregroundColor(Console.textDim)
 
-            Button("Mute") { isMuted.toggle() }
+            Button("MUTE") { isMuted.toggle() }
                 .buttonStyle(.consoleKey(lit: isMuted ? Console.red : nil, fillsWidth: true))
                 .help(isMuted ? "Turn \(name) back on" : "Mute \(name)")
                 .accessibilityLabel("Mute \(name)")
@@ -95,6 +96,6 @@ private struct ChannelStrip: View {
         .padding(6)
         .frame(width: 84)
         .frame(maxHeight: .infinity)
-        .background(Console.panel)
+        .background(RoundedRectangle(cornerRadius: Console.corner).strokeBorder(Console.edge, lineWidth: 1))
     }
 }

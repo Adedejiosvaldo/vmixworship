@@ -1,0 +1,37 @@
+---
+version: 1
+slug: "sources-aethercast-views-mainstudioview-swift"
+primary_target: "Sources/AetherCast/Views/MainStudioView.swift"
+related_targets: ["Sources/AetherCast/Views/Switcher/DualBusView.swift","Sources/AetherCast/Views/Switcher/BusPanel.swift","Sources/AetherCast/Views/Switcher/ConsoleControls.swift","Sources/AetherCast/Views/Common/TBarSlider.swift"]
+---
+
+# Surface Brief — Switcher (and shell)
+
+Mode: Operate. Audience: Sunday volunteer + tech director (PRODUCT.md). Job: run the whole service from one desk without a visible mistake. Action: cut, cue, run a transition, guard emergencies. Constraints: real readouts only, live actions stay safe, readable from arm's length, works from 1024×680 up.
+
+## Direction contract
+
+THESIS: AetherCast's own original desk, the ATEM-style matte switcher it shipped with in October (commit 5ffbc88), restored and finished properly. Refuses the later looks the owner rejected: glossy or glass surfaces, rounded Mac-style pills, plain flat blocks, thick coloured frames, oversized tiles and dead space.
+
+OWN-WORLD: slate chassis plates (#1C1D21) on a darker ground, keycaps (#2A2C32) with 4pt corners and one fine edge, SF Pro legends with short capitals only on hardware keys. Red is Program, green is Preview, amber is overlays and a running transition. A selected key is pale, never blue. No gradients, glow, blur or shadow.
+
+STORY: the operator sees what is live, what is next and what is over Program, then acts without hunting. Every lit key and readout is true.
+
+FIRST VIEWPORT: Preview and Program equal and as large as fit, with PRV/PGM badges and thin tally frames. Between them, one narrow desk the full height of the pictures: transition keys at the top, CUT beside AUTO and a short T-bar in the middle, FTB alone at the bottom. Beneath: PGM and PRV key rows with overlay keys. Beneath that: small numbered inputs filling the plate, and upright audio strips. Signature: the machined T-bar with its grip, true 0–100 scale and a light ladder that follows the real transition.
+
+FORM: restoration of the product's own earlier world, pinned whole by the owner. seed: none (pinned) — "TOO GLOSSY. WE NEED ARTEM LOOK. THE OLD LOOK"
+
+FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+
+## Corrections kept from the old build's faults
+
+- No invented format tags. ON AIR and REC appear only while streaming or recording.
+- No meter without a real signal behind it.
+- T-bar scale runs 0 at the top (where the handle rests) to 100 at the bottom; nothing overlaps it.
+- No one-click remove. Removing a live input always asks.
+- Style keys select; only CUT, AUTO, the T-bar and the PGM row change Program.
+
+## Unresolved decisions
+
+- Audio meters still lack a dBFS scale and peak hold.
+- The Black theme keeps the owner's #060606 as the ground behind the slate plates.

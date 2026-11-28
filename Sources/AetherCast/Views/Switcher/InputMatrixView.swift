@@ -45,7 +45,7 @@ public struct InputMatrixView: View {
     /// with another row instead of leaving it empty.
     static func grid(in size: CGSize, preferred: CGFloat) -> (columns: Int, rows: Int, tileHeight: CGFloat) {
         let gap: CGFloat = 6, smallest: CGFloat = 168 // room for every key on a video tile
-        let width = max(1, size.width - 16), height = max(1, size.height - 16)
+        let width = max(1, size.width - 16), height = max(1, size.height - 8)
         let base = max(1, Int((width + gap) / (preferred + gap)))
         func layout(_ columns: Int) -> (columns: Int, rows: Int, tileHeight: CGFloat, width: CGFloat) {
             let tile = (width - CGFloat(columns - 1) * gap) / CGFloat(columns)
@@ -108,7 +108,7 @@ public struct InputMatrixView: View {
                     }
                     .pickerStyle(.inline)
                 } label: {
-                    Text("\(filter.rawValue) ▾")
+                    MenuLegend(title: filter.rawValue)
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
@@ -124,7 +124,7 @@ public struct InputMatrixView: View {
                     }
                     .pickerStyle(.inline)
                 } label: {
-                    Text("Size ▾")
+                    MenuLegend(title: "Size")
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
@@ -132,7 +132,7 @@ public struct InputMatrixView: View {
                 .fixedSize()
                 .help("Change how large the input pictures are")
 
-                Button { isAddInputSheetOpen = true } label: { Text("+ Add Input") }
+                Button { isAddInputSheetOpen = true } label: { Label("Add Input", systemImage: "plus") }
                     .buttonStyle(.consoleKey())
                     .fixedSize()
 
@@ -199,15 +199,16 @@ public struct InputMatrixView: View {
                                 let number = filteredInputs.count + offset + 1
                                 Button { isAddInputSheetOpen = true } label: {
                                     ZStack(alignment: .topLeading) {
-                                        Rectangle().fill(Console.panel)
+                                        RoundedRectangle(cornerRadius: Console.corner).fill(Console.well)
                                         Text("\(number)")
+                                            .monospacedDigit()
                                             .font(.system(size: 12, weight: .bold))
-                                            .foregroundColor(BroadcastColors.textMuted)
-                                            .padding(6)
+                                            .foregroundColor(Console.textDim)
+                                            .padding(8)
                                         if offset == 0 {
-                                            Text("+ Add Input")
-                                                .font(.system(size: 12, weight: .medium))
-                                                .foregroundColor(BroadcastColors.textSecondary)
+                                            Label("Add Input", systemImage: "plus")
+                                                .font(.system(size: 12, weight: .semibold))
+                                                .foregroundColor(Console.text)
                                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                         }
                                     }
@@ -220,15 +221,15 @@ public struct InputMatrixView: View {
                                 .accessibilityHidden(offset > 0)
                             }
                         }
-                        .padding(8)
+                        .padding([.horizontal, .bottom], 8)
                     }
                 }
             }
         }
-        .background(BroadcastColors.canvasBg)
+        .consolePlate()
         .overlay(
             RoundedRectangle(cornerRadius: 6)
-                .stroke(BroadcastColors.accent, lineWidth: 2)
+                .stroke(Console.selected, lineWidth: 2)
                 .overlay(
                     Text("Drop to add as inputs")
                         .font(AetherType.ui(13, .semibold))
@@ -291,7 +292,7 @@ public struct InputMatrixView: View {
 /// Everything else is in one menu (also on right-click), away from the live actions.
 private struct InputTile: View {
     /// Name bar, level line and key row around the picture.
-    static let controlsHeight: CGFloat = 24 + 4 + 30
+    static let controlsHeight: CGFloat = 28 + 4 + 30 + 8
 
     let input: VideoInput
     @ObservedObject var appState: AppState
@@ -301,35 +302,35 @@ private struct InputTile: View {
     private var isProgram: Bool { appState.programInputIndex == input.channelIndex }
     private var isPreview: Bool { appState.previewInputIndex == input.channelIndex }
 
-    private var tally: Color? {
-        isProgram ? Console.red : (isPreview ? Console.green : nil)
+    private var tally: (fill: Color, line: Color)? {
+        isProgram ? (Console.red, Console.redLine) : (isPreview ? (Console.green, Console.greenLine) : nil)
     }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                Text("\(input.channelIndex)")
-                    .monospacedDigit()
-                    .font(.system(size: 12, weight: .bold))
+                TallyBadge(text: isProgram ? "\(input.channelIndex) PGM" : (isPreview ? "\(input.channelIndex) PRV" : "\(input.channelIndex)"),
+                           color: tally?.fill ?? Console.keyNumber)
                 Text(input.name)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Console.text)
                     .lineLimit(1)
                     .help(input.name)
                 Spacer(minLength: 0)
             }
-            .foregroundColor(tally == nil ? BroadcastColors.textPrimary : .white)
-            .padding(.horizontal, 6)
-            .frame(height: 24)
-            .background(tally ?? Console.key)
+            .frame(height: 28)
             .accessibilityElement(children: .combine)
-            .accessibilityValue(isProgram ? "Live" : (isPreview ? "Preview" : ""))
+            .accessibilityValue(isProgram ? "Program" : (isPreview ? "Preview" : ""))
 
             ZStack {
                 Color.black
                 InputRendererView(input: input, appState: appState, isProgramBus: isProgram)
             }
             .aspectRatio(16/9, contentMode: .fit)
-            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 3))
+            .overlay(RoundedRectangle(cornerRadius: 3)
+                .strokeBorder(tally?.line ?? Console.edge, lineWidth: tally == nil ? 1 : 2)
+                .allowsHitTesting(false))
             .contentShape(Rectangle())
             .onTapGesture(count: 2) {
                 if appState.doubleClickSendsToLive {
@@ -357,15 +358,16 @@ private struct InputTile: View {
                 }
                 Spacer(minLength: 0)
                 iconKey("pip", appState.isPictureInPicture(input.id) ? "Remove picture-in-picture" : "Show as picture-in-picture",
-                        lit: appState.isPictureInPicture(input.id) ? Console.yellow : nil) {
+                        lit: appState.isPictureInPicture(input.id) ? Console.amber : nil) {
                     appState.togglePictureInPicture(inputId: input.id)
                 }
                 TileMute(inputID: input.id, name: input.name)
                 iconKey("gearshape", "Input settings", action: onOpenSettings)
             }
-            .padding(4)
+            .frame(height: 30)
         }
-        .background(Console.panel)
+        .padding(4)
+        .background(RoundedRectangle(cornerRadius: Console.corner).fill(Console.well))
         .contextMenu { actions }
     }
 

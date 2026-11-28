@@ -61,15 +61,22 @@ public struct MainStudioView: View {
     // TAB 0: SWITCHER — pictures, bus keys, then small inputs beside the audio strips
     private var liveStudioWorkspace: some View {
         GeometryReader { geo in
-            let keyHeight = min(52, max(36, geo.size.height * 0.05))
-            let pictures = (geo.size.width - TransitionColumn.width) / 2 * 9 / 16 + 30
-            // Pictures first; keep one row of inputs (and the audio strips) below.
-            let room = geo.size.height - BusPanel.height(keyHeight: keyHeight) - 214
-            VStack(spacing: 2) {
+            let gap = Console.gap
+            let width = geo.size.width - gap * 2
+            let baseKey = min(50, max(34, geo.size.height * 0.048))
+            let picture = ((width - TransitionColumn.width) / 2 - DualBusView.inset * 2) * 9 / 16
+            let pictures = picture + DualBusView.headerHeight + DualBusView.inset
+            // Pictures first, but always keep one row of inputs (and the audio strips) below.
+            let room = geo.size.height - BusPanel.height(keyHeight: baseKey) - 222 - gap * 4
+            let monitors = max(262, min(pictures, room))
+            // Between one row of inputs and two, the bus keys grow into the spare height.
+            let lower = geo.size.height - monitors - BusPanel.height(keyHeight: baseKey) - gap * 4
+            let keyHeight = lower > 250 && lower < 395 ? min(66, baseKey + (lower - 250) / 2) : baseKey
+            VStack(spacing: gap) {
                 DualBusView(appState: appState)
-                    .frame(height: max(260, min(pictures, room)))
-                BusPanel(appState: appState, keyHeight: keyHeight)
-                HStack(spacing: 2) {
+                    .frame(height: monitors)
+                BusPanel(appState: appState, keyHeight: keyHeight, overlayWidth: min(330, max(270, geo.size.width * 0.22)))
+                HStack(spacing: gap) {
                     InputMatrixView(appState: appState)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     if isSwitcherSidePanelShown {
@@ -78,7 +85,9 @@ public struct MainStudioView: View {
                 }
                 .frame(maxHeight: .infinity)
             }
+            .padding(gap)
         }
+        .background(Console.ground)
     }
 }
 
@@ -172,7 +181,7 @@ struct StudioToolbar: ToolbarContent {
                 .foregroundStyle(isOn ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
                 .padding(.horizontal, 12)
                 .frame(height: 26)
-                .background(Rectangle().fill(isOn ? BroadcastColors.cardHover : Color.clear))
+                .background(RoundedRectangle(cornerRadius: Console.corner).fill(isOn ? BroadcastColors.cardHover : Color.clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -188,7 +197,7 @@ struct StudioToolbar: ToolbarContent {
                 Divider()
                 Button("Display Settings…") { appState.openSettings(.displays) }
             } label: {
-                Text("Screens ▾")
+                MenuLegend(title: "Screens")
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
@@ -202,7 +211,7 @@ struct StudioToolbar: ToolbarContent {
                     .monospacedDigit()
             }
             .buttonStyle(.consoleKey(lit: broadcast.isStreaming ? Console.red
-                                     : (broadcast.isConnectingStream ? Console.yellow : nil)))
+                                     : (broadcast.isConnectingStream ? Console.amber : nil)))
             .help(broadcast.isStreaming ? "Stop the live stream (⇧⌘L)" : "Start the live stream (⇧⌘L)")
 
             Button { broadcast.toggleRecordingFromUI() } label: {

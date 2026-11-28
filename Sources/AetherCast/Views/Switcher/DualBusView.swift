@@ -10,15 +10,12 @@ public struct DualBusView: View {
         self.appState = appState
     }
 
+    static let headerHeight: CGFloat = 34
+    static let inset: CGFloat = 8
+
     public var body: some View {
         HStack(spacing: 0) {
-            monitor(
-                title: "Preview",
-                input: appState.previewInput,
-                color: Console.green,
-                isLive: false,
-                note: ""
-            ) {
+            monitor(bus: "PRV", input: appState.previewInput, fill: Console.green, line: Console.greenLine, isLive: false) {
                 ZStack {
                     Color.black
                     if let preview = appState.previewInput {
@@ -30,55 +27,56 @@ public struct DualBusView: View {
             TransitionColumn(appState: appState)
                 .frame(width: TransitionColumn.width)
 
-            monitor(
-                title: "Program",
-                input: appState.programInput,
-                color: Console.red,
-                isLive: true,
-                note: appState.isFTB ? "Faded to black" : "\(Int(broadcast.selectedResolution.height))p\(broadcast.targetFps)"
-            ) {
+            monitor(bus: "PGM", input: appState.programInput, fill: Console.red, line: Console.redLine, isLive: true) {
                 ProgramOutputView(appState: appState)
             }
         }
-        .background(BroadcastColors.canvasBg)
+        .consolePlate()
     }
 
-    private func monitor<Picture: View>(title: String, input: VideoInput?, color: Color,
-                                        isLive: Bool, note: String,
+    private func monitor<Picture: View>(bus: String, input: VideoInput?, fill: Color, line: Color, isLive: Bool,
                                         @ViewBuilder picture: () -> Picture) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Text(title)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 8)
-                    .frame(maxHeight: .infinity)
-                    .background(color)
+                TallyBadge(text: input.map { "\($0.channelIndex) \(bus)" } ?? bus, color: fill)
+                    .accessibilityLabel(isLive ? "Program" : "Preview")
                 Text(input?.name ?? "No input")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(input == nil ? BroadcastColors.textMuted : BroadcastColors.textPrimary)
+                    .foregroundColor(input == nil ? Console.textDim : Console.text)
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 if let input, input.type == .videoFile, !(isLive && appState.isFTB) {
                     VideoTransport(appState: appState, input: input, isLive: isLive)
-                } else {
-                    Text(note)
-                        .monospacedDigit()
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(isLive && appState.isFTB ? Console.yellow : BroadcastColors.textSecondary)
-                        .lineLimit(1)
+                } else if isLive {
+                    outputStatus
                 }
             }
-            .padding(.trailing, 8)
-            .frame(height: 30)
-            .background(Console.panel)
+            .frame(height: Self.headerHeight)
 
             picture()
                 .aspectRatio(16/9, contentMode: .fit)
-                .clipped()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: Console.corner))
+                .overlay(RoundedRectangle(cornerRadius: Console.corner).strokeBorder(line, lineWidth: 2))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
+        .padding(.horizontal, Self.inset)
+        .padding(.bottom, Self.inset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// The real output: black, on air, recording, and its true size and frame rate.
+    private var outputStatus: some View {
+        HStack(spacing: 8) {
+            if appState.isFTB { Text("FADED TO BLACK").foregroundColor(Console.amberLine) }
+            if broadcast.isStreaming { Text("ON AIR").foregroundColor(Console.redLine) }
+            if broadcast.isRecording { Text("REC").foregroundColor(Console.redLine) }
+            Text(verbatim: "\(Int(broadcast.selectedResolution.height))p\(broadcast.targetFps)")
+                .monospacedDigit()
+                .foregroundColor(Console.textDim)
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .lineLimit(1)
+        .fixedSize()
     }
 }
 
@@ -108,7 +106,7 @@ private struct VideoTransport: View {
                     engine.togglePlay(input.id)
                 }
                 key("repeat", input.isLooping ? "Repeat is on" : "Repeat is off",
-                    lit: input.isLooping ? Console.yellow : nil) { appState.toggleLooping(input.id) }
+                    lit: input.isLooping ? Console.selected : nil) { appState.toggleLooping(input.id) }
                 if !isLive {
                     ConsoleScrubber(position: status.time, duration: status.duration, scrub: $scrub) {
                         engine.seek(input.id, to: $0)
@@ -119,7 +117,7 @@ private struct VideoTransport: View {
                     .monospacedDigit()
                     .font(.system(size: isLive ? 14 : 12, weight: .semibold))
                     .foregroundColor(isLive && !input.isLooping && status.remaining < 10 && status.duration > 0
-                                     ? BroadcastColors.overlayAmber : BroadcastColors.textPrimary)
+                                     ? Console.amberLine : Console.text)
                     .fixedSize()
                     .help(isLive ? "Time left" : "Position and length")
             }
@@ -137,12 +135,12 @@ private struct VideoTransport: View {
 /// Between the pictures: choose a style and rate, then Cut or Auto, the fader, and FTB.
 /// Style keys only select. Nothing changes on Program until Cut, Auto or the fader.
 struct TransitionColumn: View {
-    static let width: CGFloat = 136
+    static let width: CGFloat = 144
 
     @ObservedObject var appState: AppState
 
     private static let styles: [(type: TransitionType, name: String)] = [
-        (.fade, "Mix"), (.slideLeft, "Slide"), (.wipeLeft, "Wipe ←"), (.wipeRight, "Wipe →"), (.zoom, "Zoom")
+        (.fade, "MIX"), (.slideLeft, "SLIDE"), (.wipeLeft, "WIPE L"), (.wipeRight, "WIPE R"), (.zoom, "ZOOM")
     ]
 
     private var rates: [Double] {
@@ -159,14 +157,15 @@ struct TransitionColumn: View {
 
         GeometryReader { geo in
             // Keys grow a little with the window; the fader stays short.
-            let unit = min(34, max(25, geo.size.height / 13))
-            VStack(spacing: 8) {
+            let unit = min(34, max(24, geo.size.height / 14))
+            VStack(spacing: 0) {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible())], spacing: 4) {
                     ForEach(Self.styles, id: \.type) { style in
                         let isOn = appState.transition.type == style.type
                         Button(style.name) { appState.transition.type = style.type }
-                            .buttonStyle(.consoleKey(lit: isOn ? Console.yellow : nil, height: unit, fillsWidth: true))
-                            .help("Use \(style.name) for Auto and the fader")
+                            .buttonStyle(.consoleKey(lit: isOn ? Console.selected : nil, height: unit, fillsWidth: true))
+                            .help("Use \(style.name.capitalized) for Auto and the T-bar")
+                            .accessibilityLabel(style.name.capitalized)
                             .accessibilityAddTraits(isOn ? .isSelected : [])
                     }
                     Menu {
@@ -175,7 +174,7 @@ struct TransitionColumn: View {
                         }
                         .pickerStyle(.inline)
                     } label: {
-                        Text("\(seconds(appState.transition.durationMs)) ▾").monospacedDigit()
+                        MenuLegend(title: seconds(appState.transition.durationMs))
                     }
                     .menuStyle(.button)
                     .menuIndicator(.hidden)
@@ -185,6 +184,8 @@ struct TransitionColumn: View {
                 // Never swap the effect halfway through a fade the audience is watching.
                 .disabled(isAuto || appState.tBarPosition > 0)
 
+                Spacer(minLength: 8)
+
                 HStack(spacing: 4) {
                     Button("CUT") { appState.performCut() }
                         .buttonStyle(.consoleKey(height: unit * 1.8, fillsWidth: true, fontSize: 14))
@@ -192,27 +193,31 @@ struct TransitionColumn: View {
                         .help("Swap Preview and Program right away (Space)")
                         .accessibilityLabel("Cut")
                     Button("AUTO") { appState.performAutoTransition() }
-                        .buttonStyle(.consoleKey(lit: isAuto ? Console.red : nil, height: unit * 1.8, fillsWidth: true, fontSize: 14))
+                        .buttonStyle(.consoleKey(lit: isAuto ? Console.amber : nil, height: unit * 1.8, fillsWidth: true, fontSize: 14))
                         .disabled(isAuto || !isReady)
                         .help("Bring Preview in with the chosen style (⌘F)")
                         .accessibilityLabel("Auto")
                 }
 
                 TBarSlider(progress: $appState.tBarPosition) { appState.performCut() }
-                    .frame(minHeight: 50, maxHeight: 130)
+                    .frame(minHeight: 72, maxHeight: 150)
+                    .padding(.top, 10)
                     .disabled(isAuto || !isReady)
                     .help("Pull down to bring Preview in by hand")
 
+                Spacer(minLength: 10)
+
+                // On its own at the bottom, away from everything pressed every minute.
                 Button("FTB") { withAnimation(.easeInOut(duration: 0.25)) { appState.isFTB.toggle() } }
-                    .buttonStyle(.consoleKey(lit: appState.isFTB ? Console.red : nil, height: unit * 1.2, fillsWidth: true, fontSize: 13))
+                    .buttonStyle(.consoleKey(lit: appState.isFTB ? Console.red : nil, height: unit * 1.3, fillsWidth: true, fontSize: 14))
                     .help(appState.isFTB ? "Bring the picture back for your audience (⇧⌘B)"
                                          : "Fade to black for your audience. You still see the picture. (⇧⌘B)")
                     .accessibilityLabel(appState.isFTB ? "Bring picture back from black" : "Fade to black")
             }
-            .padding(8)
+            .padding(.vertical, 8)
+            .padding(.horizontal, 4)
             .frame(width: geo.size.width, height: geo.size.height)
         }
-        .background(Console.panel)
     }
 }
 
@@ -301,15 +306,17 @@ public struct ProgramOutputView: View {
             GraphicsLayer(graphics: appState.graphics)
             
             if appState.isFTB {
+                // Top left: clear of lower thirds, name straps and picture-in-picture.
                 Text("Audience sees black")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.4)
-                    .foregroundColor(.white)
-                    .padding(.vertical, 5)
-                    .frame(maxWidth: .infinity)
-                    .background(Color.black.opacity(0.85))
-                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .minimumScaleFactor(0.5)
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Console.amber)
+                    .padding(8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
     }
