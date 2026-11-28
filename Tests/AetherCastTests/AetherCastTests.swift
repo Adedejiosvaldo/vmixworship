@@ -483,6 +483,18 @@ struct AetherCastTests {
         #expect(!state.isLowerThirdOnAir)
     }
 
+    @Test("Reference box completes the book on Space and the chapter on Space")
+    @MainActor
+    func testReferenceCompletion() {
+        #expect(ScripturePane.completeReference("gen ") == "Genesis ")
+        #expect(ScripturePane.completeReference("jn ") == "John ")
+        #expect(ScripturePane.completeReference("1 cor ") == "1 Corinthians ")
+        #expect(ScripturePane.completeReference("Genesis 1 ") == "Genesis 1:")
+        #expect(ScripturePane.completeReference("1 ") == nil)          // keep "1 " for "1 Corinthians"
+        #expect(ScripturePane.completeReference("Genesis") == nil)     // only on Space
+        #expect(ScripturePane.completeReference("Genesis 1:1 ") == nil)
+    }
+
     @Test("Mute-all is one toggle: mutes every channel, then unmutes every channel")
     @MainActor
     func testToggleMuteAll() {

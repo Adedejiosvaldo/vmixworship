@@ -93,9 +93,6 @@ private struct PresentationToolbar: View {
         self.onOpenAlerts = onOpenAlerts
     }
 
-    private var lowerThirdOn: Bool {
-        appState.isLowerThirdOnAir && appState.programInput?.type != .presentation
-    }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -121,34 +118,21 @@ private struct PresentationToolbar: View {
 
             Spacer()
 
-            ToolbarToggle(title: "Lower Third", isOn: lowerThirdOn, onColor: BroadcastColors.brass) {
-                if appState.programInput?.type == .presentation {
-                    appState.returnToVideo(keepLowerThird: true)
-                } else {
-                    appState.setLowerThird(!appState.isLowerThirdOnAir)
-                }
-            }
-            .help("Show the live words over the camera on the stream")
-
-            ToolbarToggle(title: "Hide Text", isOn: fusion.isTextCleared, onColor: BroadcastColors.brass) {
-                fusion.isTextCleared.toggle()
-            }
-            .help("Keep the background, hide the words (⇧⌘C)")
-
             ToolbarToggle(title: "Blackout", isOn: fusion.isBlackout, onColor: BroadcastColors.programRed) {
                 fusion.isBlackout.toggle()
             }
             .help("Black the projector (⌘K)")
 
             Menu {
+                Button(fusion.isTextCleared ? "Show Text" : "Hide Text  (⇧⌘C)") { fusion.isTextCleared.toggle() }
                 Button(fusion.isLogoActive ? "Hide Logo" : "Show Logo") { fusion.isLogoActive.toggle() }
                 if appState.isStageDisplayEnabled {
                     Button(appState.stageAlert.isActive ? "Stage Message…  (showing)" : "Stage Message…") { onOpenAlerts() }
                 }
             } label: {
-                Text("More")
+                Text(fusion.isTextCleared ? "More · text hidden" : "More")
                     .font(AetherType.ui(12, .medium))
-                    .foregroundColor(BroadcastColors.textSecondary)
+                    .foregroundColor(fusion.isTextCleared ? BroadcastColors.brass : BroadcastColors.textSecondary)
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -156,25 +140,29 @@ private struct PresentationToolbar: View {
 
             Rectangle().fill(BroadcastColors.borderMedium).frame(width: 1, height: 18)
 
-            if appState.isStreamShowingPresentation, let cam = appState.returnVideoInput {
-                Button(action: { appState.backToCamera() }) {
-                    HStack(spacing: 6) {
-                        AetherIcon(.camera, size: 13)
-                        Text("Back to \(cam.name)")
-                            .font(AetherType.ui(12, .semibold))
-                            .lineLimit(1)
-                        Text("esc")
-                            .font(AetherType.ui(10, .medium))
-                            .opacity(0.55)
+            // Always here, so the operator never has to hunt for it.
+            let cam = appState.returnVideoInput
+            let canReturn = cam != nil && appState.isStreamShowingPresentation
+            Button(action: { appState.backToCamera() }) {
+                HStack(spacing: 6) {
+                    AetherIcon(.camera, size: 13)
+                    Text(cam.map { canReturn ? "Back to \($0.name)" : "On \($0.name)" } ?? "No camera")
+                        .font(AetherType.ui(12, .semibold))
+                        .lineLimit(1)
+                    if canReturn {
+                        Text("esc").font(AetherType.ui(10, .medium)).opacity(0.55)
                     }
-                    .foregroundColor(BroadcastColors.textPrimary)
-                    .padding(.horizontal, 12)
-                    .frame(height: 28)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(BroadcastColors.cardHover))
                 }
-                .buttonStyle(.broadcastPress)
-                .help("Done with the words: put \(cam.name) back on the stream and take the lower third off. The projector stays as it is.")
+                .foregroundColor(canReturn ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: 6).fill(canReturn ? BroadcastColors.cardHover : BroadcastColors.surfaceBg))
             }
+            .buttonStyle(.broadcastPress)
+            .disabled(!canReturn)
+            .help(canReturn
+                  ? "Done with the words: put \(cam?.name ?? "the camera") back on the stream and take the lower third off. The projector stays as it is."
+                  : "The camera is already on the stream.")
 
             Button(action: { appState.takeCued() }) {
                 HStack(spacing: 7) {
@@ -397,9 +385,8 @@ private struct LiveColumn: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay(
                     RoundedRectangle(cornerRadius: 8)
-                        .stroke(isLive ? BroadcastColors.projectorGlow.opacity(0.55) : BroadcastColors.borderSubtle, lineWidth: 1)
+                        .stroke(isLive ? BroadcastColors.programRed.opacity(0.7) : BroadcastColors.borderSubtle, lineWidth: 1)
                 )
-                .shadow(color: isLive ? BroadcastColors.projectorGlow.opacity(0.28) : .clear, radius: 22)
                 .layoutPriority(2)
 
                 if fusion.activeItem == nil {

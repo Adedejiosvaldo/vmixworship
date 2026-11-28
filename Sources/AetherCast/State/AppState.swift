@@ -568,6 +568,10 @@ public final class AppState: ObservableObject {
     
     /// The camera or video input that should take Program when leaving full-screen slides.
     public var returnVideoInput: VideoInput? {
+        // A camera already on the stream is the answer — never guess past it.
+        if let pgm = programInput, pgm.type != .presentation {
+            return pgm
+        }
         if let lastId = lastVideoProgramInputId,
            let match = inputs.first(where: { $0.id == lastId && $0.type != .presentation }) {
             return match

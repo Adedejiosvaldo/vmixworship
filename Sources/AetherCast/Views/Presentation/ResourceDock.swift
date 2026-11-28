@@ -125,7 +125,13 @@ struct ScripturePane: View {
                     .font(AetherType.content(16, .semibold))
                     .foregroundColor(BroadcastColors.textPrimary)
                     .focused($focusedField, equals: .reference)
-                    .onChange(of: referenceInput) { _, value in applyReference(value) }
+                    .onChange(of: referenceInput) { _, value in
+                        if let completed = Self.completeReference(value), completed != value {
+                            referenceInput = completed
+                            return
+                        }
+                        applyReference(value)
+                    }
                     .onSubmit {
                         canonicalizeReference()
                         takeLive()
@@ -161,6 +167,7 @@ struct ScripturePane: View {
                     .foregroundColor(BroadcastColors.textPrimary)
                     .focused($focusedField, equals: .keyword)
                     .onChange(of: keywordText) { _, _ in refresh() }
+                    .onSubmit { takeLive() }
                 if !keywordText.isEmpty {
                     Button(action: { keywordText = "" }) {
                         Image(systemName: "xmark.circle.fill")
@@ -299,6 +306,24 @@ struct ScripturePane: View {
                 : "\(first.book) \(first.chapter):\(first.verse)-\(last.verse)"
         }
         cuePreview()
+    }
+
+    /// Space completes as you type: "gen " → "Genesis ", "Genesis 1 " → "Genesis 1:".
+    /// Returns the completed text, or nil when nothing should change.
+    static func completeReference(_ value: String) -> String? {
+        guard value.hasSuffix(" ") else { return nil }
+        let core = value.trimmingCharacters(in: .whitespaces)
+        // Book only, e.g. "gen", "1 cor", "song of"
+        if core.range(of: #"^([1-3]\s*)?[A-Za-z]+(\s+[A-Za-z]+)*$"#, options: .regularExpression) != nil {
+            let book = BibleEngine.shared.resolveCanonicalBook(core)
+            guard !book.isEmpty else { return nil }
+            return book + " "
+        }
+        // Book + chapter, e.g. "Genesis 1"
+        if core.range(of: #"^([1-3]\s*)?[A-Za-z]+(\s+[A-Za-z]+)*\s+\d+$"#, options: .regularExpression) != nil {
+            return core + ":"
+        }
+        return nil
     }
 
     /// Parses the reference box as you type and loads the chapter when it resolves.

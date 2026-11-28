@@ -120,12 +120,12 @@ struct ScheduleColumn: View {
                                 },
                                 onTakeLive: {
                                     fusion.cueSlide(item: item, slideIndex: 0)
-                                    fusion.goLive()
+                                    appState.takeCued()
                                 }
                             )
                             .onTapGesture(count: 2) {
                                 fusion.cueSlide(item: item, slideIndex: 0)
-                                fusion.goLive()
+                                appState.takeCued()
                             }
                             .simultaneousGesture(TapGesture().onEnded {
                                 fusion.cueSlide(item: item, slideIndex: 0)
