@@ -78,6 +78,13 @@ struct AetherCastApp: App {
         .windowStyle(.hiddenTitleBar)
         .commands {
             SidebarCommands()
+
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") {
+                    appState.activeStudioTab = StudioTab.settings.rawValue
+                }
+                .keyboardShortcut(",", modifiers: [.command])
+            }
             
             CommandMenu("Setup") {
                 Button("New Setup (Blank)") {

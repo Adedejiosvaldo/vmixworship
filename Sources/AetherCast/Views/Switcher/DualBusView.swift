@@ -3,305 +3,278 @@ import AVFoundation
 
 public struct DualBusView: View {
     @ObservedObject var appState: AppState
-    
+    @ObservedObject private var broadcast = BroadcastEngine.shared
+
     public init(appState: AppState) {
         self.appState = appState
     }
-    
+
+    private var realFormatLabel: String {
+        "\(Int(broadcast.selectedResolution.height))p\(broadcast.targetFps)"
+    }
+
     public var body: some View {
-        HStack(spacing: 14) {
-            // 1. PREVIEW MONITOR (Calibrated Broadcast Standby Display)
-            VStack(alignment: .leading, spacing: 6) {
-                // Monitor Header Bar
-                HStack(spacing: 6) {
-                    TallyBadge(state: .preview, channelIndex: appState.previewInputIndex)
-                    if let prv = appState.previewInput {
-                        Text(prv.name)
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(BroadcastColors.textPrimary)
-                            .lineLimit(1)
-                    }
+        HStack(alignment: .top, spacing: 0) {
+            // 1. PREVIEW MONITOR PANE
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 7) {
+                    Circle()
+                        .fill(BroadcastColors.previewGreen)
+                        .frame(width: 6, height: 6)
+
+                    Text("Preview")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(BroadcastColors.textSecondary)
+
+                    Text("·")
+                        .foregroundColor(BroadcastColors.textMuted)
+
+                    Text(appState.previewInput.map { "\($0.channelIndex): \($0.name)" } ?? "No input")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(BroadcastColors.textPrimary)
+                        .lineLimit(1)
+
                     Spacer()
-                    // Signal Format Tag & Standby Status
-                    HStack(spacing: 4) {
-                        Text("1080p59.94")
-                            .monospacedDigit()
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(BroadcastColors.textSecondary)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1.5)
-                            .background(Color.white.opacity(0.06))
-                            .clipShape(RoundedRectangle(cornerRadius: 3))
-                        
-                        Circle()
-                            .fill(BroadcastColors.previewGreen)
-                            .frame(width: 5, height: 5)
-                        
-                        Text("STANDBY")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(BroadcastColors.previewGreen)
+
+                    if let prv = appState.previewInput {
+                        Text(prv.type.title)
+                            .font(.system(size: 11))
+                            .foregroundColor(BroadcastColors.textMuted)
                     }
                 }
-                
-                // Screen Box with Inner Bezel & HUD Telemetry Overlay
-                ZStack(alignment: .bottom) {
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(BroadcastColors.panelBg)
+
+                Rectangle()
+                    .fill(BroadcastColors.borderSubtle)
+                    .frame(height: 1)
+
+                ZStack {
                     Color.black
                     if let prv = appState.previewInput {
                         InputRendererView(input: prv, appState: appState, isProgramBus: false)
                     }
-                    
-                    // Inset Monitor Telemetry Strip
-                    HStack {
-                        HStack(spacing: 4) {
-                            Text("16:9")
-                                .font(.system(size: 11, weight: .bold))
-                            if let prv = appState.previewInput {
-                                Text("•")
-                                Text(prv.type.title.uppercased())
-                                    .font(.system(size: 11, weight: .semibold))
-                            }
-                        }
-                        .foregroundColor(Color.white.opacity(0.7))
-                        
-                        Spacer()
-                        
-                        Text("PREVIEW")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(BroadcastColors.previewGreen.opacity(0.9))
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .background(
-                        LinearGradient(
-                            colors: [Color.black.opacity(0.75), Color.black.opacity(0.2)],
-                            startPoint: .bottom,
-                            endPoint: .top
-                        )
-                    )
                 }
                 .aspectRatio(16/9, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 5))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 5)
-                        .stroke(BroadcastColors.previewGreen, lineWidth: 1.5)
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(BroadcastColors.previewGreen.opacity(0.65), lineWidth: 1)
                 )
+                .padding(12)
+                .frame(maxWidth: .infinity)
             }
             .frame(maxWidth: .infinity)
-            
-            // 2. CENTER TRANSITION DESK & PHYSICAL T-BAR
-            VStack(spacing: 8) {
-                // 2x2 Quick Transition Bus (MIX | WIPE / SLIDE | CUT)
+            .background(BroadcastColors.canvasBg)
+
+            Rectangle()
+                .fill(BroadcastColors.borderSubtle)
+                .frame(width: 1)
+
+            // 2. CENTER TRANSITION CONSOLE PANE
+            VStack(spacing: 0) {
+                HStack {
+                    Text("Transition")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(BroadcastColors.textMuted)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 34)
+                .background(BroadcastColors.panelBg)
+
+                Rectangle()
+                    .fill(BroadcastColors.borderSubtle)
+                    .frame(height: 1)
+
+                VStack(spacing: 8) {
+                // 2x2 Transition Mode Grid
                 VStack(spacing: 3) {
                     HStack(spacing: 3) {
-                        transitionBusButton(title: "MIX", type: .fade)
-                        transitionBusButton(title: "WIPE", type: .wipeLeft)
+                        transitionBusButton(title: "Mix", type: .fade)
+                        transitionBusButton(title: "Wipe", type: .wipeLeft)
                     }
                     HStack(spacing: 3) {
-                        transitionBusButton(title: "SLIDE", type: .slideLeft)
-                        transitionBusButton(title: "CUT", type: .cut)
+                        transitionBusButton(title: "Slide", type: .slideLeft)
+                        transitionBusButton(title: "Cut", type: .cut)
                     }
                 }
-                .padding(.horizontal, 4)
-                
-                // CUT Button (ATEM Translucent Pushbutton)
+
+                // CUT Button (High-Contrast Monochrome CTA)
                 Button(action: {
                     appState.performCut()
                 }) {
-                    BroadcastHardwareKeycap(
-                        isActive: false,
-                        activeColor: BroadcastColors.cardHover,
-                        cornerRadius: 4
-                    ) {
-                        VStack(spacing: 1) {
-                            Text("CUT")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(.white)
-                            Text("Cut")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(BroadcastColors.textSecondary)
-                        }
-                        .frame(width: 88, height: 34)
+                    HStack(spacing: 5) {
+                        Text("Cut")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("␣")
+                            .font(.system(size: 11, design: .monospaced))
+                            .opacity(0.65)
                     }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 30)
+                    .background(
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(BroadcastColors.primaryActionBg)
+                    )
+                    .foregroundColor(BroadcastColors.primaryActionFg)
                 }
-                .buttonStyle(.broadcastPress(scale: 0.96))
-                .help("Instant Hard Cut transition (Spacebar)")
-                
-                // AUTO Button (Illuminated Translucent Keycap)
+                .buttonStyle(.broadcastPress)
+                .help("Instant Cut transition (Spacebar)")
+
+                // AUTO Button
                 Button(action: {
                     appState.performAutoTransition()
                 }) {
-                    BroadcastHardwareKeycap(
-                        isActive: appState.tBarPosition > 0.0,
-                        activeColor: BroadcastColors.overlayAmber,
-                        cornerRadius: 4
-                    ) {
-                        VStack(spacing: 1) {
-                            Text("AUTO")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(appState.tBarPosition > 0.0 ? .black : .white)
-                            Text("\(Int(appState.transition.durationMs))ms")
-                                .monospacedDigit()
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(appState.tBarPosition > 0.0 ? .black.opacity(0.8) : BroadcastColors.textSecondary)
-                        }
-                        .frame(width: 88, height: 34)
+                    HStack(spacing: 4) {
+                        Text("Auto")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("\(Int(appState.transition.durationMs))ms")
+                            .monospacedDigit()
+                            .font(.system(size: 10))
+                            .foregroundColor(appState.tBarPosition > 0.0 ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
                     }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 30)
+                    .background(
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(appState.tBarPosition > 0.0 ? BroadcastColors.cardHover : BroadcastColors.surfaceBg)
+                    )
+                    .foregroundColor(BroadcastColors.textPrimary)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5)
+                            .stroke(appState.tBarPosition > 0.0 ? BroadcastColors.borderBright : BroadcastColors.borderMedium, lineWidth: 1)
+                    )
                 }
-                .buttonStyle(.broadcastPress(scale: 0.96))
-                .help("Smooth Auto Transition (Return)")
-                
-                // Hardware T-Bar Fader Assembly
+                .buttonStyle(.broadcastPress)
+                .help("Auto Transition (⌘F)")
+
+                // Flat T-Bar Fader
                 VStack(spacing: 3) {
                     TBarSlider(progress: $appState.tBarPosition) {
                         appState.performCut()
                     }
-                    .frame(height: 86)
-                    
+                    .frame(height: 76)
+
                     Text("\(Int(appState.tBarPosition * 100))%")
                         .monospacedDigit()
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(appState.tBarPosition > 0 ? BroadcastColors.overlayAmber : BroadcastColors.textMuted)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(appState.tBarPosition > 0 ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
                 }
-                
-                // Fade To Black (FTB) Emergency Guarded Switch
+
+                Rectangle()
+                    .fill(BroadcastColors.borderSubtle)
+                    .frame(height: 1)
+
+                // Fade To Black (FTB) Safety Switch
                 Button(action: {
-                    withAnimation(.easeInOut(duration: 0.3)) {
+                    withAnimation(.easeInOut(duration: 0.25)) {
                         appState.isFTB.toggle()
                     }
                 }) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 5) {
                         Circle()
                             .fill(appState.isFTB ? Color.white : BroadcastColors.programRed)
-                            .frame(width: 4, height: 4)
-                        Text("FTB")
-                            .font(.system(size: 11, weight: .semibold))
+                            .frame(width: 5.5, height: 5.5)
+                        Text(appState.isFTB ? "FTB Active" : "FTB")
+                            .font(.system(size: 11, weight: .medium))
                     }
-                    .frame(width: 64, height: 21)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 26)
                     .background(
-                        RoundedRectangle(cornerRadius: 3.5)
-                            .fill(appState.isFTB ? BroadcastColors.programRed : Color.black.opacity(0.85))
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(appState.isFTB ? BroadcastColors.programRed : BroadcastColors.surfaceBg)
                     )
-                    .foregroundColor(appState.isFTB ? .white : BroadcastColors.textMuted)
+                    .foregroundColor(appState.isFTB ? .white : BroadcastColors.textSecondary)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 3.5)
+                        RoundedRectangle(cornerRadius: 5)
                             .stroke(appState.isFTB ? BroadcastColors.programRed : BroadcastColors.borderMedium, lineWidth: 1)
                     )
                 }
-                .buttonStyle(.broadcastPress(scale: 0.95))
-                .help("Fade To Black master blackout safety switch")
+                .buttonStyle(.broadcastPress)
+                .help("Fade To Black master blackout safety switch (⇧⌘B)")
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 10)
             }
-            .frame(width: 104)
-            .padding(.vertical, 4)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(Color(red: 0.07, green: 0.075, blue: 0.085))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
-            )
-            
-            // 3. PROGRAM MONITOR (Calibrated Broadcast On-Air Display)
-            VStack(alignment: .leading, spacing: 6) {
-                // Monitor Header Bar
-                HStack(spacing: 6) {
-                    TallyBadge(state: .program, channelIndex: appState.programInputIndex)
-                    if let pgm = appState.programInput {
-                        Text(pgm.name)
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(BroadcastColors.textPrimary)
-                            .lineLimit(1)
-                    }
+            .frame(width: 116)
+            .background(BroadcastColors.canvasBg)
+
+            Rectangle()
+                .fill(BroadcastColors.borderSubtle)
+                .frame(width: 1)
+
+            // 3. PROGRAM MONITOR PANE
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 7) {
+                    Circle()
+                        .fill(BroadcastColors.programRed)
+                        .frame(width: 6, height: 6)
+
+                    Text("Program")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(BroadcastColors.textSecondary)
+
+                    Text("·")
+                        .foregroundColor(BroadcastColors.textMuted)
+
+                    Text(appState.programInput.map { "\($0.channelIndex): \($0.name)" } ?? "No input")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(BroadcastColors.textPrimary)
+                        .lineLimit(1)
+
                     Spacer()
-                    // Signal Format Tag & On-Air Status with Pulse Dot
-                    HStack(spacing: 4) {
-                        Text("1080p59.94")
-                            .monospacedDigit()
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(BroadcastColors.textSecondary)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1.5)
-                            .background(Color.white.opacity(0.06))
-                            .clipShape(RoundedRectangle(cornerRadius: 3))
-                        
-                        Circle()
-                            .fill(BroadcastColors.programRed)
-                            .frame(width: 5.5, height: 5.5)
-                        
-                        Text("ON AIR")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(BroadcastColors.programRed)
-                    }
+
+                    Text(realFormatLabel)
+                        .monospacedDigit()
+                        .font(.system(size: 11))
+                        .foregroundColor(BroadcastColors.textMuted)
                 }
-                
-                // Screen Box with Inner Bezel & HUD Telemetry Overlay
-                ZStack(alignment: .bottom) {
-                    ProgramOutputView(appState: appState)
-                    
-                    // Inset Monitor Telemetry Strip
-                    HStack {
-                        HStack(spacing: 4) {
-                            Text("16:9")
-                                .font(.system(size: 11, weight: .bold))
-                            Text("•")
-                            Text("PROGRAM")
-                                .font(.system(size: 11, weight: .bold))
-                        }
-                        .foregroundColor(Color.white.opacity(0.7))
-                        
-                        Spacer()
-                        
-                        Text(appState.liveClock)
-                            .monospacedDigit()
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(BroadcastColors.programRed)
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .background(
-                        LinearGradient(
-                            colors: [Color.black.opacity(0.75), Color.black.opacity(0.2)],
-                            startPoint: .bottom,
-                            endPoint: .top
-                        )
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(BroadcastColors.panelBg)
+
+                Rectangle()
+                    .fill(BroadcastColors.borderSubtle)
+                    .frame(height: 1)
+
+                ProgramOutputView(appState: appState)
+                    .aspectRatio(16/9, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(BroadcastColors.programRed.opacity(0.75), lineWidth: 1)
                     )
-                }
-                .aspectRatio(16/9, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 5))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5)
-                        .stroke(BroadcastColors.programRed, lineWidth: 1.5)
-                )
+                    .padding(12)
+                    .frame(maxWidth: .infinity)
             }
             .frame(maxWidth: .infinity)
+            .background(BroadcastColors.canvasBg)
         }
-        .padding(10)
-        .studioCard()
     }
-    
-    // Quick transition type bus button helper
+
     private func transitionBusButton(title: String, type: TransitionType) -> some View {
         let isSelected = appState.transition.type == type
         return Button(action: {
             appState.transition.type = type
         }) {
             Text(title)
-                .font(.system(size: 11, weight: isSelected ? .black : .bold))
+                .font(.system(size: 11, weight: isSelected ? .medium : .regular))
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .frame(maxWidth: .infinity)
-                .frame(height: 18)
+                .frame(height: 22)
                 .background(
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(isSelected ? BroadcastColors.accent : Color.white.opacity(0.04))
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(isSelected ? BroadcastColors.cardBg : Color.clear)
                 )
-                .foregroundColor(isSelected ? .white : BroadcastColors.textMuted)
+                .foregroundColor(isSelected ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 3)
-                        .stroke(isSelected ? BroadcastColors.accent.opacity(0.8) : BroadcastColors.borderSubtle, lineWidth: 0.6)
+                    RoundedRectangle(cornerRadius: 4)
+                        .stroke(isSelected ? BroadcastColors.borderMedium : BroadcastColors.borderSubtle, lineWidth: 1)
                 )
         }
-        .buttonStyle(.broadcastPress(scale: 0.95))
+        .buttonStyle(.broadcastPress)
     }
 }
 

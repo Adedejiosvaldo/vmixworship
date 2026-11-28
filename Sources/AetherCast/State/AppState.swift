@@ -17,6 +17,9 @@ public final class AppState: ObservableObject {
     @Published public var inputs: [VideoInput] = []
     @Published public var programInputIndex: Int = 1 // 1-indexed (Cam 1)
     @Published public var previewInputIndex: Int = 2 // 1-indexed (Cam 2)
+    /// The last non-presentation (camera/video/media) input that was live on Program,
+    /// so returning from full-screen slides or switching to Lower Third restores the camera automatically.
+    @Published public var lastVideoProgramInputId: UUID?
     
     // Transition Control
     @Published public var transition = TransitionConfig(type: .fade, durationMs: 500.0)
@@ -437,6 +440,9 @@ public final class AppState: ObservableObject {
         programInputIndex = previewInputIndex
         previewInputIndex = oldProgram
         tBarPosition = 0.0
+        if let pgm = programInput, pgm.type != .presentation {
+            lastVideoProgramInputId = pgm.id
+        }
         
         audio.handleAudioFollowVideo(programInputID: programInput?.id)
     }
@@ -531,12 +537,14 @@ public final class AppState: ObservableObject {
         projectScriptureLowerThird([verse])
     }
     
-    /// Puts scripture over Program as a lower third (Program stays on its current input),
-    /// starting at `startIndex`; → steps through the remaining verses.
+    /// Puts scripture over Program as a lower third (cutting back to the live camera/video input
+    /// automatically if Program was showing full-screen slides), starting at `startIndex`.
     public func projectScriptureLowerThird(_ verses: [ScriptureVerse], startIndex: Int = 0) {
         fusion.presentQuickScripture(verses: verses, startIndex: startIndex)
-        if let idx = overlays.firstIndex(where: { $0.placement == .lowerThird }) {
-            overlays[idx].isActive = true
+        if programInput?.type == .presentation {
+            returnToVideo(keepLowerThird: true)
+        } else {
+            setLowerThird(true)
         }
     }
     
@@ -547,6 +555,46 @@ public final class AppState: ObservableObject {
     /// The lower third is hidden while Program shows the full-screen slides.
     public var isLowerThirdHiddenBySlides: Bool {
         programInput?.type == .presentation
+    }
+    
+    /// All non-presentation video/camera/media inputs available to cut back to from the Presentation tab.
+    public var videoInputs: [VideoInput] {
+        inputs.filter { $0.type != .presentation }
+    }
+    
+    /// The camera or video input that should take Program when leaving full-screen slides.
+    public var returnVideoInput: VideoInput? {
+        if let lastId = lastVideoProgramInputId,
+           let match = inputs.first(where: { $0.id == lastId && $0.type != .presentation }) {
+            return match
+        }
+        if let prv = previewInput, prv.type != .presentation {
+            return prv
+        }
+        return inputs.first(where: { $0.type != .presentation })
+    }
+    
+    /// Cuts Program from full-screen slides back to the active camera/video input without
+    /// requiring the operator to leave the Presentation tab.
+    public func returnToVideo(keepLowerThird: Bool = false) {
+        if let target = returnVideoInput {
+            selectProgramInput(target.channelIndex)
+        }
+        setLowerThird(keepLowerThird)
+    }
+    
+    /// Updates the Scripture display mode (Full Screen vs. Lower Third) and immediately
+    /// switches the live output if scripture is currently on air — no second tap needed.
+    public func applyScriptureSendMode(_ mode: ScriptureSendMode) {
+        UserDefaults.standard.set(mode.rawValue, forKey: "scriptureSendMode")
+        guard fusion.activeItem?.type == .scripture else { return }
+        switch mode {
+        case .lowerThird:
+            returnToVideo(keepLowerThird: true)
+        case .fullScreen:
+            setLowerThird(false)
+            showSlidesOnProgram()
+        }
     }
     
     public func setLowerThird(_ active: Bool) {
@@ -563,6 +611,7 @@ public final class AppState: ObservableObject {
     /// then step through the remaining verses.
     public func projectScriptureFullScreen(_ verses: [ScriptureVerse], startIndex: Int = 0) {
         fusion.presentQuickScripture(verses: verses, startIndex: startIndex)
+        setLowerThird(false)
         showSlidesOnProgram()
     }
     
@@ -584,39 +633,63 @@ public final class AppState: ObservableObject {
             && UserDefaults.standard.string(forKey: "scriptureSendMode") == ScriptureSendMode.lowerThird.rawValue
         fusion.goLive()
         if asLowerThird {
-            setLowerThird(true)
+            if programInput?.type == .presentation {
+                returnToVideo(keepLowerThird: true)
+            } else {
+                setLowerThird(true)
+            }
         } else {
             setLowerThird(false)
             showSlidesOnProgram()
         }
     }
     
-    /// Cuts the slides input to Program, adding one if the setup doesn't have it yet.
+    /// Cuts the slides input to Program, remembering the prior video/camera input so the
+    /// operator can return to video in one click from the Presentation tab.
     public func showSlidesOnProgram() {
+        // Remember what's live so returning to video is one click; don't clobber cued preview.
+        let prevPreviewId = previewInput?.id
+        if let current = programInput, current.type != .presentation {
+            lastVideoProgramInputId = current.id
+        }
         if let pIndex = inputs.firstIndex(where: { $0.type == .presentation }) {
             selectProgramInput(pIndex + 1)
         } else {
             addInput(VideoInput(channelIndex: inputs.count + 1, name: "Slides", type: .presentation))
             selectProgramInput(inputs.count)
         }
+        // Never leave Preview sitting on the slides input we just took; restore what was cued.
+        if previewInput?.type == .presentation || previewInputIndex == programInputIndex {
+            if let pid = prevPreviewId, pid != programInput?.id,
+               let idx = inputs.firstIndex(where: { $0.id == pid && $0.type != .presentation }) {
+                previewInputIndex = idx + 1
+            } else if let vid = returnVideoInput {
+                previewInputIndex = vid.channelIndex
+            }
+        }
     }
     
     public func projectSlideFullScreen(item: ScheduleItem, slideIndex: Int) {
         fusion.selectSlide(item: item, slideIndex: slideIndex)
-        if let pIndex = inputs.firstIndex(where: { $0.type == .presentation }) {
-            selectProgramInput(pIndex + 1)
-        }
+        showSlidesOnProgram()
     }
     
     public func projectSlideLowerThird(item: ScheduleItem, slideIndex: Int) {
         fusion.selectSlide(item: item, slideIndex: slideIndex)
-        if let idx = overlays.firstIndex(where: { $0.placement == .lowerThird }) {
-            overlays[idx].isActive = true
+        if programInput?.type == .presentation {
+            returnToVideo(keepLowerThird: true)
+        } else {
+            setLowerThird(true)
         }
     }
     
     public func selectProgramInput(_ index: Int) {
         guard index >= 1 && index <= inputs.count else { return }
+        if let current = programInput, current.type != .presentation, inputs[index - 1].type == .presentation {
+            lastVideoProgramInputId = current.id
+        } else if inputs[index - 1].type != .presentation {
+            lastVideoProgramInputId = inputs[index - 1].id
+        }
         programInputIndex = index
         audio.handleAudioFollowVideo(programInputID: programInput?.id)
     }

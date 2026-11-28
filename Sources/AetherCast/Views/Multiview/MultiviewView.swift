@@ -2,11 +2,15 @@ import SwiftUI
 
 public struct MultiviewView: View {
     @ObservedObject public var appState: AppState
-    
+
     public init(appState: AppState) {
         self.appState = appState
     }
-    
+
+    private var realFormatLabel: String {
+        "\(Int(appState.broadcast.selectedResolution.height))p\(appState.broadcast.targetFps)"
+    }
+
     public var body: some View {
         VStack(spacing: 8) {
             // TOP ROW: MASTER PREVIEW & PROGRAM MONITORS
@@ -16,31 +20,27 @@ public struct MultiviewView: View {
                     HStack(spacing: 6) {
                         Circle()
                             .fill(BroadcastColors.previewGreen)
-                            .frame(width: 7, height: 7)
-                        
-                        Text("PREVIEW")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(BroadcastColors.previewGreen)
-                        
-                        Text("1080p59.94")
+                            .frame(width: 6, height: 6)
+
+                        Text("Preview")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(BroadcastColors.textSecondary)
+
+                        Text(realFormatLabel)
                             .monospacedDigit()
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 11))
                             .foregroundColor(BroadcastColors.textMuted)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1.5)
-                            .background(Color.white.opacity(0.06))
-                            .clipShape(RoundedRectangle(cornerRadius: 2.5))
-                        
+
                         Spacer()
-                        
-                        Text(appState.previewInput?.name ?? "STANDBY")
-                            .font(.system(size: 11, weight: .bold))
+
+                        Text(appState.previewInput?.name ?? "Standby")
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundColor(BroadcastColors.textPrimary)
                     }
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(BroadcastColors.chassisBezel)
-                    
+                    .padding(.vertical, 5)
+                    .background(BroadcastColors.panelBg)
+
                     ZStack {
                         Color.black
                         if let prv = appState.previewInput {
@@ -49,41 +49,37 @@ public struct MultiviewView: View {
                     }
                     .aspectRatio(16/9, contentMode: .fit)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .clipShape(RoundedRectangle(cornerRadius: 5))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 4)
-                        .stroke(BroadcastColors.previewGreen, lineWidth: 2)
+                    RoundedRectangle(cornerRadius: 5)
+                        .stroke(BroadcastColors.previewGreen.opacity(0.75), lineWidth: 1.5)
                 )
-                
+
                 // PROGRAM (Right On-Air Monitor)
                 VStack(spacing: 0) {
                     HStack(spacing: 6) {
                         Circle()
                             .fill(BroadcastColors.programRed)
-                            .frame(width: 7, height: 7)
-                        
-                        Text("PROGRAM")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(BroadcastColors.programRed)
-                        
-                        Text("1080p59.94")
+                            .frame(width: 6, height: 6)
+
+                        Text("Program")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(BroadcastColors.textSecondary)
+
+                        Text(realFormatLabel)
                             .monospacedDigit()
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 11))
                             .foregroundColor(BroadcastColors.textMuted)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1.5)
-                            .background(Color.white.opacity(0.06))
-                            .clipShape(RoundedRectangle(cornerRadius: 2.5))
-                        
+
                         Spacer()
-                        
-                        Text(appState.programInput?.name ?? "ON AIR")
-                            .font(.system(size: 11, weight: .bold))
+
+                        Text(appState.programInput?.name ?? "On Air")
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundColor(BroadcastColors.textPrimary)
                     }
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(BroadcastColors.chassisBezel)
+                    .padding(.vertical, 5)
+                    .background(BroadcastColors.panelBg)
                     
                     ZStack {
                         Color.black

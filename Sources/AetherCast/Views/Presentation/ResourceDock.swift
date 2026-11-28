@@ -8,26 +8,43 @@ struct ResourceDock: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 2) {
+            Rectangle()
+                .fill(BroadcastColors.borderSubtle)
+                .frame(height: 1)
+
+            HStack(spacing: 4) {
                 ForEach(PresentationWorkspaceView.ResourceTab.allCases) { tab in
+                    let isSelected = selectedTab == tab
                     Button(action: { selectedTab = tab }) {
-                        Label(tab.rawValue, systemImage: tab.icon)
-                            .font(.system(size: 12, weight: selectedTab == tab ? .semibold : .regular))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(selectedTab == tab ? BroadcastColors.surfaceBg : Color.clear)
-                            .foregroundColor(selectedTab == tab ? .white : BroadcastColors.textSecondary)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                        HStack(spacing: 5) {
+                            Image(systemName: tab.icon)
+                                .font(.system(size: 11, weight: .regular))
+                            Text(tab.rawValue)
+                                .font(.system(size: 12, weight: isSelected ? .medium : .regular))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 4.5)
+                                .fill(isSelected ? BroadcastColors.cardBg : Color.clear)
+                        )
+                        .foregroundColor(isSelected ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4.5)
+                                .stroke(isSelected ? BroadcastColors.borderMedium : Color.clear, lineWidth: 1)
+                        )
                     }
                     .buttonStyle(.plain)
                 }
                 Spacer()
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
+            .padding(.horizontal, 10)
+            .frame(height: 34)
             .background(BroadcastColors.panelBg)
 
-            Divider().background(BroadcastColors.borderSubtle)
+            Rectangle()
+                .fill(BroadcastColors.borderSubtle)
+                .frame(height: 1)
 
             switch selectedTab {
             case .scriptures: ScripturePane(appState: appState)
@@ -89,11 +106,11 @@ struct ScripturePane: View {
     }
 
     private var translationSidebar: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text("TRANSLATION")
-                .font(.system(size: 12, weight: .bold))
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Translation")
+                .font(.system(size: 11, weight: .medium))
                 .foregroundColor(BroadcastColors.textMuted)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 10)
                 .padding(.top, 8)
             ScrollView {
                 VStack(spacing: 2) {
@@ -101,10 +118,11 @@ struct ScripturePane: View {
                         translationButton(trans: trans)
                     }
                 }
+                .padding(.horizontal, 6)
+                .padding(.bottom, 6)
             }
         }
-        .padding(.horizontal, 4)
-        .frame(width: 150)
+        .frame(width: 156)
         .background(BroadcastColors.panelBg)
     }
     
@@ -116,28 +134,28 @@ struct ScripturePane: View {
         }) {
             HStack(spacing: 6) {
                 Text(trans.code)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(isSelected ? .white : BroadcastColors.textSecondary)
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                    .foregroundColor(isSelected ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
                 
                 Text(trans.displayName)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(isSelected ? Color.white.opacity(0.85) : BroadcastColors.textMuted)
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundColor(isSelected ? BroadcastColors.textSecondary : BroadcastColors.textMuted)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .background(
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(isSelected ? BroadcastColors.accent : Color.clear)
+                RoundedRectangle(cornerRadius: 4.5)
+                    .fill(isSelected ? BroadcastColors.cardBg : Color.clear)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 4)
-                    .stroke(isSelected ? BroadcastColors.accent.opacity(0.8) : Color.clear, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 4.5)
+                    .stroke(isSelected ? BroadcastColors.borderMedium : Color.clear, lineWidth: 1)
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.broadcastPress(scale: 0.97))
+        .buttonStyle(.broadcastPress)
     }
 
     private var inputBar: some View {
@@ -238,89 +256,80 @@ struct ScripturePane: View {
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(spacing: 2) {
+                    LazyVStack(spacing: 1) {
                         ForEach(Array(verses.enumerated()), id: \.element.id) { index, verse in
                             let isSelected = selection?.contains(index) == true
                             HStack(alignment: .center, spacing: 10) {
-                                // Verse Index Chip Badge
+                                // Verse Index Keycap Badge
                                 Text(isKeywordResult ? "\(verse.book) \(verse.chapter):\(verse.verse)" : "\(verse.verse)")
                                     .monospacedDigit()
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(isSelected ? .white : BroadcastColors.textSecondary)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundColor(isSelected ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
                                     .padding(.horizontal, isKeywordResult ? 6 : 5)
-                                    .padding(.vertical, 3)
+                                    .padding(.vertical, 2.5)
                                     .background(
-                                        RoundedRectangle(cornerRadius: 3.5)
-                                            .fill(isSelected ? BroadcastColors.accent : Color.white.opacity(0.06))
+                                        RoundedRectangle(cornerRadius: 4)
+                                            .fill(isSelected ? Color.white.opacity(0.10) : Color.white.opacity(0.04))
                                     )
-                                    .frame(minWidth: isKeywordResult ? 120 : 32, alignment: .center)
+                                    .frame(minWidth: isKeywordResult ? 116 : 28, alignment: .center)
                                 
-                                // Scripture Verse Body Text with Comfortable Line Height
+                                // Scripture Verse Body Text
                                 Text(verse.text)
-                                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                                    .lineSpacing(4)
-                                    .foregroundColor(isSelected ? .white : BroadcastColors.textPrimary)
+                                    .font(.system(size: 13, weight: isSelected ? .medium : .regular))
+                                    .lineSpacing(3)
+                                    .foregroundColor(isSelected ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 
-                                // Quick-Action Buttons (ProPresenter / EasyWorship 1-Click Workflow)
-                                HStack(spacing: 4) {
-                                    // Cue to Preview (Emerald)
-                                    Button(action: {
-                                        select(index)
-                                    }) {
-                                        Text("CUE")
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 3.5)
-                                            .background(
-                                                RoundedRectangle(cornerRadius: 3)
-                                                    .fill(isSelected ? BroadcastColors.previewGreen : Color.white.opacity(0.06))
-                                            )
-                                            .foregroundColor(isSelected ? .white : BroadcastColors.previewGreen)
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 3)
-                                                    .stroke(BroadcastColors.previewGreen.opacity(0.6), lineWidth: 0.8)
-                                            )
-                                    }
-                                    .buttonStyle(.broadcastPress(scale: 0.94))
-                                    .help("Cue verse on Preview monitor")
-                                    
-                                    // Send to Program Live (Crimson)
-                                    Button(action: {
-                                        selection = index...index
-                                        takeLive()
-                                    }) {
-                                        HStack(spacing: 2.5) {
-                                            Image(systemName: "play.fill")
-                                                .font(.system(size: 12))
-                                            Text("LIVE")
-                                                .font(.system(size: 12, weight: .semibold))
+                                // Contextual actions only on the active/selected row (no wall of neon buttons)
+                                if isSelected {
+                                    HStack(spacing: 6) {
+                                        HStack(spacing: 4) {
+                                            Circle()
+                                                .fill(BroadcastColors.previewGreen)
+                                                .frame(width: 5, height: 5)
+                                            Text("Cued")
+                                                .font(.system(size: 11, weight: .medium))
+                                                .foregroundColor(BroadcastColors.textSecondary)
                                         }
                                         .padding(.horizontal, 6)
-                                        .padding(.vertical, 3.5)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 3)
-                                                .fill(BroadcastColors.programRed)
-                                        )
-                                        .foregroundColor(.white)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 3)
-                                                .stroke(Color.white.opacity(0.3), lineWidth: 0.8)
-                                        )
+                                        .padding(.vertical, 2.5)
+
+                                        Button(action: {
+                                            takeLive()
+                                        }) {
+                                            HStack(spacing: 4) {
+                                                Text("Go Live")
+                                                    .font(.system(size: 11, weight: .medium))
+                                                Text("↵")
+                                                    .font(.system(size: 10, design: .monospaced))
+                                                    .foregroundColor(BroadcastColors.textMuted)
+                                            }
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 3)
+                                            .background(
+                                                RoundedRectangle(cornerRadius: 4)
+                                                    .fill(BroadcastColors.cardHover)
+                                            )
+                                            .foregroundColor(BroadcastColors.textPrimary)
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 4)
+                                                    .stroke(BroadcastColors.borderBright, lineWidth: 1)
+                                            )
+                                        }
+                                        .buttonStyle(.broadcastPress)
+                                        .help("Send verse directly to live screen (Return)")
                                     }
-                                    .buttonStyle(.broadcastPress(scale: 0.94))
-                                    .help("Send verse directly to Sanctuary live screen")
                                 }
                             }
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
                             .background(
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(isSelected ? BroadcastColors.accent.opacity(0.25) : (index % 2 == 1 ? BroadcastColors.surfaceBg.opacity(0.35) : Color.clear))
+                                RoundedRectangle(cornerRadius: 5)
+                                    .fill(isSelected ? BroadcastColors.cardBg : Color.clear)
                             )
                             .overlay(
-                                RoundedRectangle(cornerRadius: 4)
-                                    .stroke(isSelected ? BroadcastColors.accent : Color.clear, lineWidth: 1)
+                                RoundedRectangle(cornerRadius: 5)
+                                    .stroke(isSelected ? BroadcastColors.borderMedium : Color.clear, lineWidth: 1)
                             )
                             .contentShape(Rectangle())
                             .onTapGesture(count: 2) {
@@ -331,7 +340,7 @@ struct ScripturePane: View {
                             .id(verse.id)
                         }
                     }
-                    .padding(4)
+                    .padding(6)
                 }
                 .onChange(of: scrollTarget) { _, target in
                     if let target { proxy.scrollTo(target, anchor: .top) }
@@ -341,46 +350,67 @@ struct ScripturePane: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(selection != nil ? BroadcastColors.accent : BroadcastColors.textMuted)
-                    .frame(width: 5, height: 5)
-                Text(selectionLabel)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(BroadcastColors.textPrimary)
-            }
-            
-            Text("• Click verse to preview · Double-click or Return to take Live · → for next verse")
-                .font(.system(size: 12))
-                .foregroundColor(BroadcastColors.textMuted)
-                .lineLimit(1)
-            
-            Spacer()
-            
-            Button("Add to Schedule") { addToSchedule() }
-                .buttonStyle(BroadcastActionButtonStyle())
-                .disabled(selection == nil)
-            
-            sendModeControls
-            
-            Button(action: { takeLive() }) {
-                HStack(spacing: 4) {
-                    Image(systemName: sendMode == .lowerThird ? "rectangle.bottomthird.inset.filled" : "play.fill")
-                        .font(.system(size: 12))
-                    Text(sendMode == .lowerThird ? "Lower Third" : "Go Live")
-                        .font(.system(size: 12, weight: .bold))
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(BroadcastColors.borderSubtle)
+                .frame(height: 1)
+
+            HStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(selection != nil ? BroadcastColors.previewGreen : BroadcastColors.textMuted.opacity(0.4))
+                        .frame(width: 5.5, height: 5.5)
+                    Text(selectionLabel)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(BroadcastColors.textPrimary)
                 }
+                
+                Text("· Click to preview · Double-click or Return to go live · → for next verse")
+                    .font(.system(size: 11))
+                    .foregroundColor(BroadcastColors.textMuted)
+                    .lineLimit(1)
+                
+                Spacer()
+                
+                Button("Add to Schedule") { addToSchedule() }
+                    .buttonStyle(BroadcastActionButtonStyle())
+                    .disabled(selection == nil)
+                
+                sendModeControls
+                
+                Button(action: { takeLive() }) {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(selection != nil ? BroadcastColors.programRed : BroadcastColors.textMuted)
+                            .frame(width: 5.5, height: 5.5)
+                        Text(sendMode == .lowerThird ? "Show Lower Third" : "Send Live")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("↵")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundColor(BroadcastColors.textMuted)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(selection != nil ? BroadcastColors.cardBg : BroadcastColors.surfaceBg)
+                    )
+                    .foregroundColor(selection != nil ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5)
+                            .stroke(selection != nil ? BroadcastColors.borderBright : BroadcastColors.borderSubtle, lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.broadcastPress)
+                .disabled(selection == nil)
+                .help(sendMode == .lowerThird
+                      ? "Show over the camera on Program (Return). → steps to the next verse."
+                      : "Show full screen on the projector and slides input (Return)")
             }
-            .buttonStyle(BroadcastActionButtonStyle(isDanger: true))
-            .disabled(selection == nil)
-            .help(sendMode == .lowerThird
-                  ? "Show over the camera on Program (Return). → steps to the next verse."
-                  : "Show full screen on the projector and slides input (Return)")
+            .padding(.horizontal, 12)
+            .frame(height: 38)
+            .background(BroadcastColors.panelBg)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(BroadcastColors.panelBg)
     }
 
     private var selectedVerses: [ScriptureVerse] {
@@ -506,13 +536,37 @@ struct ScripturePane: View {
     
     private var sendModeControls: some View {
         HStack(spacing: 6) {
-            Picker("", selection: $sendMode) {
-                ForEach(ScriptureSendMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            HStack(spacing: 2) {
+                ForEach(ScriptureSendMode.allCases, id: \.self) { mode in
+                    let isSelected = sendMode == mode
+                    Button(action: { appState.applyScriptureSendMode(mode) }) {
+                        Text(mode.rawValue)
+                            .font(.system(size: 11, weight: isSelected ? .medium : .regular))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3.5)
+                            .background(
+                                RoundedRectangle(cornerRadius: 4)
+                                    .fill(isSelected ? BroadcastColors.cardBg : Color.clear)
+                            )
+                            .foregroundColor(isSelected ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 4)
+                                    .stroke(isSelected ? BroadcastColors.borderMedium : Color.clear, lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 200)
-            .help("Choose how Go Live sends scripture")
+            .padding(2)
+            .background(
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(BroadcastColors.canvasBg)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 5)
+                    .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
+            )
+            .help("Choose how Go Live sends scripture — switches live output immediately if a verse is on air")
             
             if sendMode == .lowerThird {
                 Button(action: { isStyleOpen.toggle() }) {
@@ -682,7 +736,8 @@ private struct SongsPane: View {
                 }
                 ForEach(filteredSongs) { song in
                     row(title: song.title, subtitle: song.author, trailing: "\(song.sections.count) slides",
-                        isSelected: selectedSongId == song.id)
+                        isSelected: selectedSongId == song.id,
+                        onAddToSchedule: { addToSchedule(song) })
                         .onTapGesture(count: 2) { goLive(song) }
                         .simultaneousGesture(TapGesture().onEnded { selectedSongId = song.id })
                         .contextMenu {
@@ -724,7 +779,7 @@ private struct SongsPane: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func row(title: String, subtitle: String, trailing: String, isSelected: Bool) -> some View {
+    private func row(title: String, subtitle: String, trailing: String, isSelected: Bool, onAddToSchedule: (() -> Void)? = nil) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "music.note")
                 .font(.system(size: 12, weight: .bold))
@@ -744,6 +799,27 @@ private struct SongsPane: View {
                     .lineLimit(1)
             }
             Spacer()
+            if let onAddToSchedule {
+                Button(action: onAddToSchedule) {
+                    HStack(spacing: 3) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 9, weight: .bold))
+                        Text("Schedule")
+                            .font(.system(size: 10, weight: .medium))
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2.5)
+                    .background(BroadcastColors.surfaceBg)
+                    .foregroundColor(BroadcastColors.textSecondary)
+                    .clipShape(RoundedRectangle(cornerRadius: 3.5))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 3.5)
+                            .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.broadcastPress)
+                .help("Add this song to the service schedule in one click")
+            }
             Text(trailing)
                 .monospacedDigit()
                 .font(.system(size: 12, weight: .medium))
@@ -797,32 +873,13 @@ private struct SongsPane: View {
     }
 
     private func sectionBadge(for label: String) -> some View {
-        let lower = label.lowercased()
-        let (bg, border, text): (Color, Color, Color) = {
-            if lower.contains("chorus") {
-                return (Color(red: 0.35, green: 0.18, blue: 0.05), Color(red: 0.95, green: 0.55, blue: 0.15), Color(red: 1.0, green: 0.85, blue: 0.55))
-            } else if lower.contains("verse") {
-                return (Color(red: 0.08, green: 0.22, blue: 0.45), Color(red: 0.25, green: 0.60, blue: 0.98), Color(red: 0.60, green: 0.85, blue: 1.0))
-            } else if lower.contains("bridge") {
-                return (Color(red: 0.28, green: 0.12, blue: 0.40), Color(red: 0.70, green: 0.35, blue: 0.95), Color(red: 0.85, green: 0.70, blue: 1.0))
-            } else if lower.contains("tag") || lower.contains("outro") || lower.contains("intro") {
-                return (Color(red: 0.35, green: 0.10, blue: 0.20), Color(red: 0.85, green: 0.30, blue: 0.50), Color(red: 1.0, green: 0.70, blue: 0.80))
-            } else {
-                return (Color(white: 0.15), Color(white: 0.35), Color(white: 0.85))
-            }
-        }()
-
-        return Text(label.uppercased())
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundColor(text)
-            .padding(.horizontal, 5)
+        Text(label)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundColor(BroadcastColors.textSecondary)
+            .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(bg)
-            .clipShape(RoundedRectangle(cornerRadius: 3))
-            .overlay(
-                RoundedRectangle(cornerRadius: 3)
-                    .stroke(border.opacity(0.8), lineWidth: 0.6)
-            )
+            .background(Color.white.opacity(0.06))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
     }
 
     private func songDetail<Actions: View>(_ song: Song, @ViewBuilder actions: () -> Actions) -> some View {
@@ -831,78 +888,74 @@ private struct SongsPane: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(song.title)
-                        .font(.system(size: 13.5, weight: .bold))
-                        .foregroundColor(.white)
-                    Text("\(song.author) • \(song.sections.count) slides")
-                        .font(.system(size: 12))
-                        .foregroundColor(BroadcastColors.textSecondary)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(BroadcastColors.textPrimary)
+                    Text("\(song.author) · \(song.sections.count) slides")
+                        .font(.system(size: 11))
+                        .foregroundColor(BroadcastColors.textMuted)
                 }
                 Spacer()
             }
             .padding(.bottom, 2)
 
-            // Section Cards with 1-Click CUE and LIVE
+            // Section Cards
             ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 5) {
                     ForEach(Array(song.sections.enumerated()), id: \.element.id) { secIdx, section in
                         HStack(alignment: .top, spacing: 8) {
                             VStack(alignment: .leading, spacing: 4) {
                                 sectionBadge(for: section.label)
                                 Text(section.lyrics)
-                                    .font(.system(size: 12, weight: .medium))
+                                    .font(.system(size: 12, weight: .regular))
                                     .lineSpacing(3)
                                     .foregroundColor(BroadcastColors.textPrimary)
                             }
                             Spacer()
-                            HStack(spacing: 3.5) {
-                                Button(action: {
+                            HStack(spacing: 4) {
+                                Button("Cue") {
                                     let item = ScheduleItem.song(song)
                                     appState.fusion.cueSlide(item: item, slideIndex: secIdx)
-                                }) {
-                                    Text("CUE")
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 3)
-                                        .background(BroadcastColors.canvasBg)
-                                        .foregroundColor(BroadcastColors.previewGreen)
-                                        .clipShape(RoundedRectangle(cornerRadius: 2.5))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 2.5)
-                                                .stroke(BroadcastColors.previewGreen.opacity(0.7), lineWidth: 0.7)
-                                        )
                                 }
-                                .buttonStyle(.broadcastPress(scale: 0.94))
+                                .font(.system(size: 11, weight: .medium))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(BroadcastColors.surfaceBg)
+                                .foregroundColor(BroadcastColors.textSecondary)
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
+                                )
+                                .buttonStyle(.broadcastPress)
                                 .help("Cue this section to Preview monitor")
 
-                                Button(action: {
+                                Button("Live") {
                                     let item = ScheduleItem.song(song)
                                     appState.fusion.cueSlide(item: item, slideIndex: secIdx)
                                     appState.fusion.goLive()
-                                }) {
-                                    HStack(spacing: 2) {
-                                        Image(systemName: "play.fill")
-                                            .font(.system(size: 12))
-                                        Text("LIVE")
-                                            .font(.system(size: 12, weight: .semibold))
-                                    }
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 3)
-                                    .background(BroadcastColors.programRed)
-                                    .foregroundColor(.white)
-                                    .clipShape(RoundedRectangle(cornerRadius: 2.5))
                                 }
-                                .buttonStyle(.broadcastPress(scale: 0.94))
+                                .font(.system(size: 11, weight: .medium))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(BroadcastColors.cardBg)
+                                .foregroundColor(BroadcastColors.textPrimary)
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .stroke(BroadcastColors.borderMedium, lineWidth: 1)
+                                )
+                                .buttonStyle(.broadcastPress)
                                 .help("Send this section directly to Sanctuary Live screen")
                             }
                         }
                         .padding(8)
                         .background(
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(secIdx % 2 == 1 ? BroadcastColors.surfaceBg.opacity(0.4) : Color.white.opacity(0.02))
+                            RoundedRectangle(cornerRadius: 5)
+                                .fill(BroadcastColors.surfaceBg)
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 4)
-                                .stroke(BroadcastColors.borderSubtle, lineWidth: 0.8)
+                            RoundedRectangle(cornerRadius: 5)
+                                .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
                         )
                     }
                 }
@@ -1163,7 +1216,7 @@ private struct MediaPane: View {
 }
 
 /// How the Scriptures panel sends a passage live.
-enum ScriptureSendMode: String, CaseIterable {
+public enum ScriptureSendMode: String, CaseIterable {
     case fullScreen = "Full Screen"
     case lowerThird = "Lower Third"
 }

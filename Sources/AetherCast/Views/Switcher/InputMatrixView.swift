@@ -74,38 +74,61 @@ public struct InputMatrixView: View {
     }
     
     public var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            // Header bar: Title, Category Pills, Layout options
+        VStack(alignment: .leading, spacing: 0) {
+            // Header bar: Title, Category Pills, Layout options, Add Input
             HStack(spacing: 8) {
-                HStack(spacing: 5) {
-                    Image(systemName: "slider.vertical.3")
-                        .foregroundColor(BroadcastColors.textSecondary)
-                    Text("INPUTS")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(BroadcastColors.textPrimary)
-                }
-                
-                // Category Filter Pills (All, Cameras, Media, Titles, Worship)
+                Text("Inputs")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(BroadcastColors.textSecondary)
+
+                // Category Filter Pills
                 HStack(spacing: 2) {
                     ForEach(categories, id: \.self) { cat in
                         Button(action: { selectedCategory = cat }) {
                             Text(cat)
-                                .font(.system(size: 11, weight: selectedCategory == cat ? .bold : .medium))
-                                .padding(.horizontal, 6)
+                                .font(.system(size: 11, weight: selectedCategory == cat ? .medium : .regular))
+                                .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
-                                .background(selectedCategory == cat ? BroadcastColors.surfaceBg : Color.clear)
-                                .foregroundColor(selectedCategory == cat ? .white : BroadcastColors.textMuted)
+                                .background(selectedCategory == cat ? BroadcastColors.cardBg : Color.clear)
+                                .foregroundColor(selectedCategory == cat ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
                                 .clipShape(RoundedRectangle(cornerRadius: 4))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .stroke(selectedCategory == cat ? BroadcastColors.borderMedium : Color.clear, lineWidth: 1)
+                                )
                         }
-                        .buttonStyle(.broadcastPress(scale: 0.97))
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(2)
-                .background(BroadcastColors.cardBg)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                
+                .background(BroadcastColors.canvasBg)
+                .clipShape(RoundedRectangle(cornerRadius: 5))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5)
+                        .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
+                )
+
                 Spacer()
-                
+
+                Button(action: { isAddInputSheetOpen = true }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text("Add Input")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3.5)
+                    .background(BroadcastColors.surfaceBg)
+                    .foregroundColor(BroadcastColors.textPrimary)
+                    .clipShape(RoundedRectangle(cornerRadius: 4.5))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4.5)
+                            .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.broadcastPress)
+
                 // Inputs per row selector
                 Menu {
                     Button("3 Inputs per Row") { inputsPerRow = 3 }
@@ -113,119 +136,109 @@ public struct InputMatrixView: View {
                     Button("5 Inputs per Row") { inputsPerRow = 5 }
                     Button("6 Inputs per Row") { inputsPerRow = 6 }
                 } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: "square.split.3x1.fill")
-                            .font(.system(size: 11))
-                        Text("\(inputsPerRow) / Row")
-                            .font(.system(size: 11, weight: .semibold))
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .background(BroadcastColors.surfaceBg)
-                    .foregroundColor(BroadcastColors.textSecondary)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-                    )
+                    Text("\(inputsPerRow) / row")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(BroadcastColors.textSecondary)
                 }
                 .menuStyle(.borderlessButton)
-                
+                .fixedSize()
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3.5)
+                .background(BroadcastColors.surfaceBg)
+                .clipShape(RoundedRectangle(cornerRadius: 4.5))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4.5)
+                        .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
+                )
+
                 // Layout Toggle (Vertical Strips vs Grid)
                 HStack(spacing: 2) {
                     Button(action: { layoutMode = .vertical }) {
-                        HStack(spacing: 3) {
-                            Image(systemName: "rectangle.portrait.split.2x1")
-                            Text("Strips")
-                        }
-                        .font(.system(size: 11, weight: layoutMode == .vertical ? .bold : .medium))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(layoutMode == .vertical ? BroadcastColors.surfaceBg : Color.clear)
-                        .foregroundColor(layoutMode == .vertical ? .white : BroadcastColors.textMuted)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        Text("Strips")
+                            .font(.system(size: 11, weight: layoutMode == .vertical ? .medium : .regular))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(layoutMode == .vertical ? BroadcastColors.cardBg : Color.clear)
+                            .foregroundColor(layoutMode == .vertical ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
                     }
                     .buttonStyle(.plain)
-                    
+
                     Button(action: { layoutMode = .grid }) {
-                        HStack(spacing: 3) {
-                            Image(systemName: "square.grid.2x2")
-                            Text("Grid")
-                        }
-                        .font(.system(size: 11, weight: layoutMode == .grid ? .bold : .medium))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(layoutMode == .grid ? BroadcastColors.surfaceBg : Color.clear)
-                        .foregroundColor(layoutMode == .grid ? .white : BroadcastColors.textMuted)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        Text("Grid")
+                            .font(.system(size: 11, weight: layoutMode == .grid ? .medium : .regular))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(layoutMode == .grid ? BroadcastColors.cardBg : Color.clear)
+                            .foregroundColor(layoutMode == .grid ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
                     }
                     .buttonStyle(.plain)
                 }
                 .padding(2)
-                .background(BroadcastColors.cardBg)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .background(BroadcastColors.canvasBg)
+                .clipShape(RoundedRectangle(cornerRadius: 5))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 4)
-                        .stroke(BroadcastColors.borderMedium, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 5)
+                        .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
                 )
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(BroadcastColors.panelBg)
+
+            Rectangle()
+                .fill(BroadcastColors.borderSubtle)
+                .frame(height: 1)
             
             if appState.inputs.isEmpty {
-                VStack(spacing: 14) {
+                VStack(spacing: 12) {
                     Spacer()
-                    Image(systemName: "rectangle.stack.badge.plus")
-                        .font(.system(size: 38))
-                        .foregroundColor(BroadcastColors.textMuted.opacity(0.8))
+                    Image(systemName: "plus.rectangle.on.rectangle")
+                        .font(.system(size: 24, weight: .light))
+                        .foregroundColor(BroadcastColors.textMuted)
                     
                     VStack(spacing: 4) {
-                        Text("No Video or Presentation Inputs")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(BroadcastColors.textPrimary)
-                        Text("Add cameras, screens or slides, or drop video and image files here.\nYour setup saves automatically.")
+                        Text("No inputs configured")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(BroadcastColors.textSecondary)
+                        Text("Add cameras, screens or slides, or drop video and image files here.")
                             .font(.system(size: 11))
                             .foregroundColor(BroadcastColors.textMuted)
                             .multilineTextAlignment(.center)
                     }
                     
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Button(action: {
                             isAddInputSheetOpen = true
                         }) {
                             HStack(spacing: 5) {
-                                Image(systemName: "plus.circle.fill")
+                                Image(systemName: "plus")
                                 Text("Add Input")
                             }
-                            .font(.system(size: 11, weight: .bold))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 7)
-                            .background(BroadcastColors.cardHover)
-                            .foregroundColor(BroadcastColors.textPrimary)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 4)
-                                    .stroke(BroadcastColors.borderBright, lineWidth: 1)
-                            )
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(BroadcastColors.primaryActionBg)
+                            .foregroundColor(BroadcastColors.primaryActionFg)
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
                         }
                         .buttonStyle(.plain)
                         
                         Button(action: {
                             appState.loadDemoSetup()
                         }) {
-                            HStack(spacing: 5) {
-                                Image(systemName: "sparkles")
-                                Text("Load Church Template")
-                            }
-                            .font(.system(size: 11, weight: .semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(BroadcastColors.cardBg)
-                            .foregroundColor(BroadcastColors.textSecondary)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 4)
-                                    .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-                            )
+                            Text("Load Church Template")
+                                .font(.system(size: 11, weight: .medium))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(BroadcastColors.surfaceBg)
+                                .foregroundColor(BroadcastColors.textSecondary)
+                                .clipShape(RoundedRectangle(cornerRadius: 5))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 5)
+                                        .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
+                                )
                         }
                         .buttonStyle(.plain)
                     }
@@ -235,10 +248,10 @@ public struct InputMatrixView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 // Multi-Row Wrapping Input Grid
-                let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: max(1, inputsPerRow))
+                let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 10), count: max(1, inputsPerRow))
                 
                 ScrollView(.vertical, showsIndicators: true) {
-                    LazyVGrid(columns: gridColumns, spacing: 8) {
+                    LazyVGrid(columns: gridColumns, spacing: 10) {
                         ForEach(filteredInputs) { input in
                             Group {
                             if layoutMode == .vertical {
@@ -276,35 +289,12 @@ public struct InputMatrixView: View {
                             ))
                         }
                     }
-                    .padding(.vertical, 2)
-                    .padding(.trailing, 2)
+                    .padding(12)
                 }
                 .frame(maxHeight: .infinity)
-                
-                // Bottom bar
-                HStack(spacing: 8) {
-                    Button(action: { isAddInputSheetOpen = true }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "plus.circle.fill")
-                            Text("Add Input")
-                        }
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(BroadcastColors.cardHover)
-                        .foregroundColor(BroadcastColors.textPrimary)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(BroadcastColors.borderBright, lineWidth: 1))
-                    }
-                    .buttonStyle(.broadcastPress(scale: 0.96))
-                    
-                    Spacer()
-                }
-                .padding(.top, 4)
             }
         }
-        .padding(10)
-        .studioCard()
+        .background(BroadcastColors.canvasBg)
         .overlay(
             RoundedRectangle(cornerRadius: 4)
                 .stroke(BroadcastColors.accent, lineWidth: 2)
@@ -389,86 +379,65 @@ public struct InputStripView: View {
     }
     
     public var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            // Strip Header: Channel Index Plate, Name, Settings Gear, Close X
-            HStack(spacing: 5) {
+        VStack(alignment: .leading, spacing: 6) {
+            // Strip Header: Status Dot, Channel Index Keycap, Name, Gear, Close X
+            HStack(spacing: 6) {
+                if tallyState != .off {
+                    Circle()
+                        .fill(tallyState.color)
+                        .frame(width: 6, height: 6)
+                }
+
                 Text("\(input.channelIndex)")
                     .monospacedDigit()
-                    .font(.system(size: 11, weight: .semibold))
-                    .frame(width: 22, height: 20)
+                    .font(.system(size: 11, weight: .medium))
+                    .frame(width: 20, height: 18)
                     .background(
                         RoundedRectangle(cornerRadius: 3.5)
-                            .fill(tallyState != .off ? tallyState.color : Color(white: 0.16))
+                            .fill(Color.white.opacity(0.06))
                     )
-                    .foregroundColor(.white)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 3.5)
-                            .stroke(tallyState != .off ? Color.white.opacity(0.4) : BroadcastColors.borderMedium, lineWidth: 1)
-                    )
-                
-                Image(systemName: input.type.iconName)
-                    .font(.system(size: 11))
-                    .foregroundColor(BroadcastColors.textMuted)
+                    .foregroundColor(tallyState != .off ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
                 
                 Text(input.name)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(BroadcastColors.textPrimary)
+                    .font(.system(size: 12, weight: tallyState != .off ? .medium : .regular))
+                    .foregroundColor(tallyState != .off ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
                     .lineLimit(1)
                 
                 Spacer()
                 
-                // Settings Gear Icon
                 Button(action: onOpenSettings) {
-                    Image(systemName: "gearshape.fill")
+                    Image(systemName: "gearshape")
                         .font(.system(size: 11))
                         .foregroundColor(BroadcastColors.textMuted)
-                        .padding(3)
-                        .background(Color.white.opacity(0.04))
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .frame(width: 20, height: 20)
                 }
-                .buttonStyle(.broadcastPress(scale: 0.94))
+                .buttonStyle(.plain)
                 .help("Configure Input Settings")
                 
-                // Delete Input (X)
                 Button(action: onDelete) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 10, weight: .medium))
                         .foregroundColor(BroadcastColors.textMuted)
-                        .padding(3)
-                        .background(Color.white.opacity(0.04))
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .frame(width: 20, height: 20)
                 }
-                .buttonStyle(.broadcastPress(scale: 0.94))
+                .buttonStyle(.plain)
                 .help("Remove Input from Studio")
             }
             
-            // 16:9 Live Thumbnail Screen with glowing Tally Border (Click for PRV, Double-click for PGM)
+            // 16:9 Live Thumbnail Screen
             ZStack(alignment: .topTrailing) {
                 Color.black
                 InputRendererView(input: input, appState: appState, isProgramBus: isProgram)
-                
-                // Live Tally Badge
-                if tallyState != .off {
-                    Text(tallyState.label)
-                        .font(.system(size: 11, weight: .semibold))
-                        .padding(.horizontal, 4.5)
-                        .padding(.vertical, 1.5)
-                        .background(tallyState.color)
-                        .foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
-                        .padding(4)
-                        .shadow(color: Color.black.opacity(0.6), radius: 2)
-                }
             }
             .aspectRatio(16/9, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 4.5))
+            .clipShape(RoundedRectangle(cornerRadius: 5))
             .overlay(
-                RoundedRectangle(cornerRadius: 4.5)
+                RoundedRectangle(cornerRadius: 5)
                     .stroke(
-                        isProgram ? BroadcastColors.programRed :
-                        isPreview ? BroadcastColors.previewGreen :
-                        BroadcastColors.borderMedium,
-                        lineWidth: isProgram || isPreview ? 2 : 1
+                        isProgram ? BroadcastColors.programRed.opacity(0.8) :
+                        isPreview ? BroadcastColors.previewGreen.opacity(0.7) :
+                        BroadcastColors.borderSubtle,
+                        lineWidth: isProgram || isPreview ? 1.5 : 1
                     )
             )
             .contentShape(Rectangle())
@@ -486,8 +455,8 @@ public struct InputStripView: View {
             )
             .help("Click to Preview • Double-click for Program (Live)")
             
-            // Segmented 8-Bar Audio VU Meter & Status Tags
-            HStack(spacing: 4) {
+            // Footer row: Audio meter + PiP & Cut triggers
+            HStack(spacing: 6) {
                 let lvl = Float(max(0, min(1, input.audioLevel)))
                 HStack(spacing: 1.5) {
                     ForEach(0..<8, id: \.self) { i in
@@ -499,87 +468,72 @@ public struct InputStripView: View {
                                     (i >= 7 ? BroadcastColors.vuRed : (i >= 5 ? BroadcastColors.vuYellow : BroadcastColors.vuGreen)) :
                                     Color.white.opacity(0.06)
                             )
-                            .frame(width: 5, height: 4)
+                            .frame(width: 4, height: 3.5)
                     }
                 }
-                .padding(.horizontal, 3)
-                .padding(.vertical, 2)
-                .background(Color.black.opacity(0.5))
-                .clipShape(RoundedRectangle(cornerRadius: 2.5))
-                
-                Spacer()
                 
                 if input.audioFollowVideo {
                     Text("AFV")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(BroadcastColors.accent)
-                        .padding(.horizontal, 3.5)
-                        .padding(.vertical, 1)
-                        .background(BroadcastColors.accent.opacity(0.18))
-                        .clipShape(RoundedRectangle(cornerRadius: 2.5))
-                }
-                
-                if input.isLooping && input.type == .videoFile {
-                    Image(systemName: "repeat")
-                        .font(.system(size: 11))
+                        .font(.system(size: 10, weight: .medium))
                         .foregroundColor(BroadcastColors.textMuted)
                 }
-            }
-            .padding(.horizontal, 2)
-            .padding(.top, 2)
-            
-            // Quick actions: show this input picture-in-picture, or cut it straight to Program
-            HStack(spacing: 3) {
+                
+                Spacer()
+                
                 let isPiP = appState.isPictureInPicture(input.id)
                 Button(action: {
                     appState.togglePictureInPicture(inputId: input.id)
                 }) {
-                    Text("PiP")
-                        .font(.system(size: 11, weight: .semibold))
-                        .padding(.horizontal, 6)
-                        .frame(height: 19)
-                        .background(isPiP ? BroadcastColors.overlayAmber : Color.white.opacity(0.06))
-                        .foregroundColor(isPiP ? .black : BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 3)
-                                .stroke(isPiP ? BroadcastColors.overlayAmber : BroadcastColors.borderSubtle, lineWidth: 1)
-                        )
+                    HStack(spacing: 3) {
+                        if isPiP {
+                            Circle()
+                                .fill(BroadcastColors.overlayAmber)
+                                .frame(width: 4.5, height: 4.5)
+                        }
+                        Text("PiP")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .padding(.horizontal, 6)
+                    .frame(height: 20)
+                    .background(isPiP ? BroadcastColors.cardBg : BroadcastColors.surfaceBg)
+                    .foregroundColor(isPiP ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4)
+                            .stroke(isPiP ? BroadcastColors.borderBright : BroadcastColors.borderSubtle, lineWidth: 1)
+                    )
                 }
-                .buttonStyle(.broadcastPress(scale: 0.95))
+                .buttonStyle(.broadcastPress)
                 .help("Show this input picture-in-picture over Program")
-                
-                Spacer()
                 
                 Button(action: {
                     appState.selectProgramInput(input.channelIndex)
                 }) {
-                    Text("CUT")
-                        .font(.system(size: 11, weight: .semibold))
+                    Text("Cut")
+                        .font(.system(size: 11, weight: .medium))
                         .padding(.horizontal, 6)
-                        .frame(height: 19)
-                        .background(Color.white.opacity(0.06))
+                        .frame(height: 20)
+                        .background(BroadcastColors.surfaceBg)
                         .foregroundColor(BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 3)
+                            RoundedRectangle(cornerRadius: 4)
                                 .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
                         )
                 }
-                .buttonStyle(.broadcastPress(scale: 0.95))
+                .buttonStyle(.broadcastPress)
                 .help("Hard cut directly to Program")
             }
-            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity)
-        .padding(6)
-        .background(BroadcastColors.surfaceBg)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .padding(8)
+        .background(BroadcastColors.panelBg)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: 6)
                 .stroke(
-                    isProgram ? BroadcastColors.programRed.opacity(0.8) :
-                    isPreview ? BroadcastColors.previewGreen.opacity(0.8) :
+                    isProgram ? BroadcastColors.programRed.opacity(0.65) :
+                    isPreview ? BroadcastColors.previewGreen.opacity(0.55) :
                     BroadcastColors.borderSubtle,
                     lineWidth: 1
                 )

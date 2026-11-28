@@ -1,10 +1,10 @@
 import SwiftUI
 
 public struct StudioCardModifier: ViewModifier {
-    var cornerRadius: CGFloat = 4
+    var cornerRadius: CGFloat = 6
     var borderColor: Color = BroadcastColors.borderSubtle
     var borderWidth: CGFloat = 1
-    
+
     public func body(content: Content) -> some View {
         content
             .background(BroadcastColors.panelBg)
@@ -18,60 +18,64 @@ public struct StudioCardModifier: ViewModifier {
 
 public struct TallyBorderModifier: ViewModifier {
     var tally: TallyState
-    var cornerRadius: CGFloat = 4
-    var lineWidth: CGFloat = 2.0
-    
+    var cornerRadius: CGFloat = 6
+    var lineWidth: CGFloat = 1.0
+
     public func body(content: Content) -> some View {
         content
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius)
                     .stroke(
-                        tally == .program ? BroadcastColors.programRed :
-                        tally == .preview ? BroadcastColors.previewGreen :
-                        tally == .overlay ? BroadcastColors.overlayAmber :
-                        Color.clear,
-                        lineWidth: tally == .off ? 0 : lineWidth
+                        tally == .program ? BroadcastColors.programRed.opacity(0.75) :
+                        tally == .preview ? BroadcastColors.previewGreen.opacity(0.65) :
+                        tally == .overlay ? BroadcastColors.overlayAmber.opacity(0.65) :
+                        BroadcastColors.borderSubtle,
+                        lineWidth: tally == .off ? 1 : lineWidth
                     )
             )
     }
 }
 
 public extension View {
-    func studioCard(cornerRadius: CGFloat = 4, borderColor: Color = BroadcastColors.borderSubtle) -> some View {
+    func studioCard(cornerRadius: CGFloat = 6, borderColor: Color = BroadcastColors.borderSubtle) -> some View {
         self.modifier(StudioCardModifier(cornerRadius: cornerRadius, borderColor: borderColor))
     }
-    
-    func tallyBorder(tally: TallyState, cornerRadius: CGFloat = 4) -> some View {
+
+    func tallyBorder(tally: TallyState, cornerRadius: CGFloat = 6) -> some View {
         self.modifier(TallyBorderModifier(tally: tally, cornerRadius: cornerRadius))
     }
 }
 
-// Professional Broadcast Button Style
+// Restrained Monochrome Action Button Style
 public struct BroadcastActionButtonStyle: ButtonStyle {
     public var accentColor: Color = BroadcastColors.neutralAccent
     public var isActive: Bool = false
     public var isDanger: Bool = false
-    
+
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 11, weight: .semibold))
-            .padding(.horizontal, 9)
+            .font(.system(size: 12, weight: .medium))
+            .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background(
-                RoundedRectangle(cornerRadius: 4)
+                RoundedRectangle(cornerRadius: 5)
                     .fill(
-                        isActive ? accentColor :
-                        isDanger ? BroadcastColors.programRed.opacity(0.8) :
+                        isDanger ? BroadcastColors.programRed.opacity(0.18) :
+                        isActive ? BroadcastColors.cardHover :
                         configuration.isPressed ? BroadcastColors.cardHover :
-                        BroadcastColors.cardBg
+                        BroadcastColors.surfaceBg
                     )
             )
-            .foregroundColor(isActive ? .black : (isDanger ? .white : BroadcastColors.textPrimary))
+            .foregroundColor(
+                isDanger ? BroadcastColors.programRed :
+                isActive ? BroadcastColors.textPrimary :
+                BroadcastColors.textSecondary
+            )
             .overlay(
-                RoundedRectangle(cornerRadius: 4)
+                RoundedRectangle(cornerRadius: 5)
                     .stroke(
-                        isActive ? accentColor :
-                        isDanger ? BroadcastColors.programRed :
+                        isDanger ? BroadcastColors.programRed.opacity(0.55) :
+                        isActive ? BroadcastColors.borderBright :
                         BroadcastColors.borderMedium,
                         lineWidth: 1
                     )
