@@ -166,6 +166,10 @@ private struct PresentationToolbar: View {
             Menu {
                 Button(fusion.isTextCleared ? "Show Text" : "Hide Text  (⇧⌘C)") { fusion.isTextCleared.toggle() }
                 Button(fusion.isLogoActive ? "Hide Logo" : "Show Logo") { fusion.isLogoActive.toggle() }
+                Picker("Send Slides To", selection: $fusion.projectionMode) {
+                    ForEach(PresentationProjectionMode.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.menu)
                 if appState.isStageDisplayEnabled {
                     Button(appState.stageAlert.isActive ? "Stage Message…  (showing)" : "Stage Message…") { onOpenAlerts() }
                 }
@@ -257,6 +261,7 @@ private struct SermonTimerControl: View {
                 }
             } label: { EmptyView() }
             .menuStyle(.borderlessButton)
+            .tint(BroadcastColors.textPrimary)
             .fixedSize()
             .help("Timer length, add time, reset")
         }

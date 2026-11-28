@@ -119,7 +119,13 @@ func testSnapshotHarness() throws {
         AppTheme.apply(theme)
         try renderSnapshot("window-\(theme.rawValue)", titled: true) { MainStudioView(appState: state) }
     }
+    state.activeStudioTab = StudioTab.switcher.rawValue
+    for theme in AppTheme.allCases {
+        AppTheme.apply(theme)
+        try renderSnapshot("switcher-\(theme.rawValue)") { MainStudioView(appState: state) }
+    }
     AppTheme.apply(.sanctuary)
+    try renderSnapshot("switcher-small", width: 1024, height: 680) { MainStudioView(appState: state) }
 }
 
 

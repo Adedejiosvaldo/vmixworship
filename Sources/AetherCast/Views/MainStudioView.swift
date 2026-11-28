@@ -3,6 +3,7 @@ import AppKit
 
 public struct MainStudioView: View {
     @ObservedObject public var appState: AppState
+    @AppStorage("switcherSidePanel") private var isSwitcherSidePanelShown = true
 
     public init(appState: AppState) {
         self.appState = appState
@@ -57,36 +58,36 @@ public struct MainStudioView: View {
         }
     }
 
-    // TAB 0: SWITCHER (Flush Split Panes)
+    // TAB 0: SWITCHER — pictures, take bar, then inputs beside overlays and audio
     private var liveStudioWorkspace: some View {
-        VStack(spacing: 0) {
-            // Upper: Dual Bus Preview & Program Monitors
-            DualBusView(appState: appState)
+        GeometryReader { geo in
+            // As tall as two 16:9 pictures need, but always leaving room for the inputs.
+            let fullHeight = (geo.size.width / 2 - 28) * 9 / 16 + 54
+            VStack(spacing: 0) {
+                DualBusView(appState: appState)
+                    .frame(height: max(160, min(fullHeight, geo.size.height * 0.46)))
 
-            Rectangle()
-                .fill(BroadcastColors.borderSubtle)
-                .frame(height: 1)
+                Rectangle().fill(BroadcastColors.borderSubtle).frame(height: 1)
+                TakeBar(appState: appState)
+                Rectangle().fill(BroadcastColors.borderSubtle).frame(height: 1)
 
-            // Middle: Overlays & Slide Controls Strip
-            OverlayBar(appState: appState)
+                HStack(spacing: 0) {
+                    InputMatrixView(appState: appState)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            Rectangle()
-                .fill(BroadcastColors.borderSubtle)
-                .frame(height: 1)
-
-            // Lower: Inputs and Audio Mixer Split Pane
-            HStack(alignment: .top, spacing: 0) {
-                InputMatrixView(appState: appState)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                Rectangle()
-                    .fill(BroadcastColors.borderSubtle)
-                    .frame(width: 1)
-
-                AudioMixerPanel(audio: appState.audio)
-                    .frame(maxHeight: .infinity)
+                    if isSwitcherSidePanelShown {
+                        Rectangle().fill(BroadcastColors.borderSubtle).frame(width: 1)
+                        ScrollView {
+                            OverlaysPanel(appState: appState, fusion: appState.fusion)
+                            Rectangle().fill(BroadcastColors.borderSubtle).frame(height: 1)
+                            AudioMixerPanel(audio: appState.audio)
+                        }
+                        .frame(width: 350)
+                        .background(BroadcastColors.canvasBg)
+                    }
+                }
+                .frame(maxHeight: .infinity)
             }
-            .frame(maxHeight: .infinity)
         }
     }
 }

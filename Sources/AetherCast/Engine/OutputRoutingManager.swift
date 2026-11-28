@@ -127,7 +127,7 @@ public final class OutputRoutingManager: ObservableObject {
             
             guard let screen = targetScreen else { return }
             
-            let hosting = NSHostingController(rootView: StageDisplayView(appState: appState).background(BroadcastColors.canvasBg))
+            let hosting = NSHostingController(rootView: StageDisplayView(appState: appState).background(OutputColors.background))
             let window = NSWindow(contentViewController: hosting)
             window.styleMask = [.borderless]
             window.setFrame(screen.frame, display: true)

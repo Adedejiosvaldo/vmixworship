@@ -138,6 +138,21 @@ public enum BroadcastColors {
     public static var tallyPreviewGlow: Color { previewGreen.opacity(0.25) }
 }
 
+/// Fixed colours for pictures that leave the operator's screen: Program, projector,
+/// stage monitor, recordings. Never use `BroadcastColors` in those views, because it
+/// follows the app theme and would change what the room and the stream see.
+public enum OutputColors {
+    public static let text = Color(red: 0.93, green: 0.90, blue: 0.85)
+    public static let textSecondary = Color(red: 0.80, green: 0.76, blue: 0.70)
+    public static let textMuted = Color(red: 0.62, green: 0.57, blue: 0.51)
+    public static let accent = Color(red: 0.79, green: 0.63, blue: 0.35)
+    public static let amber = Color(red: 0.84, green: 0.62, blue: 0.30)
+    public static let green = Color(red: 0.49, green: 0.64, blue: 0.42)
+    public static let red = Color(red: 0.85, green: 0.29, blue: 0.23)
+    public static let border = Color.white.opacity(0.20)
+    public static let background = Color.black
+}
+
 /// Type: SF Pro for controls; New York (Apple's serif) for content —
 /// song titles, scripture, the order of service — so it reads like a bulletin.
 public enum TextSize: String, CaseIterable, Identifiable, Sendable {

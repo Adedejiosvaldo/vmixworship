@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 import CoreImage
+import SwiftUI
 @testable import AetherCast
 
 @Suite("AetherCast Engine Unit Tests")
@@ -557,6 +558,33 @@ struct AetherCastTests {
         #expect(state.isPictureInPicture(state.inputs[1].id))
         state.assignPictureInPicture(inputId: nil)
         #expect(!state.overlays.contains { $0.placement == .pictureInPicture && $0.isActive })
+    }
+
+    @Test("The app theme never changes what goes out: a name strap looks the same in every theme")
+    @MainActor
+    func testThemeDoesNotReachOutput() throws {
+        let saved = AppTheme.current
+        defer { AppTheme.apply(saved) }
+        var renders: [[UInt8]] = []
+        for theme in AppTheme.allCases {
+            AppTheme.apply(theme)
+            let renderer = ImageRenderer(content: GraphicView(graphic: .newLowerThird(), frame: CGSize(width: 1280, height: 720))
+                .environment(\.colorScheme, theme.colorScheme))
+            let image = try #require(renderer.cgImage)
+            var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+            let context = try #require(CGContext(
+                data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8,
+                bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            renders.append(pixels)
+        }
+        // Even one theme drawn twice can differ by 1/255 (renderer rounding), so allow 2.
+        for other in renders.dropFirst() {
+            #expect(other.count == renders[0].count)
+            let largest = zip(other, renders[0]).map { abs(Int($0) - Int($1)) }.max() ?? 0
+            #expect(largest <= 2)
+        }
     }
 
     @Test("Composer: blank line splits slides, [Label] and section names name them, round-trips")

@@ -1,9 +1,15 @@
 import SwiftUI
 
-/// Minimalist flat T-Bar transition fader — matches OpenCode's restrained dark UI.
+/// Manual transition fader: drag left to right to bring Preview onto Program.
+/// Only the handle drags, and it moves by how far you drag, so a stray click on
+/// the track can never jump the live picture.
 public struct TBarSlider: View {
     @Binding public var progress: Double // 0.0 to 1.0
     public var onComplete: () -> Void
+    @State private var dragStart: Double?
+    @Environment(\.isEnabled) private var isEnabled
+
+    private let handleWidth: CGFloat = 18
 
     public init(progress: Binding<Double>, onComplete: @escaping () -> Void) {
         self._progress = progress
@@ -12,74 +18,46 @@ public struct TBarSlider: View {
 
     public var body: some View {
         GeometryReader { geo in
-            let totalHeight = geo.size.height
-            let handleHeight: CGFloat = 18
-            let travelDistance = max(1, totalHeight - handleHeight)
-            let handleY = CGFloat(progress) * travelDistance
+            let travel = max(1, geo.size.width - handleWidth)
+            let x = CGFloat(progress) * travel
 
-            ZStack(alignment: .top) {
-                // Center 50% registration tick
-                Rectangle()
-                    .fill(BroadcastColors.borderMedium)
-                    .frame(width: 24, height: 1)
-                    .offset(y: totalHeight / 2)
-
-                // Recessed Vertical Track
+            ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(BroadcastColors.canvasBg)
-                    .frame(width: 6)
-                    .overlay(
-                        Capsule()
-                            .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-                    )
+                    .fill(BroadcastColors.track)
+                    .frame(height: 4)
+                Capsule()
+                    .fill(BroadcastColors.programRed)
+                    .frame(width: progress > 0 ? x + handleWidth / 2 : 0, height: 4)
 
-                // Active Fill Track
-                if progress > 0.005 {
-                    Capsule()
-                        .fill(BroadcastColors.textSecondary)
-                        .frame(width: 4, height: max(4, handleY + handleHeight / 2))
-                        .padding(.top, 1)
-                }
-
-                // Minimalist Flat Handle
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(progress > 0.0 ? BroadcastColors.primaryActionBg : BroadcastColors.cardHover)
-                    .frame(width: 48, height: handleHeight)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(progress > 0.0 ? BroadcastColors.primaryActionFg.opacity(0.45) : BroadcastColors.textSecondary)
-                            .frame(width: 18, height: 1.5)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(BroadcastColors.borderBright, lineWidth: 1)
-                    )
-                    .offset(y: handleY)
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(BroadcastColors.textPrimary)
+                    .frame(width: handleWidth, height: 26)
+                    .opacity(isEnabled ? 1 : 0.5)
+                    .contentShape(Rectangle())
+                    .offset(x: x)
                     .gesture(
-                        DragGesture(minimumDistance: 0)
+                        DragGesture(minimumDistance: 1, coordinateSpace: .global)
                             .onChanged { value in
-                                let raw = value.location.y / travelDistance
-                                self.progress = max(0.0, min(1.0, Double(raw)))
+                                let start = dragStart ?? progress
+                                dragStart = start
+                                progress = max(0, min(1, start + Double(value.translation.width / travel)))
                             }
                             .onEnded { _ in
-                                if self.progress >= 0.94 {
-                                    self.progress = 1.0
-                                    self.onComplete()
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                                        withAnimation(.easeOut(duration: 0.15)) {
-                                            self.progress = 0.0
-                                        }
-                                    }
-                                } else if self.progress <= 0.06 {
-                                    withAnimation(.easeOut(duration: 0.1)) {
-                                        self.progress = 0.0
-                                    }
+                                dragStart = nil
+                                if progress >= 0.94 {
+                                    onComplete()
+                                    progress = 0
+                                } else if progress <= 0.06 {
+                                    withAnimation(.easeOut(duration: 0.1)) { progress = 0 }
                                 }
                             }
                     )
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxHeight: .infinity)
         }
-        .frame(width: 64)
+        .frame(height: 28)
+        .accessibilityElement()
+        .accessibilityLabel("Manual transition")
+        .accessibilityValue("\(Int(progress * 100)) percent")
     }
 }

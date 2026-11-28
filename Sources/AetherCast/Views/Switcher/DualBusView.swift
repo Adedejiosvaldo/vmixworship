@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 
+/// Preview and Program, side by side, as large as the window allows.
 public struct DualBusView: View {
     @ObservedObject var appState: AppState
     @ObservedObject private var broadcast = BroadcastEngine.shared
@@ -9,272 +10,167 @@ public struct DualBusView: View {
         self.appState = appState
     }
 
-    private var realFormatLabel: String {
-        "\(Int(broadcast.selectedResolution.height))p\(broadcast.targetFps)"
-    }
-
     public var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            // 1. PREVIEW MONITOR PANE
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 7) {
-                    Circle()
-                        .fill(BroadcastColors.previewGreen)
-                        .frame(width: 6, height: 6)
-
-                    Text("Preview")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(BroadcastColors.textSecondary)
-
-                    Text("·")
-                        .foregroundColor(BroadcastColors.textMuted)
-
-                    Text(appState.previewInput.map { "\($0.channelIndex): \($0.name)" } ?? "No input")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(BroadcastColors.textPrimary)
-                        .lineLimit(1)
-
-                    Spacer()
-
-                    if let prv = appState.previewInput {
-                        Text(prv.type.title)
-                            .font(.system(size: 11))
-                            .foregroundColor(BroadcastColors.textMuted)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .frame(height: 34)
-                .background(BroadcastColors.panelBg)
-
-                Rectangle()
-                    .fill(BroadcastColors.borderSubtle)
-                    .frame(height: 1)
-
+        HStack(spacing: 0) {
+            monitor(
+                title: "Preview",
+                input: appState.previewInput,
+                color: BroadcastColors.previewGreen,
+                note: "Next up",
+                noteColor: BroadcastColors.textMuted
+            ) {
                 ZStack {
                     Color.black
-                    if let prv = appState.previewInput {
-                        InputRendererView(input: prv, appState: appState, isProgramBus: false)
+                    if let preview = appState.previewInput {
+                        InputRendererView(input: preview, appState: appState, isProgramBus: false)
                     }
                 }
-                .aspectRatio(16/9, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .stroke(BroadcastColors.previewGreen.opacity(0.65), lineWidth: 1)
-                )
-                .padding(12)
-                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity)
-            .background(BroadcastColors.canvasBg)
 
-            Rectangle()
-                .fill(BroadcastColors.borderSubtle)
-                .frame(width: 1)
+            Rectangle().fill(BroadcastColors.borderSubtle).frame(width: 1)
 
-            // 2. CENTER TRANSITION CONSOLE PANE
-            VStack(spacing: 0) {
-                HStack {
-                    Text("Transition")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(BroadcastColors.textMuted)
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 34)
-                .background(BroadcastColors.panelBg)
-
-                Rectangle()
-                    .fill(BroadcastColors.borderSubtle)
-                    .frame(height: 1)
-
-                VStack(spacing: 8) {
-                // 2x2 Transition Mode Grid
-                VStack(spacing: 3) {
-                    HStack(spacing: 3) {
-                        transitionBusButton(title: "Mix", type: .fade)
-                        transitionBusButton(title: "Wipe", type: .wipeLeft)
-                    }
-                    HStack(spacing: 3) {
-                        transitionBusButton(title: "Slide", type: .slideLeft)
-                        transitionBusButton(title: "Cut", type: .cut)
-                    }
-                }
-
-                // CUT Button (High-Contrast Monochrome CTA)
-                Button(action: {
-                    appState.performCut()
-                }) {
-                    HStack(spacing: 5) {
-                        Text("Cut")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text("␣")
-                            .font(.system(size: 11, design: .monospaced))
-                            .opacity(0.65)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 30)
-                    .background(
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(BroadcastColors.primaryActionBg)
-                    )
-                    .foregroundColor(BroadcastColors.primaryActionFg)
-                }
-                .buttonStyle(.broadcastPress)
-                .help("Instant Cut transition (Spacebar)")
-
-                // AUTO Button
-                Button(action: {
-                    appState.performAutoTransition()
-                }) {
-                    HStack(spacing: 4) {
-                        Text("Auto")
-                            .font(.system(size: 12, weight: .medium))
-                        Text("\(Int(appState.transition.durationMs))ms")
-                            .monospacedDigit()
-                            .font(.system(size: 10))
-                            .foregroundColor(appState.tBarPosition > 0.0 ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 30)
-                    .background(
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(appState.tBarPosition > 0.0 ? BroadcastColors.cardHover : BroadcastColors.surfaceBg)
-                    )
-                    .foregroundColor(BroadcastColors.textPrimary)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 5)
-                            .stroke(appState.tBarPosition > 0.0 ? BroadcastColors.borderBright : BroadcastColors.borderMedium, lineWidth: 1)
-                    )
-                }
-                .buttonStyle(.broadcastPress)
-                .help("Auto Transition (⌘F)")
-
-                // Flat T-Bar Fader
-                VStack(spacing: 3) {
-                    TBarSlider(progress: $appState.tBarPosition) {
-                        appState.performCut()
-                    }
-                    .frame(height: 76)
-
-                    Text("\(Int(appState.tBarPosition * 100))%")
-                        .monospacedDigit()
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(appState.tBarPosition > 0 ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
-                }
-
-                Rectangle()
-                    .fill(BroadcastColors.borderSubtle)
-                    .frame(height: 1)
-
-                // Fade To Black (FTB) Safety Switch
-                Button(action: {
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        appState.isFTB.toggle()
-                    }
-                }) {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(appState.isFTB ? Color.white : BroadcastColors.programRed)
-                            .frame(width: 5.5, height: 5.5)
-                        Text(appState.isFTB ? "FTB Active" : "FTB")
-                            .font(.system(size: 11, weight: .medium))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 26)
-                    .background(
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(appState.isFTB ? BroadcastColors.programRed : BroadcastColors.surfaceBg)
-                    )
-                    .foregroundColor(appState.isFTB ? .white : BroadcastColors.textSecondary)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 5)
-                            .stroke(appState.isFTB ? BroadcastColors.programRed : BroadcastColors.borderMedium, lineWidth: 1)
-                    )
-                }
-                .buttonStyle(.broadcastPress)
-                .help("Fade To Black master blackout safety switch (⇧⌘B)")
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 10)
-            }
-            .frame(width: 116)
-            .background(BroadcastColors.canvasBg)
-
-            Rectangle()
-                .fill(BroadcastColors.borderSubtle)
-                .frame(width: 1)
-
-            // 3. PROGRAM MONITOR PANE
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 7) {
-                    Circle()
-                        .fill(BroadcastColors.programRed)
-                        .frame(width: 6, height: 6)
-
-                    Text("Program")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(BroadcastColors.textSecondary)
-
-                    Text("·")
-                        .foregroundColor(BroadcastColors.textMuted)
-
-                    Text(appState.programInput.map { "\($0.channelIndex): \($0.name)" } ?? "No input")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(BroadcastColors.textPrimary)
-                        .lineLimit(1)
-
-                    Spacer()
-
-                    Text(realFormatLabel)
-                        .monospacedDigit()
-                        .font(.system(size: 11))
-                        .foregroundColor(BroadcastColors.textMuted)
-                }
-                .padding(.horizontal, 12)
-                .frame(height: 34)
-                .background(BroadcastColors.panelBg)
-
-                Rectangle()
-                    .fill(BroadcastColors.borderSubtle)
-                    .frame(height: 1)
-
+            monitor(
+                title: "Program",
+                input: appState.programInput,
+                color: BroadcastColors.programRed,
+                note: appState.isFTB ? "Faded to black" : "\(Int(broadcast.selectedResolution.height))p\(broadcast.targetFps)",
+                noteColor: appState.isFTB ? BroadcastColors.programRed : BroadcastColors.textMuted
+            ) {
                 ProgramOutputView(appState: appState)
-                    .aspectRatio(16/9, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(BroadcastColors.programRed.opacity(0.75), lineWidth: 1)
-                    )
-                    .padding(12)
-                    .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity)
-            .background(BroadcastColors.canvasBg)
         }
+        .background(BroadcastColors.canvasBg)
     }
 
-    private func transitionBusButton(title: String, type: TransitionType) -> some View {
-        let isSelected = appState.transition.type == type
-        return Button(action: {
-            appState.transition.type = type
-        }) {
-            Text(title)
-                .font(.system(size: 11, weight: isSelected ? .medium : .regular))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .frame(maxWidth: .infinity)
-                .frame(height: 22)
-                .background(
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(isSelected ? BroadcastColors.cardBg : Color.clear)
-                )
-                .foregroundColor(isSelected ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 4)
-                        .stroke(isSelected ? BroadcastColors.borderMedium : BroadcastColors.borderSubtle, lineWidth: 1)
-                )
+    private func monitor<Picture: View>(title: String, input: VideoInput?, color: Color,
+                                        note: String, noteColor: Color,
+                                        @ViewBuilder picture: () -> Picture) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Text(title)
+                    .font(AetherType.ui(13, .semibold))
+                    .foregroundColor(color)
+                Text(input?.name ?? "No input")
+                    .font(AetherType.content(15, .semibold))
+                    .foregroundColor(input == nil ? BroadcastColors.textMuted : BroadcastColors.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text(note)
+                    .monospacedDigit()
+                    .font(AetherType.ui(12))
+                    .foregroundColor(noteColor)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 40)
+
+            picture()
+                .aspectRatio(16/9, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(color, lineWidth: 2))
+                .padding(.horizontal, 14)
+                .padding(.bottom, 14)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .buttonStyle(.broadcastPress)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// How Preview becomes Program: style and fader on the left, Auto and Cut in the
+/// middle under both pictures, Fade to Black on its own at the right.
+struct TakeBar: View {
+    @ObservedObject var appState: AppState
+
+    /// Cut has its own button, so it isn't offered as a style. A setup saved with
+    /// another style still shows it, so the menu never misreports what Auto will do.
+    private var styles: [TransitionType] {
+        let standard: [TransitionType] = [.fade, .wipeLeft, .wipeRight, .slideLeft, .zoom]
+        return standard.contains(appState.transition.type) ? standard : standard + [appState.transition.type]
+    }
+
+    private var durations: [Double] {
+        let standard: [Double] = [250, 500, 750, 1000, 1500, 2000]
+        return standard.contains(appState.transition.durationMs)
+            ? standard : (standard + [appState.transition.durationMs]).sorted()
+    }
+
+    private func styleName(_ type: TransitionType) -> String {
+        type == .fade ? "Dissolve" : type.rawValue
+    }
+
+    var body: some View {
+        let isAuto = appState.transition.isAutoRunning
+        let isReady = appState.previewInput != nil
+
+        HStack(spacing: 16) {
+            HStack(spacing: 8) {
+                Picker("Transition", selection: $appState.transition.type) {
+                    ForEach(styles) { Text(styleName($0)).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .help("The transition Auto and the fader use")
+
+                Picker("Length", selection: $appState.transition.durationMs) {
+                    ForEach(durations, id: \.self) { ms in
+                        Text("\((ms / 1000).formatted()) s").tag(ms)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .help("How long Auto takes")
+
+                TBarSlider(progress: $appState.tBarPosition) { appState.performCut() }
+                    .frame(minWidth: 70, maxWidth: 200)
+                    .help("Drag right to bring Preview in by hand")
+            }
+            .disabled(isAuto || !isReady)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 10) {
+                Button(action: { appState.performAutoTransition() }) {
+                    Text("Auto").frame(minWidth: 70)
+                }
+                .buttonStyle(.bordered)
+                .disabled(isAuto || !isReady)
+                .help("Bring Preview in with the chosen transition (⌘F)")
+
+                Button(action: { appState.performCut() }) {
+                    HStack(spacing: 8) {
+                        Text("Cut").fontWeight(.semibold)
+                        Text("space").font(AetherType.ui(11)).opacity(0.75)
+                    }
+                    .frame(minWidth: 110)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(BroadcastColors.programRed)
+                .disabled(!isReady)
+                .help("Swap Preview and Program right away (Space)")
+            }
+            .fixedSize()
+
+            Group {
+                if appState.isFTB {
+                    Button("Bring Picture Back") { toggleFTB() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(BroadcastColors.programRed)
+                } else {
+                    Button("Fade to Black") { toggleFTB() }
+                        .buttonStyle(.bordered)
+                }
+            }
+            .fixedSize()
+            .help("Fade all of Program to black and back (⇧⌘B)")
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .controlSize(.large)
+        .padding(.horizontal, 14)
+        .frame(height: 56)
+        .background(BroadcastColors.panelBg)
+    }
+
+    private func toggleFTB() {
+        withAnimation(.easeInOut(duration: 0.25)) { appState.isFTB.toggle() }
     }
 }
 
@@ -535,14 +431,14 @@ public struct OverlayRenderLayer: View {
                                 } else {
                                     Text("Choose a picture-in-picture input")
                                         .font(.system(size: 11))
-                                        .foregroundColor(BroadcastColors.textSecondary)
+                                        .foregroundColor(OutputColors.textSecondary)
                                 }
                             }
                             .frame(width: geo.size.width * 0.26, height: geo.size.height * 0.26)
                             .clipShape(RoundedRectangle(cornerRadius: 4))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 4)
-                                    .stroke(BroadcastColors.borderBright, lineWidth: 1.5)
+                                    .stroke(OutputColors.border, lineWidth: 1.5)
                             )
                             .padding(14)
                         }
@@ -598,7 +494,7 @@ public struct BroadcastLowerThirdView: View {
                             )
                             .frame(width: max(3.5, h * 0.009))
                             .shadow(
-                                color: (isScripture ? BroadcastColors.overlayAmber : BroadcastColors.accent).opacity(0.6),
+                                color: (isScripture ? OutputColors.amber : OutputColors.accent).opacity(0.6),
                                 radius: 4
                             )
                         

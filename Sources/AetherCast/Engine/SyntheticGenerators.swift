@@ -117,7 +117,7 @@ public struct MotionBackgroundView: View {
                 HStack {
                     Text("REC [●] 1080p60")
                         .font(.system(size: 9, weight: .black, design: .monospaced))
-                        .foregroundColor(BroadcastColors.programRed)
+                        .foregroundColor(OutputColors.red)
                     Spacer()
                     Text("ISO 400 • F/2.8")
                         .font(.system(size: 8, weight: .bold, design: .monospaced))
@@ -149,7 +149,7 @@ public struct MotionBackgroundView: View {
                     Spacer()
                     Text("CH 1/2 OK")
                         .font(.system(size: 8, weight: .bold, design: .monospaced))
-                        .foregroundColor(BroadcastColors.previewGreen)
+                        .foregroundColor(OutputColors.green)
                 }
                 .padding(10)
             }
@@ -260,7 +260,7 @@ public struct MotionBackgroundView: View {
                 // Subtle ambient glow behind the timer
                 RadialGradient(
                     gradient: Gradient(colors: [
-                        BroadcastColors.neutralAccent.opacity(0.15),
+                        OutputColors.text.opacity(0.15),
                         Color.clear
                     ]),
                     center: .center,
@@ -275,12 +275,12 @@ public struct MotionBackgroundView: View {
                 Circle()
                     .trim(from: 0, to: CGFloat(progress))
                     .stroke(
-                        BroadcastColors.neutralAccent,
+                        OutputColors.text,
                         style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))
                     .frame(width: diameter, height: diameter)
-                    .shadow(color: BroadcastColors.neutralAccent.opacity(0.5), radius: diameter * 0.04)
+                    .shadow(color: OutputColors.text.opacity(0.5), radius: diameter * 0.04)
                 
                 VStack(spacing: diameter * 0.02) {
                     Text(String(format: "%02d:%02d", minutes, seconds))
@@ -291,7 +291,7 @@ public struct MotionBackgroundView: View {
                     Text("SERVICE BEGINS")
                         .font(.system(size: labelFontSize, weight: .black))
                         .tracking(tracking)
-                        .foregroundColor(BroadcastColors.textSecondary)
+                        .foregroundColor(OutputColors.textSecondary)
                         .shadow(color: .black.opacity(0.8), radius: 2, x: 0, y: 1)
                 }
             }
