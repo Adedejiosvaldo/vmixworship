@@ -1,19 +1,38 @@
 ---
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
 import { details } from '../content';
+
+const files = import.meta.glob<{ default: ImageMetadata }>('../assets/art-*.jpg', { eager: true });
 ---
-<section class="wrap block details">
-  <h2>More ways the Mac app helps your team</h2>
-  <dl>
-    {details.map((d) => <div><dt>{d.title}</dt><dd>{d.body}</dd></div>)}
-  </dl>
+<section class="wrap block">
+  <h2>The rest of the week gets lighter too.</h2>
+  <div class="tiles">
+    {details.map((d, i) => (
+      <div class:list={['tile', { wide: [0, 3, 4].includes(i) }]}>
+        <Image class="back" src={files[`../assets/art-${d.art}.jpg`].default} widths={[640, 1200]} sizes="(min-width: 861px) 760px, 92vw" quality={76} alt="" />
+        <h3>{d.title}</h3>
+        <p>{d.body}</p>
+      </div>
+    ))}
+  </div>
+  <p class="note">These features are in the Mac app.</p>
 </section>
 
 <style>
-  .details { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 48px; align-items: start; }
-  dl { display: grid; gap: 34px; }
-  dl div { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 6fr); gap: 24px; }
-  dt { font-weight: 620; font-size: 20px; line-height: 1.4; }
-  dd { color: var(--ink-2); max-width: 36em; }
-  @media (max-width: 1000px) { .details { grid-template-columns: minmax(0, 1fr); } }
-  @media (max-width: 620px) { dl div { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
+  h2 { max-width: 11em; }
+  .tiles { margin-top: 56px; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; }
+  .tile {
+    position: relative; isolation: isolate; overflow: clip; display: flex; flex-direction: column; justify-content: flex-end;
+    grid-column: span 5; min-height: clamp(260px, 25vw, 360px); padding: clamp(24px, 2.6vw, 38px); border-radius: var(--radius); background: var(--panel);
+  }
+  .wide { grid-column: span 7; }
+  .tile :global(.back) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 80% 50%; z-index: -2; }
+  .tile::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, rgb(6 6 6 / .9), rgb(6 6 6 / .66) 46%, rgb(6 6 6 / .05)); }
+  h3 { font-size: clamp(25px, 2.5vw, 38px); font-weight: 580; line-height: 1.08; letter-spacing: -.024em; text-wrap: balance; }
+  p { margin-top: 12px; max-width: 34em; color: #e4e4e4; }
+  .note { margin-top: 20px; font-size: 16px; color: var(--ink-2); }
+  @media (max-width: 860px) {
+    .tile, .wide { grid-column: 1 / -1; min-height: 320px; }
+  }
 </style>

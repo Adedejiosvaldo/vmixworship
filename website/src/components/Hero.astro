@@ -27,14 +27,22 @@ const art = await Promise.all(themes.map(async (t) => {
 
   <Nav />
 
-  <div class="wrap copy">
-    <h1>Run your whole Sunday from one seat.</h1>
-    <p class="lede">Bring the room and people at home into worship together. Lyrics, scripture, cameras and your stream share one app.</p>
-    <a class="btn" href="#screens">See it in action</a>
+  <div class="opening">
+    <div class="copy">
+      <h1>Be in the service, even while you run it.</h1>
+      <p class="lede">AetherCast puts lyrics, scripture, cameras and your livestream on one desk, so one volunteer can run Sunday.</p>
+      <a class="btn" href="#screens">Watch one click work</a>
+    </div>
+    <div class="window">
+      <Image
+        class="shot" src={app} widths={[720, 1280, 1920, 2640]} sizes="(min-width: 1001px) 58vw, 180vw" quality={84} loading="eager"
+        alt="AetherCast on a Mac: the order of service, the Bible, the live slide and the preview"
+      />
+    </div>
   </div>
 
   <fieldset class="wrap picker needs-js" data-art-picker>
-    <legend>Set the mood for worship. Try a background:</legend>
+    <legend>Every background comes with AetherCast for Mac. Try one on:</legend>
     <div class="options">
       {art.map((a, i) => (
         <label title={a.name}>
@@ -50,16 +58,8 @@ const art = await Promise.all(themes.map(async (t) => {
   </fieldset>
 </header>
 
-<div class="wrap window">
-  <Image
-    class="shot" src={app} widths={[720, 1280, 1920, 2640]} sizes="(min-width: 1460px) 1320px, (min-width: 761px) 92vw, 180vw" quality={84}
-    alt="AetherCast on a Mac: the order of service on the left, the Bible in the middle, and the live slide above the preview on the right"
-    data-rise
-  />
-</div>
-
 <style>
-  .hero { position: relative; isolation: isolate; overflow: clip; display: flex; flex-direction: column; min-height: min(100svh, 1080px); padding-bottom: 36px; }
+  .hero { position: relative; isolation: isolate; overflow: clip; display: flex; flex-direction: column; min-height: min(100svh, 1080px); padding-bottom: 32px; }
   .art, .shade { position: absolute; inset: 0; z-index: -2; }
   .art :global(img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 78% 50%; opacity: 0; transition: opacity 500ms var(--ease-out); }
   .art :global(img.on) { opacity: 1; }
@@ -70,9 +70,13 @@ const art = await Promise.all(themes.map(async (t) => {
       linear-gradient(90deg, rgb(6 6 6 / .88), rgb(6 6 6 / .72) 42%, rgb(6 6 6 / .1) 78%, transparent),
       linear-gradient(180deg, rgb(6 6 6 / .72), transparent 130px);
   }
-  .copy { margin-block: auto; padding-block: 36px; }
-  h1 { max-width: 9.5em; }
-  .lede { max-width: 27em; color: #e2e2e2; margin-bottom: 32px; }
+  .opening {
+    margin-block: auto; padding-block: 28px 36px; padding-left: max(var(--gutter), calc((100vw - var(--w)) / 2));
+    display: grid; padding-right: 24px; grid-template-columns: minmax(0, 42fr) minmax(0, 58fr); gap: clamp(24px, 3vw, 56px); align-items: center;
+  }
+  h1 { max-width: 8.6em; font-size: clamp(44px, 5.1vw, 88px); }
+  .lede { max-width: 25em; margin-bottom: 32px; color: #e6e6e6; }
+  .window :global(img) { width: 100%; box-shadow: 0 40px 90px rgb(0 0 0 / .55); outline: 0; }
 
   .picker { border: 0; min-width: 0; margin-block: 0; padding-block: 0; }
   legend { padding: 0; margin-bottom: 12px; font-size: 16px; color: #dcdcdc; }
@@ -85,17 +89,17 @@ const art = await Promise.all(themes.map(async (t) => {
   input:focus-visible + img { outline: 3px solid #fff; outline-offset: 4px; }
   @media (hover: hover) { label:hover img { outline-color: #fff; } }
 
-  .window { padding-top: 40px; }
-  .window :global(img) { width: 100%; }
-
+  @media (max-width: 1000px) {
+    .opening { grid-template-columns: minmax(0, 1fr); padding-top: 48px; padding-right: 0; }
+    .copy { padding-right: var(--gutter); }
+    .window :global(img) { width: calc(100vw - var(--gutter)); height: min(78vw, 520px); object-fit: cover; object-position: 100% 0; border-radius: var(--radius) 0 0 var(--radius); }
+  }
   @media (max-width: 760px) {
-    .hero { min-height: min(100svh, 860px); }
+    .hero { min-height: 0; }
     .shade {
       background:
         linear-gradient(0deg, var(--bg), rgb(6 6 6 / .6) 34%, rgb(6 6 6 / .62) 70%, rgb(6 6 6 / .74));
     }
     .options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    /* A whole Mac window is unreadable on a phone, so show the live side of it. */
-    .window :global(img) { aspect-ratio: 4 / 5; object-fit: cover; object-position: 100% 0; }
   }
 </style>

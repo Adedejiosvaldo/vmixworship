@@ -13,10 +13,17 @@ const shows = await Promise.all(cues.map(async (cue) => ({
   ]))) as Record<(typeof screens)[number], string>,
 })));
 const captions = { projector: 'Projector', stream: 'Livestream', stage: 'Stage screen' };
+const gains = {
+  projector: ['In the room', 'Everyone’s ready to sing the next line.'],
+  stream: ['At home', 'The words are there, so people can join in.'],
+  stage: ['On stage', 'The band can see what’s coming.'],
+};
 ---
 <section class="wrap block" id="screens">
-  <h2>Keep the room, the stream and the stage together.</h2>
-  <p class="lede">Choose a slide once. The room can sing, people at home can join in, and your worship team can see what’s coming.</p>
+  <div class="intro">
+    <h2>One click, and everyone’s on the same line.</h2>
+    <p class="lede">Go on, choose a slide. The room, the livestream and the stage change together.</p>
+  </div>
 
   <div class="show" data-show>
     <fieldset class="cues needs-js">
@@ -35,26 +42,33 @@ const captions = { projector: 'Projector', stream: 'Livestream', stage: 'Stage s
           width="1600" height="900" loading="lazy" decoding="async"
           alt={`${captions[screen]} showing ${shows[0].title}: ${shows[0].line}`}
         />
-        <figcaption>{captions[screen]}</figcaption>
+        <figcaption><b>{gains[screen][0]}</b> {gains[screen][1]}</figcaption>
       </figure>
     ))}
     <p class="sr" aria-live="polite" data-status></p>
   </div>
-  <p class="note">These pictures come from the Mac app. The stream example uses a built-in background. In a service, it can be your camera.</p>
+  <p class="note">Real pictures from the Mac app. This livestream uses a built-in background. Yours can use your camera.</p>
 </section>
 
 <style>
-  .show {
-    margin-top: 48px; display: grid; gap: 24px;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.05fr);
-    grid-template-areas: "projector projector stream" "projector projector stage" "cues cues cues";
-  }
-  .projector { grid-area: projector; } .stream { grid-area: stream; } .stage { grid-area: stage; }
+  .intro { display: grid; justify-items: center; text-align: center; }
+  h2 { max-width: 14em; }
+  /* The projector is the big picture. The other two screens sit over its lower edge. */
+  .show { margin-top: 44px; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .cues { grid-column: 1 / -1; margin-bottom: 20px !important; }
+  figure { position: relative; }
+  .projector { grid-column: 1 / -1; grid-row: 2; }
+  .stream { grid-column: 2 / span 5; grid-row: 3; z-index: 1; margin-top: -13%; }
+  .stage { grid-column: 8 / span 4; grid-row: 3; z-index: 1; margin-top: -7%; }
   .show img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; transition: opacity 200ms ease; }
+  .projector img { aspect-ratio: 2 / 1; object-position: 50% 42%; }
+  .stream img, .stage img { box-shadow: 0 28px 60px rgb(0 0 0 / .6); outline-color: rgb(255 255 255 / .3); }
   .show :global(img.swap) { opacity: .25; }
-  figcaption { margin-top: 10px; font-size: 16px; color: var(--ink-2); }
+  figcaption { margin-top: 16px; font-size: 18px; line-height: 1.4; color: var(--ink-2); }
+  figcaption b { display: block; color: var(--ink); font-size: 20px; font-weight: 600; }
+  .projector figcaption { position: absolute; right: 28px; top: 24px; margin: 0; max-width: 15em; text-align: right; color: #e6e6e6; text-shadow: 0 1px 12px #000; }
 
-  .cues { grid-area: cues; border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .cues { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
   label { position: relative; cursor: pointer; }
   input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
   .cue {
@@ -69,11 +83,15 @@ const captions = { projector: 'Projector', stream: 'Livestream', stage: 'Stage s
   input:checked + .cue b { color: #fff; }
   input:focus-visible + .cue { outline: 2px solid #fff; outline-offset: 3px; }
   @media (hover: hover) { label:hover input:not(:checked) + .cue { background: var(--raised); } }
-  .note { margin-top: 20px; font-size: 16px; color: var(--ink-2); max-width: 46em; }
+  .note { margin-top: 36px; font-size: 16px; color: var(--ink-2); text-align: center; }
 
   @media (max-width: 860px) {
-    .show { gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "cues cues" "projector projector" "stream stage"; }
     .cues { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .show { row-gap: 0; }
+    .projector img { aspect-ratio: 16 / 10; }
+    .projector figcaption { position: static; text-align: left; max-width: none; margin-block: 14px 28px; }
+    .stream { grid-column: 1 / span 6; margin: 0 8px 0 0; }
+    .stage { grid-column: 7 / span 6; margin: 0 0 0 8px; }
   }
   @media (max-width: 480px) { .cue { padding: 13px 14px; } }
 </style>

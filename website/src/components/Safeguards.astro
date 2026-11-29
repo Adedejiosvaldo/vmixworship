@@ -1,23 +1,31 @@
 ---
 import { Image } from 'astro:assets';
+import art from '../assets/art-oliveGrove.jpg';
 import signs from '../assets/app-signs.jpg';
 import { safeguards } from '../content';
 ---
-<section class="wrap block">
-  <h2>Help a new volunteer feel ready for Sunday.</h2>
-  <Image
-    class="shot signs" src={signs} widths={[527, 1054]} sizes="(min-width: 860px) 780px, 92vw" quality={88}
-    alt="AetherCast’s top bar: Projecting and Blackout On are solid red, while Go Live is white"
-  />
-  <div class="list">
-    {safeguards.map((s) => <div><h3>{s.title}</h3><p>{s.body}</p></div>)}
+<section class="scene trust">
+  <Image class="field" src={art} widths={[960, 1600, 2400]} sizes="max(100vw, 160vh)" quality={76} alt="" data-drift />
+  <div class="wrap">
+    <h2>Hand over the desk without holding your breath.</h2>
+    <Image
+      class="shot signs" src={signs} widths={[527, 1054]} sizes="(min-width: 860px) 720px, 92vw" quality={88}
+      alt="AetherCast’s top bar: Projecting and Blackout On are solid red, while Go Live is white"
+    />
+    <div class="list">
+      {safeguards.map((s) => <div><h3>{s.title}</h3><p>{s.body}</p></div>)}
+    </div>
   </div>
 </section>
 
 <style>
-  .signs { width: 100%; max-width: 780px; margin-top: 48px; }
-  .list { margin-top: 56px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px clamp(32px, 7vw, 112px); }
-  p { margin-top: 8px; color: var(--ink-2); max-width: 34em; }
-  @media (max-width: 700px) {
- .list { grid-template-columns: minmax(0, 1fr); gap: 32px; margin-top: 40px; } }
+  .trust { --shade: linear-gradient(180deg, var(--bg), rgb(6 6 6 / .52) 26%, rgb(6 6 6 / .8) 62%, var(--bg)); margin-top: var(--gap); padding-block: clamp(110px, 12vw, 190px) 40px; }
+  .wrap { display: grid; justify-items: center; }
+  h2 { max-width: 11em; text-align: center; }
+  .signs { width: 100%; max-width: 720px; margin-top: 52px; box-shadow: 0 28px 70px rgb(0 0 0 / .5); }
+  .list { width: 100%; margin-top: 72px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(24px, 3vw, 48px); }
+  h3 { font-size: 22px; text-wrap: balance; }
+  p { margin-top: 10px; color: #d6d6d6; }
+  @media (max-width: 1000px) { .list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 32px; } }
+  @media (max-width: 560px) { .list { grid-template-columns: minmax(0, 1fr); gap: 30px; margin-top: 48px; } }
 </style>

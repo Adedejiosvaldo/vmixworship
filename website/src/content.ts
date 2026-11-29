@@ -33,29 +33,29 @@ export const references = [
 ];
 
 export const safeguards = [
-  { title: 'Know what people can see', body: 'Clear red signs show when you’re projecting, when the slides are blacked out and which picture is live.' },
-  { title: 'Check the slide before they see it', body: 'One click puts it in Preview. Your church sees it when you send it live.' },
-  { title: 'Get back to the preacher quickly', body: 'When the reading ends, one click takes the stream from the slides back to your camera.' },
-  { title: 'Catch a wrong click in time', body: 'On the Mac, AetherCast asks before you stop the stream, remove something on air or replace your setup while live.' },
+  { title: 'One glance says what’s live', body: 'Red shows when you’re projecting, when the slides are blacked out and which input is on the stream.' },
+  { title: 'They can look first', body: 'One click brings a slide up in Preview. The church sees it when they send it live.' },
+  { title: 'The camera’s easy to find', body: 'After the reading, one click takes the stream from the slides back to your camera.' },
+  { title: 'There’s time to say “wait”', body: 'The Mac app asks before you stop the stream, remove something on air or replace your setup while live.' },
 ];
 
-export const details = [
-  { title: 'Start with the cameras you have', body: 'Use a webcam, or connect a camera through a capture card. You can add NDI cameras too, once you’ve installed NDI’s free library.' },
-  { title: 'Help every voice come through', body: 'Balance each microphone and video with its own fader. You can set a video’s sound to play only while it’s on air.' },
-  { title: 'Reach people who couldn’t come', body: 'Go live on YouTube, Facebook, Twitch or any RTMP server. Record at the same time, and you’ll have a MOV file of the service to share later.' },
-  { title: 'Spend less time making slides', body: 'Paste lyrics, search for them online or bring in the sermon slides you already have. PDFs are ready to import. Keynote and PowerPoint files need one of those apps on your Mac.' },
-  { title: 'Step away from the desk', body: 'Change slides or message the stage from a phone on the same network. You can also use buttons you’ve set up in Bitfocus Companion.' },
-  { title: 'Find problems before people arrive', body: 'Service Check brings your screens, cameras, sound and stream settings together on one page, so there’s time to fix what’s missing.' },
+export const details: { title: string; body: string; art: string }[] = [
+  { title: 'Reach the family who couldn’t make it.', art: 'livingWater', body: 'Go live on YouTube, Facebook, Twitch or any RTMP server. Record at the same time, then share the MOV with anyone who missed it.' },
+  { title: 'Get your Saturday night back.', art: 'oliveGrove', body: 'Paste lyrics, search for songs online or import your pastor’s PDF. Keynote and PowerPoint files work with their own app on your Mac.' },
+  { title: 'Let the quiet voice be heard.', art: 'veil', body: 'Give each microphone its own level. You can set a video to go silent when it leaves the screen.' },
+  { title: 'Leave the desk. Keep the slides.', art: 'heavens', body: 'Change slides and message the stage from a phone on the same network. You can also set up buttons with Bitfocus Companion.' },
+  { title: 'Fix it before the doors open.', art: 'indigoCloth', body: 'See your screens, cameras, sound and stream settings on one page, while there’s still time to sort them out.' },
+  { title: 'Bring the camera you’ve got.', art: 'mendedGold', body: 'Plug in a webcam, or connect a camera with a capture card. NDI cameras can join too, once you install NDI’s free library.' },
 ];
 
 export const platforms = [
   {
     id: 'mac' as const, name: 'Mac', needs: 'macOS 14 or later, with an Apple silicon chip (M1 or newer)',
-    body: 'Get everything on this page, from the signature themes to the one-page Service Check.',
+    body: 'The full experience, including all eight signature themes.',
   },
   {
     id: 'windows' as const, name: 'Windows', needs: 'Windows 10 or 11',
-    body: 'Bring lyrics, scripture, cameras, the stage screen, recording and streaming together on a PC. This lighter version doesn’t have everything shown here, including the signature themes. To stream, you’ll also need the free ffmpeg tool.',
+    body: 'A lighter app for lyrics, scripture, cameras, the stage, recording and streaming. Some features on this page, including the signature themes, are only on Mac. Streaming needs the free ffmpeg tool.',
   },
 ];
 

@@ -1,23 +1,34 @@
 ---
+import { Image } from 'astro:assets';
+import art from '../assets/art-stainedLight.jpg';
 import { references } from '../content';
 ---
-<section class="wrap block bible">
-  <div>
-    <h2>Be ready when the preacher changes the verse.</h2>
-    <p class="lede">Type a short reference, and the verse is ready to show. Your church can read along while the preacher is still on it.</p>
-    <p class="lede">Need a longer reading? Choose just the verses you want. All 11 Bible translations are on your computer, so you can keep going if the internet drops.</p>
+<section class="scene bible" id="scripture">
+  <Image class="field" src={art} widths={[960, 1600, 2400]} sizes="max(100vw, 160vh)" quality={78} alt="" data-drift />
+  <div class="wrap">
+    <h2><span>“Turn with me to John&nbsp;3.”</span> <span>You’re already there.</span></h2>
+    <dl>
+      {references.map((r) => (
+        <div><dt><span class="sr">Type </span>{r.typed}</dt><dd>{r.found}</dd></div>
+      ))}
+    </dl>
+    <p class="lede">Type a few letters and choose the verses you need. Your church can be reading while the pages are still turning. All 11 translations are on your computer, so a lost connection won’t stop the reading.</p>
   </div>
-  <dl>
-    {references.map((r) => (
-      <div><dt><span class="sr">Type </span>{r.typed}</dt><dd>{r.found}</dd></div>
-    ))}
-  </dl>
 </section>
 
 <style>
-  .bible { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(40px, 7vw, 112px); align-items: center; }
-  dl { display: grid; gap: clamp(28px, 3.4vw, 48px); }
-  dt { font-size: 20px; color: var(--ink-2); }
-  dd { font-size: clamp(29px, 3.6vw, 52px); font-weight: 560; line-height: 1.12; letter-spacing: -.024em; font-variant-numeric: tabular-nums; }
-  @media (max-width: 860px) { .bible { grid-template-columns: minmax(0, 1fr); } }
+  .bible { --shade: linear-gradient(180deg, var(--bg), transparent 22%, transparent 78%, var(--bg)), linear-gradient(90deg, rgb(6 6 6 / .86), rgb(6 6 6 / .7) 52%, rgb(6 6 6 / .08) 88%); margin-top: var(--gap); padding-block: clamp(110px, 13vw, 200px); }
+  .bible :global(.field) { object-position: 85% 50%; }
+  h2 { max-width: 13em; }
+  h2 span { display: block; }
+  dl { margin-block: clamp(40px, 4.4vw, 64px) 16px; display: grid; gap: 14px; }
+  dl div { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); align-items: baseline; gap: 20px; }
+  dt { font-size: clamp(18px, 1.6vw, 22px); color: #d2d2d2; }
+  dd { font-size: clamp(26px, 2.8vw, 42px); font-weight: 540; line-height: 1.15; letter-spacing: -.022em; font-variant-numeric: tabular-nums; }
+  .lede { color: #e2e2e2; max-width: 33em; }
+  @media (max-width: 760px) {
+    .bible { --shade: linear-gradient(180deg, var(--bg), rgb(6 6 6 / .7) 22%, rgb(6 6 6 / .7) 78%, var(--bg)); }
+    dl { gap: 22px; }
+    dl div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  }
 </style>

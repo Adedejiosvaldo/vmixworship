@@ -20,14 +20,17 @@ gsap.matchMedia().add('(prefers-reduced-motion: no-preference)', () => {
   });
   // App windows come up to full size as they arrive.
   gsap.utils.toArray<HTMLElement>('[data-rise]').forEach((el) => {
-    gsap.fromTo(el, { scale: 0.94, transformOrigin: '50% 0%' }, {
+    gsap.fromTo(el, { scale: 0.94, transformOrigin: el.dataset.rise === 'left' ? '0% 50%' : '50% 0%' }, {
       scale: 1, ease: 'none',
       scrollTrigger: { trigger: el, start: 'top bottom', end: 'top 35%', scrub: true },
     });
   });
-  gsap.fromTo('[data-drift]', { yPercent: -5 }, {
-    yPercent: 5, ease: 'none',
-    scrollTrigger: { trigger: '.closing', start: 'top bottom', end: 'bottom bottom', scrub: true },
+  // Each full-width scene drifts behind its words.
+  gsap.utils.toArray<HTMLElement>('[data-drift]').forEach((el) => {
+    gsap.fromTo(el, { yPercent: -5 }, {
+      yPercent: 5, ease: 'none',
+      scrollTrigger: { trigger: el.parentElement, start: 'top bottom', end: 'bottom top', scrub: true },
+    });
   });
 
   return () => {
