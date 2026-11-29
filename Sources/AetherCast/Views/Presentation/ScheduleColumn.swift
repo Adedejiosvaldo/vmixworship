@@ -765,6 +765,16 @@ private struct SlideEditorPane: View {
                     .frame(maxWidth: 360)
                     .clipShape(RoundedRectangle(cornerRadius: 4))
 
+                field(slide.textStyle == nil ? "Text (using the theme)" : "Text on this slide") {
+                    TextFormatBar(
+                        style: Binding(
+                            get: { slide.textStyle ?? theme.textStyle },
+                            set: { slide.textStyle = $0 }
+                        ),
+                        onReset: slide.textStyle == nil ? nil : { slide.textStyle = nil }
+                    )
+                }
+
                 field("Slide label") {
                     TextField("e.g. Verse 1, Chorus", text: $slide.title)
                         .textFieldStyle(.roundedBorder)
@@ -790,16 +800,6 @@ private struct SlideEditorPane: View {
                         ))
                         .textFieldStyle(.roundedBorder)
                     }
-                }
-
-                field(slide.textStyle == nil ? "Text (using the theme)" : "Text on this slide") {
-                    TextFormatBar(
-                        style: Binding(
-                            get: { slide.textStyle ?? theme.textStyle },
-                            set: { slide.textStyle = $0 }
-                        ),
-                        onReset: slide.textStyle == nil ? nil : { slide.textStyle = nil }
-                    )
                 }
 
                 field("Background") {

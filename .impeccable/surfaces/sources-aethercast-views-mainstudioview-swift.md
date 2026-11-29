@@ -34,3 +34,9 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 ## Unresolved decisions
 
 - Audio meters still lack a dBFS scale and peak hold.
+
+## Settings (2026-11-29)
+
+- Grouped sidebar; Service Check comes first and shows only real, current state.
+- Uses theme tokens and Text Size throughout: no fixed white text, uppercase headings or accent-filled selection.
+- A problem with sound appears in amber on the Switcher's Audio panel, the Settings sidebar and the Audio page.

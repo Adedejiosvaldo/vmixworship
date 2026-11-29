@@ -2,18 +2,23 @@ import SwiftUI
 import AppKit
 
 /// Font, size, bold, alignment and position for slide text, all in view.
-/// Wraps onto two lines where there isn't room for one.
 struct TextFormatBar: View {
     @Binding var style: SlideTextStyle
     /// Shown as "Use Theme" while this text has its own formatting.
     var onReset: (() -> Void)?
+    /// Two lines, for narrow places. Set by the screen, because measuring both layouts
+    /// with ViewThatFits is slow.
+    var isStacked = false
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { letters; placement; reset }
-            VStack(alignment: .leading, spacing: 10) {
-                letters
-                HStack(spacing: 12) { placement; reset }
+        Group {
+            if isStacked {
+                VStack(alignment: .leading, spacing: 10) {
+                    letters
+                    HStack(spacing: 12) { placement; reset }
+                }
+            } else {
+                HStack(spacing: 12) { letters; placement; reset }
             }
         }
         .controlSize(.regular)
@@ -90,11 +95,15 @@ private struct FontPickerButton: View {
 
     /// Clear, easy-to-read fonts that come with every Mac.
     private static let suggested = ["Avenir Next", "Helvetica Neue", "Futura", "Gill Sans", "Georgia", "Palatino", "Baskerville"]
-    /// Every family except picture fonts such as Wingdings, which can't show words.
-    private static let families: [String] = NSFontManager.shared.availableFontFamilies.filter { family in
-        guard let font = NSFontManager.shared.font(withFamily: family, traits: [], weight: 5, size: 12) else { return false }
-        return font.fontDescriptor.symbolicTraits.intersection(.classMask) != .classSymbolic
-    }
+    /// Fonts of pictures and symbols, which can't show words. Listed by name, because checking
+    /// each font means loading it, and that takes several seconds on a Mac with many fonts.
+    private static let pictureFonts: Set<String> = [
+        "Webdings", "Wingdings", "Wingdings 2", "Wingdings 3", "Zapf Dingbats", "Symbol",
+        "Bodoni Ornaments", "Apple Braille", "Apple Color Emoji", "Apple Symbols", "STIXIntegralsD",
+        "STIXIntegralsSm", "STIXIntegralsUp", "STIXIntegralsUpD", "STIXIntegralsUpSm",
+        "STIXSizeFiveSym", "STIXSizeFourSym", "STIXSizeOneSym", "STIXSizeThreeSym", "STIXSizeTwoSym"
+    ]
+    private static let families = NSFontManager.shared.availableFontFamilies.filter { !pictureFonts.contains($0) }
 
     private var title: String {
         guard let fontName else { return "System Rounded" }

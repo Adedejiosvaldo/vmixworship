@@ -46,7 +46,7 @@ struct BackgroundPicker: View {
                 }) {
                     Label("Import Image or Video…", systemImage: "square.and.arrow.down")
                 }
-                .buttonStyle(BroadcastActionButtonStyle())
+                .buttonStyle(.bordered)
 
                 ColorPicker("Solid colour", selection: Binding(
                     get: { customColor },
@@ -131,7 +131,7 @@ extension SyntheticPatternType {
     }
 }
 
-// MARK: - Settings → Themes
+// MARK: - Settings → Slide Themes
 
 struct ThemeSettings: View {
     @ObservedObject var themes: ThemeStore
@@ -147,32 +147,28 @@ struct ThemeSettings: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Button(themes.logo.imageURL == nil ? "Choose Logo Image…" : "Change…") { chooseLogo() }
-                            .buttonStyle(BroadcastActionButtonStyle())
                         if themes.logo.imageURL != nil {
                             Button("Use Cross Symbol") { themes.logo.imageURL = nil }
-                                .buttonStyle(BroadcastActionButtonStyle())
                         }
                     }
                     if let url = themes.logo.imageURL {
                         Text(url.lastPathComponent)
-                            .font(.system(size: 12))
-                            .foregroundColor(BroadcastColors.textSecondary)
+                            .settingsNote()
                             .lineLimit(1)
                     }
                     HStack {
-                        Text("Size").font(.system(size: 12))
+                        Text("Size").font(AetherType.ui(13))
                         Slider(value: $themes.logo.size, in: 0.15...0.9).frame(width: 180)
                     }
                     Toggle("Show over the slides background (off = black)", isOn: $themes.logo.usesThemeBackground)
                         .toggleStyle(.checkbox)
-                        .font(.system(size: 12))
+                        .font(AetherType.ui(13))
                 }
             }
         }
         
         Text("Slides use these unless you give a slide its own background or font in the editor.")
-            .font(.system(size: 12))
-            .foregroundColor(BroadcastColors.textSecondary)
+            .settingsNote()
         themeEditor(title: "Scripture", theme: $themes.scripture, sample: PresentationSlide(
             title: "John 3:16",
             bodyText: "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.",
@@ -202,15 +198,9 @@ struct ThemeSettings: View {
                     .frame(width: 260)
                     .clipShape(RoundedRectangle(cornerRadius: 4))
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Text")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(BroadcastColors.textSecondary)
-                    TextFormatBar(style: theme.textStyle)
+                    TextFormatBar(style: theme.textStyle, isStacked: true)
                 }
             }
-            Text("Background")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(BroadcastColors.textSecondary)
             BackgroundPicker(selection: Binding(
                 get: { theme.wrappedValue.background },
                 set: { if let value = $0 { theme.wrappedValue.background = value } }

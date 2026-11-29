@@ -55,7 +55,7 @@ public final class AppState: ObservableObject {
     
     // Navigation / Workspace View Mode & Switcher Behavior
     @Published public var activeStudioTab: Int = StudioTab.switcher.rawValue
-    @Published public var settingsSection: SettingsSection = .general
+    @Published public var settingsSection: SettingsSection = .check
     // Only read by the unused OutputSettingsSheet; delete together with that file.
     @Published public var isFOHWindowOpen: Bool = false
     @Published public var isStageWindowOpen: Bool = false
@@ -873,30 +873,59 @@ public struct RemovedInputSnapshot: Sendable {
     public let at: Date
 }
 
-public enum SettingsSection: String, CaseIterable, Identifiable {
+public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
+    case check = "Service Check"
     case general = "General"
-    case video = "Video"
     case audio = "Audio"
+    case video = "Video Quality"
+    case ndi = "NDI"
+    case displays = "Screens"
     case streaming = "Streaming"
     case recording = "Recording"
-    case displays = "Displays"
-    case remote = "Remote & Link"
-    case library = "Library & Sync"
-    case themes = "Themes"
-    
+    case themes = "Slide Themes"
+    case library = "Songs & Files"
+    case remote = "Remote Control"
+
     public var id: String { rawValue }
-    
+
+    /// The sidebar, in the order a service is set up.
+    static let groups: [(title: String?, sections: [SettingsSection])] = [
+        (nil, [.check, .general]),
+        ("Sound and picture", [.audio, .video, .ndi]),
+        ("Where it goes", [.displays, .streaming, .recording]),
+        ("Slides", [.themes, .library]),
+        ("Other devices", [.remote])
+    ]
+
     public var icon: String {
         switch self {
+        case .check: return "checklist"
         case .general: return "gearshape"
-        case .video: return "film"
         case .audio: return "speaker.wave.2"
+        case .video: return "film"
+        case .ndi: return "network"
+        case .displays: return "display.2"
         case .streaming: return "antenna.radiowaves.left.and.right"
         case .recording: return "record.circle"
-        case .displays: return "display.2"
-        case .remote: return "iphone.radiowaves.left.and.right"
-        case .library: return "books.vertical"
         case .themes: return "paintpalette"
+        case .library: return "books.vertical"
+        case .remote: return "iphone"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .check: return "What's ready for the service, and what still needs you."
+        case .general: return "How AetherCast looks and behaves on this Mac."
+        case .audio: return "The sound that goes to your stream and recording."
+        case .video: return "Picture size and quality for streaming and recording."
+        case .ndi: return "Cameras and video over your network, including NDI|HX cameras."
+        case .displays: return "The projector and the stage screen."
+        case .streaming: return "Where your live stream goes."
+        case .recording: return "Where recordings are saved."
+        case .themes: return "The logo, and the normal look of your slides."
+        case .library: return "Share songs between computers, and move services between them."
+        case .remote: return "Control the service from a phone, Stream Deck or another computer."
         }
     }
 }

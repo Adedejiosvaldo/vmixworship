@@ -111,7 +111,14 @@ public struct AddInputSheet: View {
                 }
             }
             if !hub.isNDIAvailable {
-                note("For network (NDI) cameras, install the free NDI Tools from ndi.video.")
+                note("For NDI® and NDI|HX network cameras, install NDI's free library. \(NDIRuntime.trademark)")
+                HStack(spacing: 12) {
+                    Button("Download from NDI") { NSWorkspace.shared.open(NDIRuntime.downloadURL) }
+                        .buttonStyle(.bordered)
+                    Link("ndi.video", destination: NDIRuntime.websiteURL)
+                }
+            } else if hub.ndiSources.isEmpty {
+                note("NDI and NDI|HX cameras on your network appear here. If one doesn't, add its address in Settings → NDI.")
             }
         }
     }
