@@ -1,10 +1,12 @@
 import SwiftUI
 import AppKit
+import CoreText
 import Testing
 
 @testable import AetherCast
 
-/// Draws the website's pictures from the real app, with public-domain words only:
+/// Draws the website's pictures from the real app, with public-domain words only. Slides
+/// use the website's own font, so run `npm install` in `website` first:
 ///
 ///     WEBSITE_PICTURES="$PWD/website/src/assets" swift test --filter testWebsitePictures
 @Test("Website pictures", .enabled(if: ProcessInfo.processInfo.environment["WEBSITE_PICTURES"] != nil))
@@ -12,6 +14,19 @@ import Testing
 func testWebsitePictures() throws {
     let out = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["WEBSITE_PICTURES"]), isDirectory: true)
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+
+    // Only for this run: the app's themes keep their own fonts.
+    let fontFile = out.appendingPathComponent("../../node_modules/@fontsource-variable/mona-sans/files/mona-sans-latin-wdth-normal.woff2").standardizedFileURL
+    let descriptors = try #require(CTFontManagerCreateFontDescriptorsFromURL(fontFile as CFURL) as? [CTFontDescriptor])
+    let family = try #require(descriptors.first.flatMap { CTFontDescriptorCopyAttribute($0, kCTFontFamilyNameAttribute) as? String })
+    #expect(CTFontManagerRegisterFontsForURL(fontFile as CFURL, .process, nil))
+    defer { CTFontManagerUnregisterFontsForURL(fontFile as CFURL, .process, nil) }
+    try #require(NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: family]), size: 20)?.familyName == family)
+    func siteStyle(_ design: Artwork.Design) -> SlideTextStyle {
+        var style = design.textStyle
+        style.fontName = family
+        return style
+    }
 
     func save(_ name: String, width: CGFloat, height: CGFloat, scale: CGFloat = 1, @ViewBuilder _ view: () -> some View) throws {
         let renderer = ImageRenderer(content: view().frame(width: width, height: height).environment(\.colorScheme, .dark))
@@ -42,7 +57,7 @@ func testWebsitePictures() throws {
         let passage = try #require(passages[design])
         var slide = try #require(try verses(passage.0, passage.1, passage.2...passage.2).slides.first)
         slide.background = .artwork(art)
-        slide.textStyle = design.textStyle
+        slide.textStyle = siteStyle(design)
         try save("slide-\(design.rawValue)", width: 1600, height: 900) { SlideCanvas(slide: slide, itemType: .scripture) }
     }
 
@@ -54,13 +69,13 @@ func testWebsitePictures() throws {
     ]))
     for i in song.slides.indices {
         song.slides[i].background = .artwork(Artwork(.heavens, seed: 7))
-        song.slides[i].textStyle = Artwork.Design.heavens.textStyle
+        song.slides[i].textStyle = siteStyle(.heavens)
     }
     func inTheme(_ item: ScheduleItem, _ design: Artwork.Design) -> ScheduleItem {
         var item = item
         for i in item.slides.indices {
             item.slides[i].background = .artwork(Artwork(design, seed: 7))
-            item.slides[i].textStyle = design.textStyle
+            item.slides[i].textStyle = siteStyle(design)
         }
         return item
     }

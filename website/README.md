@@ -25,14 +25,22 @@ Vercel builds every push: `main` is the live site, other branches get a preview.
 ## Downloads
 
 The code repository is private, so its release links are a 404 for visitors.
-Put public installer addresses in `downloads` in `src/content.ts`. While they are
-`null`, the page says "Coming soon". **Remove the copyrighted song lyrics from
+The Release workflow can also copy the installers, and nothing else, to a separate
+public repository. See the top of `.github/workflows/release.yml`. Then set
+`downloads` in `src/content.ts` to these addresses, which always give the latest
+version:
+
+- `https://github.com/OWNER/REPO/releases/latest/download/AetherCast-Mac.dmg`
+- `https://github.com/OWNER/REPO/releases/latest/download/AetherCast-Windows.exe`
+
+While they are `null`, the page says "Coming soon". **Remove the copyrighted song lyrics from
 both apps before making any installer public.**
 
 ## Pictures
 
 Every picture comes from the app, with public-domain words only. From the
-repository root, after the app changes:
+repository root, after the app changes. Slides use the site's font, so run
+`npm install` in `website` first:
 
 ```bash
 WEBSITE_PICTURES="$PWD/website/src/assets" swift test --filter testWebsitePictures
