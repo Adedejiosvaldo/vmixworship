@@ -27,6 +27,7 @@ public struct SlideRendererView: View {
                     .transition(.opacity)
             }
         }
+        .environment(\.isLiveSlide, true)
         .animation(.easeInOut(duration: Self.fadeSeconds), value: fusion.activeSlide?.id)
         .animation(.easeInOut(duration: Self.fadeSeconds), value: fusion.isBlackout)
         .animation(.easeInOut(duration: Self.fadeSeconds), value: fusion.isLogoActive)
@@ -56,12 +57,19 @@ public struct SlideCanvas: View {
     public var body: some View {
         let theme = themes.theme(for: itemType)
         let style = slide?.textStyle ?? theme.textStyle
+        let background = slide?.background ?? theme.background
+        let artwork: Artwork? = if case .artwork(let art) = background { art } else { nil }
         GeometryReader { geo in
             ZStack {
-                SlideBackgroundView(background: slide?.background ?? theme.background)
+                SlideBackgroundView(background: background)
+                    // The art sits on the right. Words on the right swap sides with it.
+                    .scaleEffect(x: artwork != nil && style.horizontal == .right ? -1 : 1)
 
-                // Dim the edges for text legibility, but not on imported pages or videos.
-                if !isFullBleed {
+                if artwork != nil {
+                    // Art is dimmed only behind the words.
+                    if showsText, slide?.hasWords == true { Self.wordShade(style.horizontal, width: geo.size.width) }
+                } else if !isFullBleed {
+                    // Dim the edges for text legibility, but not on imported pages or videos.
                     RadialGradient(
                         colors: [Color.clear, Color.black.opacity(0.6)],
                         center: .center,
@@ -116,11 +124,27 @@ public struct SlideCanvas: View {
                         }
                     }
                     .padding(.horizontal, geo.size.width * 0.07)
+                    // Beside art, the words keep to their own side.
+                    .padding(artwork == nil || style.horizontal == .center ? [] : (style.horizontal == .left ? .trailing : .leading),
+                             geo.size.width * 0.24)
                     .frame(width: geo.size.width, height: geo.size.height)
                 }
             }
         }
         .clipped()
+    }
+
+    private static func wordShade(_ side: SlideTextAlignment, width: CGFloat) -> some View {
+        Group {
+            if side == .center {
+                RadialGradient(colors: [.black.opacity(0.58), .black.opacity(0.46), .black.opacity(0.12)],
+                               center: .center, startRadius: 0, endRadius: width * 0.6)
+            } else {
+                LinearGradient(stops: [.init(color: .black.opacity(0.62), location: 0), .init(color: .black.opacity(0.46), location: 0.5),
+                                       .init(color: .black.opacity(0.26), location: 0.66), .init(color: .clear, location: 0.8)],
+                               startPoint: side == .left ? .leading : .trailing, endPoint: side == .left ? .trailing : .leading)
+            }
+        }
     }
 
     private var isFullBleed: Bool {
@@ -143,6 +167,7 @@ public struct SlideCanvas: View {
 public struct SlideBackgroundView: View {
     public var background: SlideBackground
     @Environment(\.isOffscreenRender) private var isOffscreenRender
+    @Environment(\.isLiveSlide) private var isLiveSlide
 
     public init(background: SlideBackground) {
         self.background = background
@@ -176,6 +201,9 @@ public struct SlideBackgroundView: View {
             }
         case .color(let hex):
             Color(hex: hex)
+        case .artwork(let art):
+            // Still in thumbnails and Preview: a long song would draw dozens of them at once.
+            ArtworkView(artwork: art, animated: isLiveSlide)
         case .document(let url):
             ZStack {
                 Color.black
@@ -224,7 +252,17 @@ private struct SlideLiveSinceKey: EnvironmentKey {
     static let defaultValue: Date? = nil
 }
 
+private struct IsLiveSlideKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
+    /// True only where the live slide is drawn, so that's the only place art moves.
+    var isLiveSlide: Bool {
+        get { self[IsLiveSlideKey.self] }
+        set { self[IsLiveSlideKey.self] = newValue }
+    }
+
     /// When the slide being drawn went live; drives countdown slides.
     var slideLiveSince: Date? {
         get { self[SlideLiveSinceKey.self] }

@@ -47,6 +47,8 @@ public enum SlideBackground: Codable, Hashable, Sendable {
     case document(URL)
     /// A video that plays once with sound when the slide goes live (announcement videos).
     case feature(URL)
+    /// Drawn art. The seed is saved with it, so it looks the same everywhere.
+    case artwork(Artwork)
 
     public var label: String {
         switch self {
@@ -54,6 +56,7 @@ public enum SlideBackground: Codable, Hashable, Sendable {
         case .image(let url), .video(let url), .document(let url), .feature(let url):
             return url.deletingPathExtension().lastPathComponent
         case .color(let hex): return hex
+        case .artwork(let art): return art.design.title
         }
     }
 }
@@ -134,6 +137,11 @@ public struct PresentationSlide: Identifiable, Hashable, Sendable, Codable {
     /// When set, the slide shows a countdown of this many seconds from when it goes live.
     public var countdownSeconds: Int?
     
+    /// Anything that needs a readable background behind it.
+    public var hasWords: Bool {
+        countdownSeconds != nil || [bodyText, headerText ?? "", footerText ?? ""].contains { !$0.isEmpty }
+    }
+
     /// Imported pages and videos carry their content in the background, so they need no text.
     public var hasContent: Bool {
         if !bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || countdownSeconds != nil { return true }

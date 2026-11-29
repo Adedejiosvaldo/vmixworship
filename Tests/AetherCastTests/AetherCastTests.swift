@@ -351,7 +351,7 @@ struct AetherCastTests {
         // A looping item wraps from the last slide back to the first. Wait for it rather than
         // sleeping a fixed time: other tests can hold the main actor (snapshot rendering) and
         // delay the 1-second tick, which is starvation, not a loop bug.
-        let deadline = Date().addingTimeInterval(5)
+        let deadline = Date().addingTimeInterval(60)
         while fusion.activeItem?.activeSlideIndex != 0 && Date() < deadline {
             try await Task.sleep(nanoseconds: 50_000_000)
         }
@@ -528,7 +528,7 @@ struct AetherCastTests {
         // Left alone, Auto still finishes
         state.previewInputIndex = 1
         state.performAutoTransition()
-        let deadline = Date().addingTimeInterval(5)
+        let deadline = Date().addingTimeInterval(60)
         while state.transition.isAutoRunning && Date() < deadline {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
@@ -725,7 +725,7 @@ struct AetherCastTests {
         state.transition.durationMs = 200
         state.performAutoTransition()
         attemptEverything()
-        let deadline = Date().addingTimeInterval(5)
+        let deadline = Date().addingTimeInterval(60)
         while state.isTransitioning && Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
         #expect(state.programInput?.id == incoming)
         #expect(state.previewInput?.id == live)
@@ -750,7 +750,7 @@ struct AetherCastTests {
         state.programInputIndex = 2
         state.previewInputIndex = 1
         state.transition.durationMs = 150
-        let deadline = Date().addingTimeInterval(5)
+        let deadline = Date().addingTimeInterval(60) // generous: other tests draw on the main thread
         state.tBarPosition = 0.5
         state.performAutoTransition()                     // finishes from there, never backwards
         var lowest = 1.0
@@ -793,7 +793,7 @@ struct AetherCastTests {
 
         func wait(_ what: Comment, until done: () -> Bool) async throws {
             // One reading decides: asking again after it passes could see a later moment.
-            let deadline = Date().addingTimeInterval(8)
+            let deadline = Date().addingTimeInterval(60)
             var passed = done()
             while !passed && Date() < deadline {
                 try await Task.sleep(nanoseconds: 20_000_000)
@@ -1395,3 +1395,66 @@ struct AetherCastTests {
     }
 }
 
+
+@MainActor
+@Test("Slide art is saved exactly, and older themes still open")
+func testArtworkSaving() throws {
+    let art = Artwork(.mendedGold, seed: 4242, palette: 2)
+    let theme = PresentationTheme(background: .artwork(art), textStyle: art.design.textStyle)
+    #expect(try JSONDecoder().decode(PresentationTheme.self, from: JSONEncoder().encode(theme)) == theme)
+
+    let old = Data(#"{"background":{"motion":{"_0":2}},"textStyle":{"sizeScale":1,"isBold":true}}"#.utf8)
+    #expect(try JSONDecoder().decode(PresentationTheme.self, from: old).background == .motion(2))
+
+    let next = art.newVersion()
+    #expect(next.design == art.design && next.palette == art.palette && next.seed != art.seed)
+    for design in Artwork.Design.allCases {
+        #expect(design.palettes.count == 3)
+        if let font = design.textStyle.fontName {
+            #expect(NSFontManager.shared.availableFontFamilies.contains(font), "\(font) isn't on this Mac")
+        }
+    }
+}
+
+/// Every design, in every colour and several versions, at the size and place the words go.
+@MainActor
+@Test("White words stay readable on every piece of art")
+func testArtworkReadability() async throws {
+    func luminance(_ r: UInt8, _ g: UInt8, _ b: UInt8) -> Double {
+        func linear(_ v: UInt8) -> Double {
+            let c = Double(v) / 255
+            return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+    let width = 480, height = 270
+    for design in Artwork.Design.allCases {
+        for palette in 0..<3 {
+            for seed in [1, 7, 4242] {
+                await Task.yield() // let other tests run between pictures
+                // Words that take up no room, so only the art and its shading are measured.
+                let slide = PresentationSlide(title: "", bodyText: " ", background: .artwork(Artwork(design, seed: seed, palette: palette)),
+                                              textStyle: design.textStyle)
+                let renderer = ImageRenderer(content: SlideCanvas(slide: slide, itemType: .song).frame(width: CGFloat(width), height: CGFloat(height)))
+                renderer.scale = 1
+                let image = try #require(renderer.cgImage)
+                var pixels = [UInt8](repeating: 0, count: width * height * 4)
+                let context = try #require(CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                                     space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+                let right = design.textStyle.horizontal == .left ? 0.69 : 0.93
+                var values: [Double] = []
+                for y in stride(from: height / 14, to: height * 13 / 14, by: 2) {
+                    for x in stride(from: width * 7 / 100, to: Int(Double(width) * right), by: 2) {
+                        let i = (y * width + x) * 4
+                        values.append(luminance(pixels[i], pixels[i + 1], pixels[i + 2]))
+                    }
+                }
+                values.sort()
+                // Thin details, such as a gold seam, can be brighter: the words have their own shadow.
+                let contrast = 1.05 / (values[values.count * 95 / 100] + 0.05)
+                #expect(contrast >= 4.5, "\(design.title), \(design.palettes[palette]), version \(seed): \(contrast)")
+            }
+        }
+    }
+}

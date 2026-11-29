@@ -13,6 +13,11 @@ struct BackgroundPicker: View {
 
     private static let motionPatterns = SyntheticPatternType.backgrounds
 
+    private var chosenArt: Artwork? {
+        if case .artwork(let art) = selection { return art }
+        return nil
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
@@ -21,6 +26,12 @@ struct BackgroundPicker: View {
                         SlideBackgroundView(background: themeBackground)
                             .overlay(Text("Theme").font(.system(size: 12, weight: .semibold)).foregroundColor(.white))
                     } action: { selection = nil }
+                }
+                ForEach(Artwork.Design.allCases) { design in
+                    let art = chosenArt?.design == design ? chosenArt! : Artwork(design)
+                    tile(label: design.title, isSelected: chosenArt?.design == design) {
+                        ArtworkView(artwork: art, animated: false)
+                    } action: { selection = .artwork(art) }
                 }
                 ForEach(Self.motionPatterns) { pattern in
                     let background = SlideBackground.motion(pattern.rawValue)
@@ -39,6 +50,9 @@ struct BackgroundPicker: View {
                         }
                     }
                 }
+            }
+            if let art = chosenArt {
+                ArtworkControls(artwork: art) { selection = .artwork($0) }
             }
             HStack(spacing: 10) {
                 Button(action: {
@@ -87,6 +101,141 @@ struct BackgroundPicker: View {
             )
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Colours for a piece of art, and a button that draws a new one.
+struct ArtworkControls: View {
+    let artwork: Artwork
+    let onChange: (Artwork) -> Void
+    /// The version before the last "Draw a New One", so a favourite isn't lost.
+    @State private var previous: Artwork?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Picker("Colours", selection: Binding(
+                get: { min(max(0, artwork.palette), artwork.design.palettes.count - 1) },
+                set: { var art = artwork; art.palette = $0; onChange(art) }
+            )) {
+                ForEach(Array(artwork.design.palettes.enumerated()), id: \.offset) { Text($1).tag($0) }
+            }
+            .fixedSize()
+            Button("Draw a New One") {
+                previous = artwork
+                onChange(artwork.newVersion())
+            }
+            .buttonStyle(.themed)
+            .help("Draw this design again, differently. It's saved with your slides.")
+            if let previous, previous.design == artwork.design, previous.seed != artwork.seed {
+                Button("Go Back") {
+                    onChange(previous)
+                    self.previous = nil
+                }
+                .buttonStyle(.themed)
+                .help("Bring back the one before")
+            }
+        }
+        .font(AetherType.ui(13))
+        .foregroundColor(BroadcastColors.textPrimary)
+    }
+}
+
+/// Ready-made looks: art with the font and text position made for it.
+struct SignatureThemes: View {
+    @ObservedObject var themes: ThemeStore
+    @State private var design: Artwork.Design?
+    @State private var artwork = Artwork(.mendedGold)
+    /// Both themes as they were before the last change, for Undo.
+    @State private var before: (scripture: PresentationTheme, slides: PresentationTheme)?
+
+    private var shown: Artwork {
+        if design != nil { return artwork }
+        if case .artwork(let art) = themes.scripture.background { return art }
+        if case .artwork(let art) = themes.slides.background { return art }
+        return artwork
+    }
+
+    var body: some View {
+        let art = shown
+        let look = PresentationTheme(background: .artwork(art), textStyle: art.design.textStyle)
+        SettingsGroup(title: "Signature themes",
+                      footnote: "Each one is drawn by AetherCast, with its own font and layout. Nothing changes until you press a Use button. Slides already on screen change straight away.") {
+            HStack(alignment: .top, spacing: 16) {
+                ThemeSample(theme: look)
+                    .frame(width: 400)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(art.design.title)
+                        .font(AetherType.ui(18, .semibold))
+                        .foregroundColor(BroadcastColors.textPrimary)
+                    Text("Font: \(look.textStyle.fontName ?? "System")").settingsNote()
+                    ArtworkControls(artwork: art) { pick($0) }
+                        .id(art.design)
+                    HStack(spacing: 8) {
+                        Button("Use for Scripture") { apply { themes.scripture = look } }
+                            .disabled(themes.scripture == look)
+                        Button("Use for Songs & Slides") { apply { themes.slides = look } }
+                            .disabled(themes.slides == look)
+                    }
+                    .buttonStyle(.themed)
+                    if before != nil {
+                        Button("Undo") {
+                            if let before { themes.scripture = before.scripture; themes.slides = before.slides }
+                            before = nil
+                        }
+                        .buttonStyle(.themed)
+                        .help("Put both themes back as they were")
+                    }
+                }
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+                ForEach(Artwork.Design.allCases) { option in
+                    let isSelected = option == art.design
+                    let sample = isSelected ? art : Artwork(option)
+                    Button { pick(sample) } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            ArtworkView(artwork: sample, animated: false)
+                                .aspectRatio(16/9, contentMode: .fit)
+                                .clipShape(RoundedRectangle(cornerRadius: 5))
+                                .overlay(RoundedRectangle(cornerRadius: 5)
+                                    .stroke(isSelected ? BroadcastColors.accent : BroadcastColors.borderMedium, lineWidth: isSelected ? 3 : 1))
+                            Text(option.title)
+                                .font(AetherType.ui(13, isSelected ? .semibold : .regular))
+                                .foregroundColor(BroadcastColors.textPrimary)
+                                .lineLimit(1)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+        }
+    }
+
+    private func pick(_ art: Artwork) {
+        artwork = art
+        design = art.design
+    }
+
+    private func apply(_ change: () -> Void) {
+        before = (themes.scripture, themes.slides)
+        change()
+    }
+}
+
+/// A verse drawn in a theme that isn't in use yet.
+struct ThemeSample: View {
+    let theme: PresentationTheme
+
+    var body: some View {
+        SlideCanvas(slide: PresentationSlide(
+            title: "Psalm 46:10",
+            bodyText: "Be still, and know that I am God: I will be exalted among the heathen, I will be exalted in the earth.",
+            headerText: "Psalm 46:10", footerText: "KJV",
+            background: theme.background, textStyle: theme.textStyle
+        ), itemType: .scripture)
+        .aspectRatio(16/9, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 5))
     }
 }
 
@@ -167,6 +316,8 @@ struct ThemeSettings: View {
             }
         }
         
+        SignatureThemes(themes: themes)
+
         Text("Slides use these unless you give a slide its own background or font in the editor.")
             .settingsNote()
         themeEditor(title: "Scripture", theme: $themes.scripture, sample: PresentationSlide(

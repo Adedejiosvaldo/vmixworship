@@ -197,6 +197,21 @@ func testSnapshotHarness() throws {
         AppTheme.apply(theme)
         try renderSnapshot("window-\(theme.rawValue)", titled: true) { MainStudioView(appState: state) }
     }
+    try renderSnapshot("signature-themes", width: 1600, height: 1820) {
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+            ForEach(Artwork.Design.allCases) { design in
+                ThemeSample(theme: PresentationTheme(background: .artwork(Artwork(design, seed: 7)), textStyle: design.textStyle))
+            }
+        }
+    }
+    for theme in [AppTheme.dark, .light] {
+        AppTheme.apply(theme)
+        try renderSnapshot("theme-settings-\(theme.rawValue)", width: 900, height: 1500) {
+            VStack(alignment: .leading, spacing: 18) { ThemeSettings(themes: .shared, media: .shared) }.padding(20)
+                .background(BroadcastColors.canvasBg)
+        }
+    }
+
     // Presentation bar: everything on, faded to black, slides on Program, and a running timer.
     for theme in [AppTheme.dark, .light] {
         AppTheme.apply(theme)

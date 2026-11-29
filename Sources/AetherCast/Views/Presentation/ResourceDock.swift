@@ -823,7 +823,7 @@ private struct MediaPane: View {
     @State private var pendingRemoval: MediaItem?
     
     private enum Category: String, CaseIterable {
-        case all = "All", videos = "Videos", images = "Images", motion = "Motion"
+        case all = "All", videos = "Videos", images = "Images", art = "Art", motion = "Motion"
     }
     
     private static let motionPatterns = SyntheticPatternType.backgrounds
@@ -833,7 +833,7 @@ private struct MediaPane: View {
         case .all: return media.items
         case .videos: return media.items.filter { $0.kind == .video }
         case .images: return media.items.filter { $0.kind == .image }
-        case .motion: return []
+        case .art, .motion: return []
         }
     }
     
@@ -854,6 +854,14 @@ private struct MediaPane: View {
 
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], spacing: 16) {
+                    if category == .all || category == .art {
+                        ForEach(Artwork.Design.allCases) { design in
+                            let art = currentArt(design)
+                            tile(.artwork(art), label: design.title, id: "art-\(design.rawValue)", removable: nil, kind: "Art") {
+                                ArtworkView(artwork: art, animated: false)
+                            }
+                        }
+                    }
                     if showsMotion {
                         ForEach(Self.motionPatterns) { pattern in
                             tile(.motion(pattern.rawValue), label: pattern.shortTitle, id: "motion-\(pattern.rawValue)", removable: nil) {
@@ -869,7 +877,7 @@ private struct MediaPane: View {
                 }
                 .padding(14)
                 
-                if visibleItems.isEmpty && category != .motion {
+                if visibleItems.isEmpty && category != .motion && category != .art {
                     Text(category == .all ? "Drag images or videos here, or click Import, to add your own backgrounds."
                                           : "No \(category.rawValue.lowercased()) yet. Drag files here or click Import.")
                         .font(AetherType.ui(12))
@@ -913,11 +921,20 @@ private struct MediaPane: View {
         case .all: return "All"
         case .videos: return "Videos (\(media.items.filter { $0.kind == .video }.count))"
         case .images: return "Images (\(media.items.filter { $0.kind == .image }.count))"
+        case .art: return "Art"
         case .motion: return "Motion"
         }
     }
+
+    /// The version of a design already in use, so its tile shows that one.
+    private func currentArt(_ design: Artwork.Design) -> Artwork {
+        for background in [fusion.activeSlide?.background, themes.scripture.background, themes.slides.background] {
+            if case .artwork(let art)? = background, art.design == design { return art }
+        }
+        return Artwork(design)
+    }
     
-    private func tile<Preview: View>(_ background: SlideBackground, label: String, id: String, removable: MediaItem?,
+    private func tile<Preview: View>(_ background: SlideBackground, label: String, id: String, removable: MediaItem?, kind: String = "Motion",
                                      @ViewBuilder preview: () -> Preview) -> some View {
         let isCurrent = fusion.activeSlide?.background == background
         return VStack(alignment: .leading, spacing: 7) {
@@ -963,7 +980,7 @@ private struct MediaPane: View {
                         .font(AetherType.ui(10))
                         .foregroundColor(BroadcastColors.textMuted)
                 } else {
-                    Text("Motion")
+                    Text(kind)
                         .font(AetherType.ui(10))
                         .foregroundColor(BroadcastColors.textMuted)
                 }
