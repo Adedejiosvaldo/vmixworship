@@ -80,7 +80,7 @@ public struct InputMatrixView: View {
     /// Off-air inputs go straight out (undoable with ⌘Z). An input that is currently
     /// ON AIR gets a confirmation first — removing it changes what the congregation sees.
     private func requestRemoval(of input: VideoInput) {
-        if appState.programInput?.id == input.id {
+        if appState.isOnAir(input) {
             pendingLiveRemoval = input
         } else {
             appState.removeInput(id: input.id)
@@ -244,14 +244,16 @@ public struct InputMatrixView: View {
             titleVisibility: .visible
         ) {
             if let input = pendingLiveRemoval {
-                Button("Remove from Program", role: .destructive) {
+                Button("Remove Input", role: .destructive) {
                     appState.removeInput(id: input.id)
                     pendingLiveRemoval = nil
                 }
             }
             Button("Cancel", role: .cancel) { pendingLiveRemoval = nil }
         } message: {
-            if let input = pendingLiveRemoval, let fallback = appState.previewInput, fallback.id != input.id {
+            if let input = pendingLiveRemoval, appState.programInput?.id != input.id {
+                Text("“\(input.name)” is on air now. Removing it takes it off Program. You can undo with ⌘Z.")
+            } else if let input = pendingLiveRemoval, let fallback = appState.previewInput, fallback.id != input.id {
                 Text("“\(input.name)” is ON AIR. Program falls back to the cued preview, “\(fallback.name)”. You can undo with ⌘Z.")
             } else if let input = pendingLiveRemoval {
                 Text("“\(input.name)” is ON AIR. Program falls back to the first input. You can undo with ⌘Z.")
@@ -260,12 +262,13 @@ public struct InputMatrixView: View {
     }
 }
 
-/// One input: a name bar that turns red (Program) or green (Preview), the picture, then its keys.
+/// One input: its name, the picture with a red (Program) or green (Preview) line under it, then its keys.
 /// Click the name or picture = Preview, double-click = live. Right-click for everything else.
 private struct InputTile: View {
     static let inset: CGFloat = 4
-    /// Everything except the picture: name bar, level line, key row and padding.
-    static let controlsHeight: CGFloat = 28 + 4 + 32 + inset * 2
+    /// Everything except the picture: name bar, tally line, level line, key row and padding.
+    static let controlsHeight: CGFloat = 28 + tallyHeight + 3 + 4 + 29 + inset * 2
+    private static let tallyHeight: CGFloat = 5
 
     let input: VideoInput
     @ObservedObject var appState: AppState
@@ -275,31 +278,37 @@ private struct InputTile: View {
     private var isProgram: Bool { appState.programInputIndex == input.channelIndex }
     private var isPreview: Bool { appState.previewInputIndex == input.channelIndex }
 
-    private var tally: (fill: Color, line: Color)? {
-        isProgram ? (Console.red, Console.redLine) : (isPreview ? (Console.green, Console.greenLine) : nil)
+    private var tally: Color? {
+        isProgram ? Console.redLine : (isPreview ? Console.greenLine : nil)
     }
 
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Text("\(input.channelIndex)")
                         .monospacedDigit()
                         .font(.system(size: 13, weight: .bold))
                     Text(input.name)
                         .font(.system(size: 13, weight: .semibold))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.92) // never below 12pt
+                        .allowsTightening(true)
                         .truncationMode(.middle)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .help(input.name)
-                    if tally != nil {
-                        Text(isProgram ? "PGM" : "PRV").font(.system(size: 12, weight: .bold)).fixedSize()
+                    if let tally {
+                        Text(isProgram ? "PGM" : "PRV")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(tally)
+                            .fixedSize()
                     }
                 }
-                .foregroundColor(tally == nil ? Console.text : .white)
-                .padding(.horizontal, 8)
+                .foregroundColor(Console.text)
+                .padding(.leading, 6)
+                .padding(.trailing, 31) // the remove button sits here
                 .frame(height: 28)
-                .background(tally?.fill ?? Console.key)
+                .background(Console.key)
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(isProgram ? "Program" : (isPreview ? "Preview" : ""))
 
@@ -309,11 +318,10 @@ private struct InputTile: View {
                 }
                 .aspectRatio(16/9, contentMode: .fit)
                 .clipped()
+
+                Rectangle().fill(tally ?? Console.key).frame(height: Self.tallyHeight)
             }
             .clipShape(RoundedRectangle(cornerRadius: 3))
-            .overlay(RoundedRectangle(cornerRadius: 3)
-                .strokeBorder(tally?.line ?? Console.edge, lineWidth: tally == nil ? 1 : 2)
-                .allowsHitTesting(false))
             .contentShape(Rectangle())
             .onTapGesture(count: 2) {
                 if appState.doubleClickSendsToLive {
@@ -326,8 +334,10 @@ private struct InputTile: View {
                 appState.selectPreviewInput(input.channelIndex)
             })
             .help(appState.doubleClickSendsToLive ? "Click for Preview, double-click to go live" : "Click for Preview")
+            // Added after the click gestures, so removing an input never also changes Preview.
+            .overlay(alignment: .topTrailing) { removeButton }
 
-            TileLevel(inputID: input.id)
+            TileLevel(inputID: input.id).padding(.top, 3) // clear of the tally line
 
             HStack(spacing: 3) {
                 Button("Cut") { appState.takeInputLive(input.channelIndex) }
@@ -348,11 +358,26 @@ private struct InputTile: View {
                 TileMute(inputID: input.id, name: input.name)
                 iconKey("gearshape", "Input settings", action: onOpenSettings)
             }
-            .frame(height: 32, alignment: .bottom)
+            .frame(height: 29, alignment: .bottom)
         }
         .padding(Self.inset)
         .background(RoundedRectangle(cornerRadius: Console.corner).fill(Console.well))
         .contextMenu { actions }
+    }
+
+    private var removeButton: some View {
+        Button {
+            // After a removal the next input slides under the pointer. Ignore the second
+            // click of a double-click so it can't be removed too.
+            if let event = NSApp.currentEvent, [.leftMouseUp, .leftMouseDown].contains(event.type), event.clickCount > 1 { return }
+            onRemove()
+        } label: {
+            Image(systemName: "xmark").font(.system(size: 11, weight: .bold))
+        }
+        .buttonStyle(.consoleKey(height: 22, width: 24))
+        .padding(3)
+        .help(appState.isOnAir(input) ? "Remove. It's on air, so this asks first." : "Remove (⌘Z to undo)")
+        .accessibilityLabel("Remove \(input.name)")
     }
 
     private func iconKey(_ symbol: String, _ help: String, lit: Color? = nil, action: @escaping () -> Void) -> some View {

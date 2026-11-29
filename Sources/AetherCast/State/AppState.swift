@@ -511,6 +511,11 @@ public final class AppState: ObservableObject {
     /// True while the audience can see the Preview picture coming in.
     public var isTransitioning: Bool { transition.isAutoRunning || tBarPosition > 0 }
 
+    /// The audience can see this input now: Program, the incoming side of a transition, or PiP.
+    public func isOnAir(_ input: VideoInput) -> Bool {
+        programInput?.id == input.id || (isTransitioning && previewInput?.id == input.id) || isPictureInPicture(input.id)
+    }
+
     /// During a transition Preview is on air, so changing it, or the order of the inputs,
     /// would jump the live picture. Says why instead of doing nothing silently.
     private func isLockedByTransition() -> Bool {

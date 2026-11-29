@@ -929,6 +929,25 @@ struct AetherCastTests {
         #expect(state.fusion.activeItem == nil) // typing never goes live
     }
 
+    @Test("Removing an input asks first whenever the audience can see it")
+    @MainActor
+    func testOnAirInputs() {
+        let state = AppState()
+        state.newSetup()
+        for n in 1...3 { state.addInput(VideoInput(channelIndex: n, name: "R\(n)", type: .colorBars), preservePreview: true) }
+        state.selectProgramInput(1)
+        state.selectPreviewInput(2)
+        func onAir() -> [Bool] { state.inputs.map { state.isOnAir($0) } }
+        #expect(onAir() == [true, false, false])
+        state.tBarPosition = 0.3
+        #expect(onAir() == [true, true, false])
+        state.tBarPosition = 0
+        state.togglePictureInPicture(inputId: state.inputs[2].id)
+        #expect(onAir() == [true, false, true])
+        state.clearAllOverlays()
+        #expect(onAir() == [true, false, false])
+    }
+
     @Test("Inputs are never cut off or stretched, at any window size or number per row")
     @MainActor
     func testInputGridAlwaysFits() {
@@ -937,8 +956,8 @@ struct AetherCastTests {
                 let grid = InputMatrixView.grid(in: size, perRow: perRow)
                 #expect(CGFloat(grid.columns) * (grid.tileWidth + 8) - 8 <= size.width - 16)
                 #expect(grid.tileWidth >= 184)
-                let height = (grid.tileWidth - 8) * 9 / 16 + 72
-                #expect(height <= max(size.height - 8, 176 * 9 / 16 + 72) + 1)
+                let height = (grid.tileWidth - 8) * 9 / 16 + 77
+                #expect(height <= max(size.height - 8, 176 * 9 / 16 + 77) + 1)
             }
         }
     }

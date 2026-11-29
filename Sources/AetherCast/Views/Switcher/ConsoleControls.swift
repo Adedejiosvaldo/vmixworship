@@ -1,7 +1,7 @@
 import SwiftUI
 
-// The Switcher desk: AetherCast's original ATEM-style look. Matte slate plates on a
-// darker ground, keycaps with one fine edge, solid colour only for a real state.
+// The Switcher desk: AetherCast's original ATEM-style layout in the app theme's own
+// surfaces, so it matches every other page. Matte plates, keycaps with one fine edge, solid colour only for a real state.
 // No gradients, glow, blur or shadow.
 
 enum Console {
@@ -10,33 +10,27 @@ enum Console {
         Color(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
 
-    // Chassis
-    static var ground: Color {
-        switch AppTheme.current {
-        case .dark: return rgb(0x060606)      // the owner's black, behind the plates
-        case .sanctuary: return rgb(0x111214)
-        case .light: return rgb(0xB9BCC2)
-        }
-    }
-    static var panel: Color { isLight ? rgb(0xDFE1E5) : rgb(0x1C1D21) }
-    static var well: Color { isLight ? rgb(0xC9CCD2) : rgb(0x131417) }
-    static var key: Color { isLight ? rgb(0xF5F6F8) : rgb(0x2E3037) }
-    static var keyHover: Color { isLight ? rgb(0xFFFFFF) : rgb(0x3A3D45) }
-    /// Number badge of an input that is neither live nor in Preview.
-    static var keyNumber: Color { rgb(0x4A4E58) }
-    static var edge: Color { isLight ? Color.black.opacity(0.16) : Color.white.opacity(0.10) }
+    // Surfaces and legends come from the app theme. Black is the owner's #060606, with no blue.
+    static var ground: Color { BroadcastColors.canvasBg }
+    static var panel: Color { BroadcastColors.panelBg }
+    /// Behind an input.
+    static var well: Color { BroadcastColors.surfaceBg }
+    /// Fader tracks and unlit lights: always visible on a plate.
+    static var groove: Color { BroadcastColors.borderBright }
+    static var key: Color { BroadcastColors.cardBg }
+    static var keyHover: Color { BroadcastColors.cardHover }
+    static var edge: Color { BroadcastColors.borderMedium }
 
-    // Legends
-    static var text: Color { isLight ? rgb(0x17181B) : rgb(0xF2F2F2) }
-    static var textDim: Color { isLight ? rgb(0x464A52) : rgb(0xB3B6BD) }
-    static var grip: Color { isLight ? rgb(0x5A5E67) : rgb(0x8A8E98) }
-    static var gripLine: Color { isLight ? rgb(0xDFE1E5) : rgb(0x1C1D21) }
+    static var text: Color { BroadcastColors.textPrimary }
+    static var textDim: Color { BroadcastColors.textSecondary }
+    static var grip: Color { BroadcastColors.textMuted }
+    static var gripLine: Color { BroadcastColors.panelBg }
 
     // State. Fills carry a legend; the line colours are for frames and text on the chassis.
     static let red = rgb(0xCF2323)            // Program, recording, streaming, muted
     static let green = rgb(0x157A3A)          // Preview
     static let amber = rgb(0xE08A1E)          // overlays, and a transition in progress
-    static var selected: Color { isLight ? rgb(0x3A3D45) : rgb(0xD5D8DE) }
+    static var selected: Color { BroadcastColors.brass }
     static var redLine: Color { isLight ? rgb(0xB91C1C) : rgb(0xF0524F) }
     static var greenLine: Color { isLight ? rgb(0x157A3A) : rgb(0x35B765) }
     static var amberLine: Color { isLight ? rgb(0x8A4B00) : rgb(0xF0A03C) }
@@ -162,7 +156,7 @@ struct ConsoleMeter: View {
         layout {
             ForEach(0..<steps, id: \.self) { index in
                 let step = isVertical ? steps - 1 - index : index
-                Rectangle().fill(level * Float(steps) > Float(step) ? color(step) : Console.well)
+                Rectangle().fill(level * Float(steps) > Float(step) ? color(step) : Console.groove)
             }
         }
         .frame(width: isVertical ? 5 : nil, height: isVertical ? nil : 4)
@@ -195,7 +189,7 @@ struct ConsoleFader: View {
             let y = { (v: Double) in CGFloat((range.upperBound - v) / span) * travel }
 
             ZStack(alignment: .top) {
-                RoundedRectangle(cornerRadius: 2).fill(Console.well).frame(width: 6)
+                RoundedRectangle(cornerRadius: 2).fill(Console.groove).frame(width: 6)
                 Rectangle().fill(Console.textDim).frame(width: 24, height: 1).offset(y: y(1) + cap / 2)
                 RoundedRectangle(cornerRadius: 3)
                     .fill(Console.grip)
@@ -236,7 +230,7 @@ struct ConsoleScrubber: View {
         GeometryReader { geo in
             let fraction = duration > 0 ? min(1, max(0, (scrub ?? position) / duration)) : 0
             ZStack(alignment: .leading) {
-                Rectangle().fill(Console.well).frame(height: 6)
+                Rectangle().fill(Console.groove).frame(height: 6)
                 Rectangle().fill(Console.grip).frame(width: geo.size.width * fraction, height: 6)
             }
             .frame(maxHeight: .infinity)

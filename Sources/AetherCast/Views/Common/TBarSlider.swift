@@ -58,7 +58,7 @@ public struct TBarSlider: View {
     private func slot(travel: CGFloat) -> some View {
         ZStack(alignment: .top) {
             RoundedRectangle(cornerRadius: 3)
-                .fill(Console.well)
+                .fill(Console.groove)
                 .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Console.edge, lineWidth: 1))
                 .frame(width: 12)
 
@@ -101,7 +101,7 @@ public struct TBarSlider: View {
     private var ladder: some View {
         VStack(spacing: 2) {
             ForEach(0..<lights, id: \.self) { light in
-                Rectangle().fill(progress * Double(lights) > Double(light) ? Console.amber : Console.well)
+                Rectangle().fill(progress * Double(lights) > Double(light) ? Console.amber : Console.groove)
             }
         }
         .frame(width: 6)
