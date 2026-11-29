@@ -58,6 +58,28 @@ public enum SlideBackground: Codable, Hashable, Sendable {
     }
 }
 
+public enum SlideTextAlignment: String, Codable, CaseIterable, Sendable {
+    case left, center, right
+
+    var title: String { self == .left ? "Left" : (self == .right ? "Right" : "Centre") }
+    var symbol: String { self == .left ? "text.alignleft" : (self == .right ? "text.alignright" : "text.aligncenter") }
+    var text: TextAlignment { self == .left ? .leading : (self == .right ? .trailing : .center) }
+    var frame: Alignment { self == .left ? .leading : (self == .right ? .trailing : .center) }
+}
+
+public enum SlideTextPosition: String, Codable, CaseIterable, Sendable {
+    case top, middle, bottom
+
+    var title: String { rawValue.capitalized }
+    var symbol: String {
+        switch self {
+        case .top: return "align.vertical.top"
+        case .middle: return "align.vertical.center"
+        case .bottom: return "align.vertical.bottom"
+        }
+    }
+}
+
 /// Text appearance for a slide. Unset values fall back to the theme.
 public struct SlideTextStyle: Codable, Hashable, Sendable {
     /// Font family name; nil uses the system rounded font.
@@ -65,11 +87,35 @@ public struct SlideTextStyle: Codable, Hashable, Sendable {
     /// Multiplier on the automatic text size (1 = default).
     public var sizeScale: Double
     public var isBold: Bool
+    /// nil = centred. Optional so files saved before these existed still open.
+    private var alignment: SlideTextAlignment?
+    private var position: SlideTextPosition?
 
-    public init(fontName: String? = nil, sizeScale: Double = 1, isBold: Bool = true) {
+    /// Stored only when it isn't the default, so an untouched style still equals an older one.
+    public var horizontal: SlideTextAlignment {
+        get { alignment ?? .center }
+        set { alignment = newValue == .center ? nil : newValue }
+    }
+    public var vertical: SlideTextPosition {
+        get { position ?? .middle }
+        set { position = newValue == .middle ? nil : newValue }
+    }
+
+    public static let sizeRange = 0.5...2.5
+
+    public init(fontName: String? = nil, sizeScale: Double = 1, isBold: Bool = true,
+                horizontal: SlideTextAlignment = .center, vertical: SlideTextPosition = .middle) {
         self.fontName = fontName
         self.sizeScale = sizeScale
         self.isBold = isBold
+        self.horizontal = horizontal
+        self.vertical = vertical
+    }
+
+    /// Moves to the next 10% step, within `sizeRange`.
+    public mutating func changeSize(by steps: Int) {
+        let next = ((sizeScale * 10).rounded() + Double(steps)) / 10
+        sizeScale = min(Self.sizeRange.upperBound, max(Self.sizeRange.lowerBound, next))
     }
 
     public static let standard = SlideTextStyle()

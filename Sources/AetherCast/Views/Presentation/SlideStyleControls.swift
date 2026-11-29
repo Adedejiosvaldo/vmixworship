@@ -124,44 +124,6 @@ struct MediaThumbnail: View {
     }
 }
 
-/// Font family, size and weight for slide text.
-struct TextStyleControls: View {
-    @Binding var style: SlideTextStyle
-
-    private static let families = NSFontManager.shared.availableFontFamilies
-
-    var body: some View {
-        HStack(spacing: 14) {
-            Picker("Font", selection: $style.fontName) {
-                Text("System Rounded").tag(String?.none)
-                Divider()
-                ForEach(Self.families, id: \.self) { family in
-                    Text(family).tag(Optional(family))
-                }
-            }
-            .frame(width: 240)
-
-            HStack(spacing: 6) {
-                Text("Size")
-                    .font(.system(size: 12))
-                    .foregroundColor(BroadcastColors.textPrimary)
-                Slider(value: $style.sizeScale, in: 0.5...1.6)
-                    .frame(width: 110)
-                Text("\(Int(style.sizeScale * 100))%")
-                    .monospacedDigit()
-                    .font(.system(size: 12))
-                    .foregroundColor(BroadcastColors.textSecondary)
-                    .frame(width: 40, alignment: .trailing)
-            }
-
-            Toggle("Bold", isOn: $style.isBold)
-                .toggleStyle(.checkbox)
-                .font(.system(size: 12))
-        }
-        .font(.system(size: 12))
-    }
-}
-
 extension SyntheticPatternType {
     /// Title without the parenthetical mood, for compact tiles.
     var shortTitle: String {
@@ -243,7 +205,7 @@ struct ThemeSettings: View {
                     Text("Text")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(BroadcastColors.textSecondary)
-                    TextStyleControls(style: theme.textStyle)
+                    TextFormatBar(style: theme.textStyle)
                 }
             }
             Text("Background")

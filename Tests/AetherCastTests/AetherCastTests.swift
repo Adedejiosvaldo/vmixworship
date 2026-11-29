@@ -948,6 +948,33 @@ struct AetherCastTests {
         #expect(onAir() == [true, false, false])
     }
 
+    @Test("Text style: older files open, new settings survive saving, and size stays in range")
+    @MainActor
+    func testTextStyle() throws {
+        let old = try JSONDecoder().decode(SlideTextStyle.self, from: Data(#"{"fontName":"Georgia","sizeScale":1.2,"isBold":false}"#.utf8))
+        #expect(old == SlideTextStyle(fontName: "Georgia", sizeScale: 1.2, isBold: false))
+        #expect(old.horizontal == .center && old.vertical == .middle)
+
+        var style = SlideTextStyle(fontName: "Futura", sizeScale: 1, horizontal: .left, vertical: .bottom)
+        #expect(try JSONDecoder().decode(SlideTextStyle.self, from: JSONEncoder().encode(style)) == style)
+        style.horizontal = .center
+        style.vertical = .middle
+        #expect(style == SlideTextStyle(fontName: "Futura", sizeScale: 1))
+
+        style.sizeScale = 1.04 // an old in-between size from the slider
+        style.changeSize(by: 1)
+        #expect(abs(style.sizeScale - 1.1) < 0.0001)
+        for _ in 0..<40 { style.changeSize(by: 1) }
+        #expect(style.sizeScale == 2.5)
+        for _ in 0..<40 { style.changeSize(by: -1) }
+        #expect(style.sizeScale == 0.5)
+
+        // Slides with their own looks are never flattened by the words editor.
+        let a = PresentationSlide(title: "1", bodyText: "a"), b = PresentationSlide(title: "2", bodyText: "b", textStyle: style)
+        #expect(ScheduleItemEditor.haveOneLook([a, a.duplicated()]))
+        #expect(!ScheduleItemEditor.haveOneLook([a, b]))
+    }
+
     @Test("Inputs are never cut off or stretched, at any window size or number per row")
     @MainActor
     func testInputGridAlwaysFits() {

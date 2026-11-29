@@ -117,6 +117,43 @@ func testSnapshotHarness() throws {
             ScheduleItemEditor(fusion: state.fusion, target: .edit(song))
         }
     }
+    // Text formatting: each alignment and position, a big size, and the editor with custom text.
+    let body = "Amazing grace, how sweet the sound\nThat saved a wretch like me"
+    let styles: [SlideTextStyle] = [
+        .standard,
+        SlideTextStyle(fontName: "Georgia", sizeScale: 1.4, horizontal: .left, vertical: .top),
+        SlideTextStyle(fontName: "Futura", sizeScale: 1, isBold: false, horizontal: .right, vertical: .bottom),
+        SlideTextStyle(sizeScale: 2.5, horizontal: .left),
+        SlideTextStyle(sizeScale: 0.5, vertical: .top),
+        SlideTextStyle(fontName: "Avenir Next", sizeScale: 2, vertical: .bottom)
+    ]
+    try renderSnapshot("text-styles", width: 1200, height: 460) {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(390)), count: 3)) {
+            ForEach(Array(styles.enumerated()), id: \.offset) { i, style in
+                SlideCanvas(slide: PresentationSlide(title: "", bodyText: body, headerText: i == 1 ? "Verse 1" : nil,
+                                                     footerText: i == 2 ? "John Newton" : nil, textStyle: style), itemType: .song)
+                    .aspectRatio(16/9, contentMode: .fit)
+            }
+        }
+    }
+    let styled = ScheduleItem(title: "Amazing Grace", subtitle: "", type: .song, slides: [
+        PresentationSlide(title: "Verse 1", bodyText: body, textStyle: styles[1]),
+        PresentationSlide(title: "Verse 2", bodyText: body, textStyle: styles[1])
+    ])
+    var mixed = styled
+    mixed.slides[1].textStyle = styles[2]
+    for theme in [AppTheme.dark, .light] {
+        AppTheme.apply(theme)
+        try renderSnapshot("item-editor-styled-\(theme.rawValue)", width: 1080, height: 740) {
+            ScheduleItemEditor(fusion: state.fusion, target: .edit(styled))
+        }
+    }
+    AppTheme.apply(.dark)
+    try renderSnapshot("item-editor-mixed", width: 1080, height: 740) {
+        ScheduleItemEditor(fusion: state.fusion, target: .edit(mixed))
+    }
+    AppTheme.apply(.sanctuary)
+
     let saved = state.fusion.schedule
     state.fusion.schedule = []
     try renderSnapshot("schedule-empty", width: 300, height: 640) {

@@ -251,7 +251,6 @@ struct ScheduleItemEditor: View {
     @State private var lookStyle: SlideTextStyle?
     @State private var footer: String
     @State private var isBackgroundOpen = false
-    @State private var isFontOpen = false
 
     init(fusion: FusionEngine, target: ScheduleEditorTarget) {
         self.fusion = fusion
@@ -268,11 +267,20 @@ struct ScheduleItemEditor: View {
         _selectedSlideId = State(initialValue: initial.slides.first?.id)
         let allText = initial.slides.allSatisfy { !$0.bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.countdownSeconds == nil }
         let isBlank = initial.slides.count == 1 && initial.slides[0].bodyText.isEmpty
-        _mode = State(initialValue: (allText || isBlank) ? .words : .slides)
+        _mode = State(initialValue: (allText || isBlank) && Self.haveOneLook(initial.slides) ? .words : .slides)
         _words = State(initialValue: isBlank ? "" : ScheduleItem.composedText(from: initial.slides, prefix: Self.prefix(for: initial.type)))
         _lookBackground = State(initialValue: initial.slides.first?.background)
         _lookStyle = State(initialValue: initial.slides.first?.textStyle)
         _footer = State(initialValue: initial.slides.first?.footerText ?? "")
+    }
+
+    /// Writing as words gives every slide the same look, so slides that look different
+    /// are edited one by one. Otherwise saving would wipe their formatting.
+    static func haveOneLook(_ slides: [PresentationSlide]) -> Bool {
+        slides.allSatisfy {
+            $0.background == slides.first?.background && $0.textStyle == slides.first?.textStyle
+                && ($0.footerText ?? "") == (slides.first?.footerText ?? "")
+        }
     }
 
     private static func prefix(for type: ScheduleItemType) -> String { type == .song ? "Verse" : "Slide" }
@@ -291,7 +299,8 @@ struct ScheduleItemEditor: View {
     }
 
     private var canWriteAsWords: Bool {
-        item.slides.allSatisfy { !$0.bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.countdownSeconds == nil }
+        Self.haveOneLook(item.slides)
+            && item.slides.allSatisfy { !$0.bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.countdownSeconds == nil }
     }
 
     private func switchToSlides() {
@@ -352,6 +361,8 @@ struct ScheduleItemEditor: View {
         let slides = composedSlides
         return VStack(spacing: 0) {
             titleBar
+            Divider()
+            formatBar
             Divider()
             HStack(spacing: 0) {
                 // Words
@@ -472,7 +483,28 @@ struct ScheduleItemEditor: View {
         }
     }
 
-    /// Background, font and footer — once, for every slide. Compact: pickers open in popovers.
+    /// Changes every slide. Nothing is stored until something is changed, so untouched
+    /// slides keep following the theme.
+    private var formatBar: some View {
+        HStack(spacing: 14) {
+            TextFormatBar(
+                style: Binding(
+                    get: { lookStyle ?? themes.theme(for: item.type).textStyle },
+                    set: { lookStyle = $0 }
+                ),
+                onReset: lookStyle == nil ? nil : { lookStyle = nil }
+            )
+            Spacer(minLength: 0)
+            Text(lookStyle == nil ? "Using the theme" : "On every slide")
+                .font(AetherType.ui(12))
+                .foregroundColor(BroadcastColors.textSecondary)
+                .fixedSize()
+        }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 10)
+    }
+
+    /// Background and footer, once, for every slide.
     private var lookSection: some View {
         let theme = themes.theme(for: item.type)
         return VStack(alignment: .leading, spacing: 10) {
@@ -487,21 +519,6 @@ struct ScheduleItemEditor: View {
                         BackgroundPicker(selection: $lookBackground, allowsThemeDefault: true, themeBackground: theme.background)
                             .padding(16)
                             .frame(width: 520)
-                    }
-                Button(lookStyle == nil ? "Font: Theme" : "Font: Custom") { isFontOpen = true }
-                    .buttonStyle(.bordered)
-                    .popover(isPresented: $isFontOpen, arrowEdge: .top) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Toggle("Use the theme font", isOn: Binding(
-                                get: { lookStyle == nil },
-                                set: { lookStyle = $0 ? nil : theme.textStyle }
-                            ))
-                            .toggleStyle(.checkbox)
-                            if lookStyle != nil {
-                                TextStyleControls(style: Binding(get: { lookStyle ?? theme.textStyle }, set: { lookStyle = $0 }))
-                            }
-                        }
-                        .padding(16)
                     }
             }
             TextField("Footer on every slide, e.g. author · CCLI 1234567", text: $footer)
@@ -752,7 +769,7 @@ private struct SlideEditorPane: View {
                     TextField("e.g. Verse 1, Chorus", text: $slide.title)
                         .textFieldStyle(.roundedBorder)
                 }
-                field("Text") {
+                field("Words") {
                     TextEditor(text: $slide.bodyText)
                         .font(AetherType.content(15))
                         .frame(height: 120)
@@ -775,27 +792,21 @@ private struct SlideEditorPane: View {
                     }
                 }
 
-                field("Font") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Toggle("Use theme font", isOn: Binding(
-                            get: { slide.textStyle == nil },
-                            set: { slide.textStyle = $0 ? nil : theme.textStyle }
-                        ))
-                        .toggleStyle(.checkbox)
-                        if slide.textStyle != nil {
-                            TextStyleControls(style: Binding(
-                                get: { slide.textStyle ?? theme.textStyle },
-                                set: { slide.textStyle = $0 }
-                            ))
-                        }
-                    }
+                field(slide.textStyle == nil ? "Text (using the theme)" : "Text on this slide") {
+                    TextFormatBar(
+                        style: Binding(
+                            get: { slide.textStyle ?? theme.textStyle },
+                            set: { slide.textStyle = $0 }
+                        ),
+                        onReset: slide.textStyle == nil ? nil : { slide.textStyle = nil }
+                    )
                 }
 
                 field("Background") {
                     BackgroundPicker(selection: $slide.background, allowsThemeDefault: true, themeBackground: theme.background)
                 }
 
-                Button("Use This Font & Background on All Slides", action: onApplyToAll)
+                Button("Use This Text Style and Background on All Slides", action: onApplyToAll)
                     .buttonStyle(.bordered)
             }
             .padding(16)

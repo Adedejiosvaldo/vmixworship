@@ -76,32 +76,46 @@ public struct SlideCanvas: View {
 
                 if showsText, let slide {
                     let h = geo.size.height
+                    let hasHeader = slide.headerText?.isEmpty == false
+                    let hasFooter = slide.footerText?.isEmpty == false
+                    // A countdown's words always sit under the clock.
+                    let position = slide.countdownSeconds == nil ? style.vertical : .middle
+                    // Headings and credits stay modest when the main words are made very large.
+                    let smallScale = min(style.sizeScale, 1.6)
                     VStack(spacing: h * 0.02) {
-                        if let header = slide.headerText, !header.isEmpty {
+                        if let header = slide.headerText, hasHeader {
                             Text(header.uppercased())
-                                .font(Self.font(style, size: h * 0.045 * style.sizeScale, bold: true))
+                                .font(Self.font(style, size: h * 0.045 * smallScale, bold: true))
                                 .tracking(2)
+                                .multilineTextAlignment(style.horizontal.text)
                                 .foregroundColor(.white.opacity(0.75))
+                                .frame(maxWidth: .infinity, alignment: style.horizontal.frame)
                                 .padding(.top, h * 0.04)
                         }
-                        Spacer(minLength: 0)
+                        if position != .top { Spacer(minLength: 0) }
                         if slide.countdownSeconds != nil { Spacer(minLength: h * 0.3) }
                         Text(slide.bodyText)
                             .font(Self.font(style, size: h * 0.085 * style.sizeScale, bold: style.isBold))
-                            .multilineTextAlignment(.center)
+                            .multilineTextAlignment(style.horizontal.text)
                             .lineSpacing(h * 0.012)
-                            .minimumScaleFactor(0.4)
+                            .minimumScaleFactor(min(0.4, 0.4 / style.sizeScale))
                             .foregroundColor(.white)
                             .shadow(color: .black.opacity(0.9), radius: h * 0.012, x: 0, y: h * 0.004)
-                            .padding(.horizontal, geo.size.width * 0.07)
-                        Spacer(minLength: 0)
-                        if let footer = slide.footerText, !footer.isEmpty {
+                            .frame(maxWidth: .infinity, alignment: style.horizontal.frame)
+                            .padding(.top, position == .top && !hasHeader ? h * 0.07 : 0)
+                            .padding(.bottom, position == .bottom && !hasFooter ? h * 0.07 : 0)
+                            .layoutPriority(1)
+                        if position != .bottom { Spacer(minLength: 0) }
+                        if let footer = slide.footerText, hasFooter {
                             Text(footer)
-                                .font(Self.font(style, size: h * 0.032 * style.sizeScale, bold: false))
+                                .font(Self.font(style, size: h * 0.032 * smallScale, bold: false))
+                                .multilineTextAlignment(style.horizontal.text)
                                 .foregroundColor(.white.opacity(0.7))
+                                .frame(maxWidth: .infinity, alignment: style.horizontal.frame)
                                 .padding(.bottom, h * 0.03)
                         }
                     }
+                    .padding(.horizontal, geo.size.width * 0.07)
                     .frame(width: geo.size.width, height: geo.size.height)
                 }
             }
