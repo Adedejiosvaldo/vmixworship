@@ -439,7 +439,7 @@ extension InputRendererView {
         case .ndi:
             return hub.isNDIAvailable
                 ? "Waiting for NDI source \"\(input.deviceID ?? "")\"…"
-                : "NDI isn't installed. Install the free NDI Tools from ndi.video, then reopen AetherCast."
+                : "NDI's free library isn't installed. Get it in Settings → NDI."
         default:
             return hub.screenCaptureError ?? "No display found."
         }

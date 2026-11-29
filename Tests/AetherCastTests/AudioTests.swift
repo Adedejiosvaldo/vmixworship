@@ -247,6 +247,71 @@ private final class PeakBox: @unchecked Sendable {
     }
 }
 
+@Suite struct NDITests {
+    @Test("Camera addresses: keeps real IP addresses, drops everything else")
+    func testAddresses() {
+        #expect(LiveSourceHub.cleanAddresses("10.0.0.5, 10.0.0.6") == "10.0.0.5,10.0.0.6")
+        #expect(LiveSourceHub.cleanAddresses("cam1 192.168.1.20;\n10.0.0.300 1.2.3") == "192.168.1.20")
+        #expect(LiveSourceHub.cleanAddresses("") == "")
+    }
+
+    /// Runs only where NDI's library is installed (or NDI_RUNTIME_DIR_V6 points to it).
+    @Test("NDI: a source is found, and its picture and 44.1 kHz sound both arrive",
+          .enabled(if: NDIRuntime.shared.isAvailable), .timeLimit(.minutes(1)))
+    func testLoopback() async throws {
+        let runtime = NDIRuntime.shared
+        #expect(runtime.version?.contains(".") == true)
+        let name = "Test \(UUID().uuidString.prefix(6))"
+        let sender = try #require(runtime.makeSender(name: name))
+        defer { runtime.destroySender(sender) }
+        let finder = try #require(runtime.makeFinder(extraAddresses: "127.0.0.1"))
+        defer { runtime.destroyFinder(finder) }
+        var found: String?
+        for _ in 0..<100 where found == nil {
+            found = runtime.currentSources(finder).first { $0.contains(name) }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        let receiver = NDIReceiver(sourceName: try #require(found))
+        let sound = LiveAudioBuffer()
+        receiver.setAudioTargets([sound])
+        receiver.start()
+        defer { receiver.stop() }
+
+        var pixels: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 320, 180, kCVPixelFormatType_32BGRA, nil, &pixels)
+        let picture = try #require(pixels)
+        CVPixelBufferLockBaseAddress(picture, [])
+        memset(CVPixelBufferGetBaseAddress(picture), 200, CVPixelBufferGetDataSize(picture))
+        CVPixelBufferUnlockBaseAddress(picture, [])
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2))
+        let tone = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1470))
+        tone.frameLength = 1470
+        for i in 0..<1470 { for c in 0..<2 { tone.floatChannelData![c][i] = 0.4 * sin(Float(i) * 2 * .pi * 300 / 44_100) } }
+
+        var isDone = false
+        for _ in 0..<400 where !isDone {
+            runtime.send(video: picture, fps: 30, sender: sender)
+            runtime.send(audio: tone, sender: sender)
+            try await Task.sleep(nanoseconds: 33_000_000)
+            let status = receiver.status
+            isDone = status.isConnected && status.width == 320 && status.height == 180 && status.hasAudio && status.fps > 5
+        }
+        #expect(isDone)
+        #expect(receiver.source.currentImage()?.extent.width == 320)
+        #expect(sound.deliveryCount > 5)
+
+        let list = AudioBufferList.allocate(maximumBuffers: 1)
+        var out = [Float](repeating: 0, count: 1024), peak: Float = 0
+        out.withUnsafeMutableBufferPointer { o in
+            list[0] = AudioBuffer(o)
+            sound.read(list, frames: 1024)
+            peak = o.map(abs).max() ?? 0
+        }
+        free(list.unsafeMutablePointer)
+        #expect(peak > 0.3 && peak < 0.5) // same level as was sent
+    }
+}
+
 private extension AudioBuffer {
     init(_ pointer: UnsafeMutableBufferPointer<Float>) {
         self.init(mNumberChannels: 1, mDataByteSize: UInt32(pointer.count * 4), mData: UnsafeMutableRawPointer(pointer.baseAddress))

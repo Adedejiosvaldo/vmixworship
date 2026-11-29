@@ -15,6 +15,24 @@ public struct AudioMixerPanel: View {
         VStack(spacing: 0) {
             SwitcherSectionHeader(title: "Audio") { EmptyView() }
 
+            if let problem = audio.problem {
+                Button { AppState.shared.openSettings(.audio) } label: {
+                    Text(problem)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.black)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(4)
+                        .minimumScaleFactor(0.92)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                        .background(RoundedRectangle(cornerRadius: Console.corner).fill(Console.amber))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding([.horizontal, .bottom], 8)
+                .help("\(problem) Click to open Audio settings.")
+            }
+
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     ChannelStrip(

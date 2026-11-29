@@ -37,14 +37,42 @@ public final class LiveSourceHub: ObservableObject {
     private var ndiFinder: OpaquePointer?
     private var ndiTimer: Timer?
     
+    /// IP addresses of cameras that don't appear by themselves, separated by commas. Saved.
+    @Published public var ndiAddresses = UserDefaults.standard.string(forKey: "ndi.extraAddresses") ?? "" {
+        didSet {
+            guard ndiAddresses != oldValue else { return }
+            UserDefaults.standard.set(ndiAddresses, forKey: "ndi.extraAddresses")
+            startNDIDiscovery()
+        }
+    }
+
     public init() {
         refreshDevices()
         startNDIDiscovery()
     }
+
+    /// "cam1 10.0.0.5; 10.0.0.6," → "10.0.0.5,10.0.0.6". Anything that isn't an IPv4 address is dropped.
+    nonisolated static func cleanAddresses(_ text: String) -> String {
+        text.components(separatedBy: CharacterSet(charactersIn: ",; \n\t")).filter { part in
+            let numbers = part.split(separator: ".", omittingEmptySubsequences: false)
+            return numbers.count == 4 && numbers.allSatisfy { UInt8($0) != nil }
+        }.joined(separator: ",")
+    }
+
+    /// "Connected · 1920 × 1080 · 30 fps", or why there's no picture yet.
+    func ndiStatusText(_ name: String) -> String {
+        guard isNDIAvailable else { return "NDI isn't installed" }
+        guard let status = ndiReceivers[name]?.status, status.isConnected else { return "Not connected. Check that the camera is on." }
+        guard status.width > 0, status.fps > 0 else { return "Connected. Waiting for a picture…" }
+        return "Connected · \(status.width) × \(status.height) · \(status.fps) fps · \(status.hasAudio ? "with sound" : "no sound")"
+    }
     
     /// Polls the network for NDI sources every 2 s.
     private func startNDIDiscovery() {
-        guard NDIRuntime.shared.isAvailable, let finder = NDIRuntime.shared.makeFinder() else { return }
+        guard NDIRuntime.shared.isAvailable,
+              let finder = NDIRuntime.shared.makeFinder(extraAddresses: Self.cleanAddresses(ndiAddresses)) else { return }
+        ndiTimer?.invalidate()
+        if let old = ndiFinder { NDIRuntime.shared.destroyFinder(old) }
         ndiFinder = finder
         let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -127,6 +155,7 @@ public final class LiveSourceHub: ObservableObject {
     /// Starts captures used by `inputs` and stops the rest.
     public func syncCaptures(inputs: [VideoInput]) {
         var usedCameras = Set<String>(), usedScreens = Set<String>(), usedNDI = Set<String>()
+        var ndiAudio: [String: [LiveAudioBuffer]] = [:]
         for input in inputs {
             switch input.type {
             case .camera:
@@ -140,6 +169,7 @@ public final class LiveSourceHub: ObservableObject {
             case .ndi:
                 if let name = input.deviceID, NDIRuntime.shared.isAvailable {
                     usedNDI.insert(name); _ = ndiReceiver(name)
+                    ndiAudio[name, default: []].append(AudioMixerEngine.shared.liveBuffer(inputID: input.id))
                 }
             default: break
             }
@@ -153,6 +183,7 @@ public final class LiveSourceHub: ObservableObject {
         for (name, receiver) in ndiReceivers where !usedNDI.contains(name) {
             receiver.stop(); ndiReceivers[name] = nil
         }
+        for (name, receiver) in ndiReceivers { receiver.setAudioTargets(ndiAudio[name] ?? []) }
     }
     
     private func cameraCapture(_ id: String) -> CameraCapture {
