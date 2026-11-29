@@ -86,14 +86,14 @@ public struct AddInputSheet: View {
     private var cameras: some View {
         section("Cameras", trailing: {
             Button("Refresh") { hub.refreshDevices() }
-                .buttonStyle(.bordered)
+                .buttonStyle(.themed)
                 .controlSize(.small)
                 .help("Look again for cameras and screens")
         }) {
             if hub.cameraAccess == .denied || hub.cameraAccess == .restricted {
                 note("AetherCast isn't allowed to use cameras.", isWarning: true)
                 Button("Open Privacy Settings") { openPrivacySettings("Privacy_Camera") }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.themed)
             }
             if hub.cameras.isEmpty && hub.ndiSources.isEmpty {
                 note("No cameras found. Plug one in, then click Refresh.")
@@ -114,7 +114,7 @@ public struct AddInputSheet: View {
                 note("For NDI® and NDI|HX network cameras, install NDI's free library. \(NDIRuntime.trademark)")
                 HStack(spacing: 12) {
                     Button("Download from NDI") { NSWorkspace.shared.open(NDIRuntime.downloadURL) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.themed)
                     Link("ndi.video", destination: NDIRuntime.websiteURL)
                 }
             } else if hub.ndiSources.isEmpty {
@@ -136,7 +136,7 @@ public struct AddInputSheet: View {
             if let error = hub.screenCaptureError {
                 note(error, isWarning: true)
                 Button("Open Privacy Settings") { openPrivacySettings("Privacy_ScreenCapture") }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.themed)
             } else if hub.displays.isEmpty {
                 note("No screens found.")
             }
@@ -160,7 +160,7 @@ public struct AddInputSheet: View {
                     .controlSize(.large)
                     .onSubmit(addWebLink)
                 Button("Add", action: addWebLink)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.themed)
                     .disabled(WebInputLink.normalized(webLink) == nil)
             }
             if !webLink.isEmpty && WebInputLink.normalized(webLink) == nil {
@@ -289,7 +289,7 @@ public struct AddInputSheet: View {
             Spacer(minLength: 6)
             // The same camera can be added twice, e.g. once wide and once zoomed in.
             Button(isAdded ? "Add Again" : buttonTitle, action: action)
-                .buttonStyle(.bordered)
+                .buttonStyle(.themed)
                 .controlSize(.regular)
                 .fixedSize()
                 .accessibilityLabel("\(isAdded ? "Add again" : buttonTitle): \(title)")

@@ -23,6 +23,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        AppState.shared.saveSessionNow()
+    }
+
     @MainActor
     private static func handleHotkey(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .control, .option])
@@ -96,7 +100,7 @@ struct AetherCastApp: App {
             ThemedRoot { MainStudioView(appState: appState) }
                 .frame(minWidth: 1024, minHeight: 680)
         }
-        .windowToolbarStyle(.unified(showsTitle: true))
+        .windowToolbarStyle(.unified(showsTitle: false)) // SetupTitleMenu shows it
         .commands {
             SidebarCommands()
             ThemeCommands()
@@ -108,66 +112,8 @@ struct AetherCastApp: App {
                 .keyboardShortcut(",", modifiers: [.command])
             }
             
-            CommandMenu("Setup") {
-                Button("New Setup (Blank)") {
-                    appState.newSetup()
-                }
-                .keyboardShortcut("n", modifiers: [.command])
-                
-                Button("Open Setup...") {
-                    appState.openSetup()
-                }
-                .keyboardShortcut("o", modifiers: [.command])
-                
-                Divider()
-                
-                Button("Save Setup") {
-                    appState.saveCurrentSetup()
-                }
-                .keyboardShortcut("s", modifiers: [.command])
-                
-                Button("Save Setup As...") {
-                    appState.saveSetupAs()
-                }
-                .keyboardShortcut("s", modifiers: [.command, .shift])
-                
-                Divider()
-                
-                // Bare-key hotkeys are handled by AppDelegate, so this item carries the
-                // hint in its title instead of a real key equivalent (⌘Z must keep working
-                // inside text fields).
-                Button("Undo Remove (⌘Z)") {
-                    appState.undoLastRemoval()
-                }
-                .disabled(appState.lastRemovedInput == nil && appState.fusion.lastRemovedItem == nil)
-                
-                Divider()
-                
-                Button("Open Service File…") {
-                    Interchange.importServiceWithPanel(appState)
-                }
-                .keyboardShortcut("o", modifiers: [.command, .shift])
-                
-                Button("Export Service File…") {
-                    Interchange.exportServiceWithPanel(appState)
-                }
-                .keyboardShortcut("e", modifiers: [.command, .shift])
-                
-                Button("Import Song Library…") {
-                    Interchange.importLibraryWithPanel()
-                }
-                
-                Button("Export Song Library…") {
-                    Interchange.exportLibraryWithPanel()
-                }
-                
-                Divider()
-                
-                Button("Restore Church Sunday Template") {
-                    appState.loadDemoSetup()
-                }
-            }
-            
+            FileCommands(appState: appState)
+
             // Bare-key hotkeys (Space, Return, Esc, arrows) are handled by AppDelegate
             // so they never fire while a text field has focus.
             CommandMenu("Switcher") {

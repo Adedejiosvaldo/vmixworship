@@ -190,7 +190,7 @@ private struct PresentationToolbar: View {
                       systemImage: "video")
                     .lineLimit(1)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.themed)
             .fixedSize()
             .disabled(!canReturn)
             .help(canReturn
@@ -284,7 +284,7 @@ private struct ToolbarToggle: View {
                 .fixedSize()
         } else {
             Button(title, action: action)
-                .buttonStyle(.bordered)
+                .buttonStyle(.themed)
                 .fixedSize()
         }
     }

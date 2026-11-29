@@ -38,8 +38,7 @@ public struct MainStudioView: View {
         .background(BroadcastColors.canvasBg)
         .background(WindowAccessor())
         .navigationTitle(appState.currentProjectName)
-        .navigationSubtitle(appState.hasUnsavedChanges ? "Edited" : "")
-        .toolbarTitleMenu { SetupMenuItems(appState: appState) }
+        .modifier(RenameSetupAlert(appState: appState))
         .toolbar { StudioToolbar(appState: appState) }
         .toolbarBackground(BroadcastColors.panelBg, for: .windowToolbar)
         .toolbarBackground(.visible, for: .windowToolbar)
@@ -116,45 +115,36 @@ final class WindowSetupView: NSView {
 
 // MARK: - Native window toolbar
 
-/// The Setup menu, shown from the window title (click the title's chevron).
-struct SetupMenuItems: View {
-    @ObservedObject var appState: AppState
-
-    var body: some View {
-        Button("New Setup") { appState.newSetup() }
-        Button("Open Setup…") { appState.openSetup() }
-        Button("Save Setup") { appState.saveCurrentSetup() }
-        Button("Save Setup As…") { appState.saveSetupAs() }
-        Divider()
-        Button("Restore Sunday Template") { appState.loadDemoSetup() }
-        Button("Show Setups in Finder") { NSWorkspace.shared.open(appState.persistence.defaultSetupsDirectory) }
-        if !appState.persistence.recentProjects.isEmpty {
-            Divider()
-            Menu("Open Recent") {
-                ForEach(appState.persistence.recentProjects, id: \.self) { url in
-                    Button(url.deletingPathExtension().lastPathComponent) { appState.openSetup(at: url) }
-                }
-                Divider()
-                Button("Clear Menu") { appState.persistence.clearRecentProjects() }
-            }
-        }
-    }
-}
-
 struct StudioToolbar: ToolbarContent {
     @ObservedObject var appState: AppState
     @ObservedObject private var broadcast = BroadcastEngine.shared
+    @ObservedObject private var routing = OutputRoutingManager.shared
     @Environment(\.openWindow) private var openWindow
+
+    /// Seen on every page: red while a screen is showing, amber if one was unplugged.
+    private var screens: (title: String, color: Color?, help: String) {
+        for output in [routing.fohOutput, routing.stageOutput] {
+            if case .disconnected(let name) = output {
+                return ("Screen Lost", Console.amber, "\(name) is disconnected. It comes back by itself when you plug it in.")
+            }
+        }
+        if case .showing(let name) = routing.fohOutput { return ("Projecting", Console.red, "Projecting on \(name)") }
+        if case .showing(let name) = routing.stageOutput { return ("Stage On", Console.red, "The stage display is on \(name)") }
+        return ("Screens", nil, "Open the projector, stage monitor or multiview window")
+    }
 
     init(appState: AppState) { self.appState = appState }
 
     var body: some ToolbarContent {
         if #available(macOS 26.0, *) {
+            ToolbarItem(placement: .navigation) { SetupTitleMenu(appState: appState) }
+                .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .principal) { tabs }
                 .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) { outputs }
                 .sharedBackgroundVisibility(.hidden)
         } else {
+            ToolbarItem(placement: .navigation) { SetupTitleMenu(appState: appState) }
             ToolbarItem(placement: .principal) { tabs }
             ToolbarItem(placement: .primaryAction) { outputs }
         }
@@ -193,13 +183,14 @@ struct StudioToolbar: ToolbarContent {
                 Divider()
                 Button("Display Settings…") { appState.openSettings(.displays) }
             } label: {
-                MenuLegend(title: "Screens")
+                MenuLegend(title: screens.title)
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
-            .buttonStyle(.consoleKey())
+            .buttonStyle(.consoleKey(lit: screens.color))
             .fixedSize()
-            .help("Open the projector, stage monitor or multiview window")
+            .help(screens.help)
+            .accessibilityLabel("Screens. \(screens.help)")
 
             Button { broadcast.toggleStreamingFromUI() } label: {
                 Text(broadcast.isStreaming ? "On Air \(broadcast.formattedStreamTime)"

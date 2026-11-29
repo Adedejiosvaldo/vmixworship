@@ -102,7 +102,7 @@ struct FooterButton: View {
                 .fixedSize()
         } else {
             Button(title, action: action)
-                .buttonStyle(.bordered)
+                .buttonStyle(.themed)
                 .fixedSize()
         }
     }

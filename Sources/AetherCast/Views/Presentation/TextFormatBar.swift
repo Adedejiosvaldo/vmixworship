@@ -33,13 +33,16 @@ struct TextFormatBar: View {
                     .disabled(style.sizeScale <= SlideTextStyle.sizeRange.lowerBound)
                     .help("Smaller text")
                     .accessibilityLabel("Smaller text")
-                Menu("\(Int((style.sizeScale * 100).rounded()))%") {
+                Menu {
                     ForEach([50, 75, 100, 125, 150, 175, 200, 250], id: \.self) { percent in
                         Button("\(percent)%") { style.sizeScale = Double(percent) / 100 }
                     }
+                } label: {
+                    MenuLegend(title: "\(Int((style.sizeScale * 100).rounded()))%").frame(width: 56)
                 }
-                .monospacedDigit()
-                .frame(width: 84)
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .fixedSize()
                 .help("Text size. Long text still shrinks to fit the slide.")
                 .accessibilityLabel("Text size, \(Int((style.sizeScale * 100).rounded())) percent")
                 Button { style.changeSize(by: 1) } label: { Text("A").font(.system(size: 16, weight: .semibold)) }
@@ -47,12 +50,13 @@ struct TextFormatBar: View {
                     .help("Larger text")
                     .accessibilityLabel("Larger text")
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.themed)
 
-            Toggle(isOn: $style.isBold) { Image(systemName: "bold") }
-                .toggleStyle(.button)
-                .help("Bold")
+            Button { style.isBold.toggle() } label: { Image(systemName: "bold") }
+                .buttonStyle(.themed(style.isBold ? .selected : .normal))
+                .help(style.isBold ? "Bold is on" : "Bold is off")
                 .accessibilityLabel("Bold")
+                .accessibilityValue(style.isBold ? "On" : "Off")
         }
         .fixedSize()
     }
@@ -80,7 +84,7 @@ struct TextFormatBar: View {
     @ViewBuilder private var reset: some View {
         if let onReset {
             Button("Use Theme", action: onReset)
-                .buttonStyle(.bordered)
+                .buttonStyle(.themed)
                 .fixedSize()
                 .help("Remove this formatting and follow Settings → Slide Themes")
         }
@@ -124,7 +128,7 @@ private struct FontPickerButton: View {
             }
             .frame(width: 150)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.themed)
         .help("Choose the font: \(title)")
         .accessibilityLabel("Font, \(title)")
         .popover(isPresented: $isOpen, arrowEdge: .bottom) { list }

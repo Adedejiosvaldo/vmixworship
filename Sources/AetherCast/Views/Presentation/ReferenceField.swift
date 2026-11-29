@@ -48,7 +48,7 @@ enum ReferenceEntry {
 
     /// Where the chapter and verse are in "Book 1:1". Either may be empty while it's being retyped.
     private static func numberRanges(in text: String) -> (chapter: NSRange, verse: NSRange)? {
-        guard let match = text.wholeMatch(of: /(?:[1-3]\s*)?[A-Za-z]+(?:\s+[A-Za-z]+)*\s+(\d*):([\d\-]*)/) else { return nil }
+        guard let match = text.wholeMatch(of: /(?:[1-3]\s*)?[A-Za-z]+(?:\s+[A-Za-z]+)*\s+(\d*):([\d\-,]*)/) else { return nil }
         return (NSRange(match.1.startIndex..<match.1.endIndex, in: text),
                 NSRange(match.2.startIndex..<match.2.endIndex, in: text))
     }

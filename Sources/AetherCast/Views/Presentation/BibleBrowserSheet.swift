@@ -292,7 +292,8 @@ public struct BibleBrowserSheet: View {
                                 let isSelected = v.verse >= min(startVerse, endVerse) && v.verse <= max(startVerse, endVerse)
                                 
                                 Button(action: {
-                                    startVerse = v.verse
+                                    // Shift-click chooses everything up to this verse.
+                                    if !NSEvent.modifierFlags.contains(.shift) { startVerse = v.verse }
                                     endVerse = v.verse
                                 }) {
                                     HStack(alignment: .top, spacing: 8) {

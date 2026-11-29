@@ -373,7 +373,7 @@ struct ScheduleItemEditor: View {
                             .foregroundColor(BroadcastColors.textSecondary)
                         Spacer()
                         Button("Paste from Clipboard", action: pasteClipboardIntoWords)
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.themed)
                             .help("Adds the copied text at the end")
                     }
                     .padding(.horizontal, 22)
@@ -466,11 +466,11 @@ struct ScheduleItemEditor: View {
             Divider()
             HStack(spacing: 10) {
                 Button("Edit Slides One by One") { switchToSlides() }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.themed)
                     .help("Change one slide's font or background, or add a heading")
                 Spacer()
                 Button("Cancel") { dismiss() }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.themed)
                     .keyboardShortcut(.cancelAction)
                 Button(isNew ? "Add to Service" : "Save") { save() }
                     .buttonStyle(.borderedProminent)
@@ -514,7 +514,7 @@ struct ScheduleItemEditor: View {
                     .foregroundColor(BroadcastColors.textSecondary)
                 Spacer()
                 Button(lookBackground == nil ? "Background: Theme" : "Background: Custom") { isBackgroundOpen = true }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.themed)
                     .popover(isPresented: $isBackgroundOpen, arrowEdge: .top) {
                         BackgroundPicker(selection: $lookBackground, allowsThemeDefault: true, themeBackground: theme.background)
                             .padding(16)
@@ -549,9 +549,9 @@ struct ScheduleItemEditor: View {
                 Button(action: pasteClipboardIntoSlides) {
                     Label("Paste from Clipboard", systemImage: "doc.on.clipboard")
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.themed)
                 Button("Paste Text…") { isPastingText = true }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.themed)
                 Spacer()
             }
             .padding(.horizontal, 22)
@@ -578,7 +578,7 @@ struct ScheduleItemEditor: View {
             HStack(spacing: 10) {
                 if canWriteAsWords {
                     Button("Back to Words") { switchToWords() }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.themed)
                         .help("Edit every slide as one piece of text")
                 }
                 Text("\(item.slides.filter(\.hasContent).count) slide\(item.slides.filter(\.hasContent).count == 1 ? "" : "s")")
@@ -586,7 +586,7 @@ struct ScheduleItemEditor: View {
                     .foregroundColor(BroadcastColors.textMuted)
                 Spacer()
                 Button("Cancel") { dismiss() }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.themed)
                     .keyboardShortcut(.cancelAction)
                 Button(isNew ? "Add to Service" : "Save") { save() }
                     .buttonStyle(.borderedProminent)
@@ -659,7 +659,7 @@ struct ScheduleItemEditor: View {
             HStack {
                 Spacer()
                 Button("Cancel") { isPastingText = false }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.themed)
                     .keyboardShortcut(.cancelAction)
                 Button("Add Slides") {
                     let prefix = item.type == .song ? "Verse" : "Slide"
@@ -698,7 +698,7 @@ struct ScheduleItemEditor: View {
 
     private func iconButton(_ icon: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: icon) }
-            .buttonStyle(.bordered)
+            .buttonStyle(.themed)
             .help(help)
             .accessibilityLabel(help)
     }
@@ -807,7 +807,7 @@ private struct SlideEditorPane: View {
                 }
 
                 Button("Use This Text Style and Background on All Slides", action: onApplyToAll)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.themed)
             }
             .padding(16)
         }

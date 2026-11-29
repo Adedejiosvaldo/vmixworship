@@ -886,10 +886,50 @@ struct AetherCastTests {
         #expect(ReferenceEntry.complete("") == nil)
     }
 
+    @Test("Choosing verses: click, Shift-click a range, ⌘-click separate ones, and typed lists")
+    @MainActor
+    func testVerseSelection() throws {
+        var chosen = VerseSelection()
+        chosen.click(0, shift: true) // nothing to measure from yet
+        #expect(chosen.indices == [0])
+        chosen.click(9, shift: true)
+        #expect(chosen.indices == Set(0...9))
+        chosen.click(4, shift: true) // a range can shrink again
+        #expect(chosen.indices == Set(0...4))
+        chosen.click(7, command: true)
+        chosen.click(2, command: true)
+        #expect(chosen.indices == [0, 1, 3, 4, 7])
+        chosen.click(5)
+        #expect(chosen.indices == [5] && !chosen.isMultiple)
+        chosen.click(5, command: true)
+        #expect(chosen.indices == [5]) // never empties
+        chosen.click(2, shift: true)
+        #expect(chosen.indices == [2, 3, 4, 5]) // upwards too
+
+        #expect(VerseSelection.verseNumbers("1-10") == Set(1...10))
+        #expect(VerseSelection.verseNumbers("10-8,3") == [3, 8, 9, 10])
+        #expect(VerseSelection.verseNumbers("4-") == [4])
+        #expect(VerseSelection.verseNumbers("1-99999999").count == 176)
+        #expect(VerseSelection.verseNumbers("500-600").isEmpty)
+        #expect(VerseSelection.text([7, 1, 2, 3, 9, 10]) == "1-3,7,9-10")
+
+        #expect(try #require(ScripturePane.parse("gen 1:1-3,7")) == ("Genesis", 1, "1-3,7"))
+        #expect(try #require(ScripturePane.parse("1 cor 13 4-7")) == ("1 Corinthians", 13, "4-7"))
+        #expect(try #require(ScripturePane.parse("jn 3")) == ("John", 3, "1"))
+        #expect(ScripturePane.parse("pro") == nil)
+        #expect(typeReference("pro 3 5-7,9").text == "Proverbs 3:5-7,9")
+
+        let genesis = BibleEngine.shared.getVersesForChapter(book: "Genesis", chapter: 1)
+        let john = BibleEngine.shared.getVersesForChapter(book: "John", chapter: 3)
+        #expect(ScheduleItem.scripture(Array(genesis[0..<10]))?.title == "Genesis 1:1-10")
+        #expect(ScheduleItem.scripture([genesis[0], genesis[2], genesis[3]])?.title == "Genesis 1:1,3-4")
+        #expect(ScheduleItem.scripture([genesis[0], john[15]])?.title == "Genesis 1:1; John 3:16")
+    }
+
     @Test("Typing in the real Bible screen moves the selection and cues the verse")
     @MainActor
     func testReferenceFieldInWindow() async throws {
-        let state = AppState()
+        let state = AppState(fusion: FusionEngine())
         let host = NSHostingView(rootView: ScripturePane(appState: state).frame(width: 800, height: 500))
         let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 800, height: 500),
                               styleMask: [.titled], backing: .buffered, defer: false)
@@ -926,7 +966,16 @@ struct AetherCastTests {
         try await settle()
         #expect(field.stringValue == "Proverbs 3:5")
         #expect(state.fusion.cuedItem?.title.contains("Proverbs 3") == true)
-        #expect(state.fusion.activeItem == nil) // typing never goes live
+        #expect(state.fusion.activeItem?.title.contains("Proverbs") != true) // typing never goes live
+
+        // One verse brings its chapter; several bring only themselves.
+        #expect((state.fusion.cuedItem?.slides.count ?? 0) > 10)
+        type("-7,9")
+        try await settle()
+        #expect(field.stringValue == "Proverbs 3:5-7,9")
+        #expect(state.fusion.cuedItem?.title == "Proverbs 3:5-7,9")
+        #expect(state.fusion.cuedItem?.slides.map(\.title) == ["Proverbs 3:5", "Proverbs 3:6", "Proverbs 3:7", "Proverbs 3:9"])
+        #expect(state.fusion.cuedSlideIndex == 0)
     }
 
     @Test("Removing an input asks first whenever the audience can see it")
@@ -973,6 +1022,17 @@ struct AetherCastTests {
         let a = PresentationSlide(title: "1", bodyText: "a"), b = PresentationSlide(title: "2", bodyText: "b", textStyle: style)
         #expect(ScheduleItemEditor.haveOneLook([a, a.duplicated()]))
         #expect(!ScheduleItemEditor.haveOneLook([a, b]))
+    }
+
+    @Test("A projector window only ever goes to its own screen")
+    func testScreenMatch() {
+        let mac: (id: CGDirectDisplayID?, name: String) = (1, "Built-in"), goStream: (id: CGDirectDisplayID?, name: String) = (5, "GoStream")
+        #expect(ScreenMatch.index(id: 5, name: "GoStream", in: [mac, goStream]) == 1)
+        #expect(ScreenMatch.index(id: 5, name: "GoStream", in: [mac]) == nil)               // unplugged: never the Mac's own screen
+        #expect(ScreenMatch.index(id: 5, name: "GoStream", in: [(9, "GoStream"), mac]) == 0) // back with a new number
+        #expect(ScreenMatch.index(id: 5, name: "GoStream", in: [mac, (5, "TV")]) == nil)    // number reused by another screen
+        #expect(ScreenMatch.index(id: 5, name: "TV", in: [(6, "TV"), (7, "TV")]) == nil)    // can't tell which
+        #expect(ScreenOutputState.showing("TV").isShowing && !ScreenOutputState.disconnected("TV").isShowing)
     }
 
     @Test("Inputs are never cut off or stretched, at any window size or number per row")

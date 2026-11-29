@@ -311,12 +311,9 @@ public extension ScheduleItem {
     
     /// One slide per verse.
     static func scripture(_ verses: [ScriptureVerse]) -> ScheduleItem? {
-        guard let first = verses.first, let last = verses.last else { return nil }
-        let citation = verses.count == 1
-            ? "\(first.book) \(first.chapter):\(first.verse)"
-            : "\(first.book) \(first.chapter):\(first.verse)-\(last.verse)"
+        guard let first = verses.first else { return nil }
         return ScheduleItem(
-            title: citation,
+            title: ScriptureVerse.citation(verses),
             subtitle: "\(verses.count) verse\(verses.count == 1 ? "" : "s") (\(first.translation.code))",
             type: .scripture,
             slides: verses.map { v in

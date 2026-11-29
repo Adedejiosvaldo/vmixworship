@@ -100,7 +100,7 @@ public struct InputSettingsSheet: View {
                 Button("Remove Input…", role: .destructive) {
                     if isLive { isConfirmingRemoval = true } else { remove() }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.themed)
                 Spacer()
                 Button("Done") { dismiss() }
                     .buttonStyle(.borderedProminent)
@@ -147,7 +147,7 @@ public struct InputSettingsSheet: View {
                         .textFieldStyle(.roundedBorder)
                         .onSubmit(useLink)
                     Button("Use Link", action: useLink)
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.themed)
                         .disabled(WebInputLink.normalized(webLink) == nil
                                   || WebInputLink.normalized(webLink) == input.webURLString)
                 }
@@ -166,7 +166,7 @@ public struct InputSettingsSheet: View {
                         .help(url.path)
                     Spacer(minLength: 4)
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.themed)
                         .controlSize(.regular)
                         .fixedSize()
                         .disabled(!exists)
@@ -256,7 +256,7 @@ public struct InputSettingsSheet: View {
             Spacer()
             if let reset {
                 Button("Reset", action: reset)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.themed)
                     .controlSize(.small)
                     .disabled(!canReset)
                     .accessibilityLabel("Reset \(title)")

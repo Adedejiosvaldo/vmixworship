@@ -10,7 +10,13 @@ public final class AppState: ObservableObject {
     public let persistence = ProjectPersistenceManager.shared
     @Published public var currentProjectName: String = "Untitled Setup"
     @Published public var currentProjectURL: URL? = nil
+    /// Different from the saved file. The session is always backed up automatically as well.
     @Published public var hasUnsavedChanges: Bool = false
+    @Published var isRenamingSetup = false
+    /// The contents last opened or saved, to tell whether anything has changed since.
+    var savedContents: Data?
+    var isSetupActionRunning = false
+    var setupPrompts = SetupPrompts.onScreen
     private var autoSaveTask: Task<Void, Never>?
     
     // Video Inputs Matrix
@@ -50,7 +56,7 @@ public final class AppState: ObservableObject {
     /// Transient message shown in the bottom status bar (auto-clears after a few seconds).
     @Published public var operatorNotice: OperatorNotice?
     /// The most recently removed video input, so ⌘Z can put it back exactly where it was.
-    @Published public private(set) var lastRemovedInput: RemovedInputSnapshot?
+    @Published public internal(set) var lastRemovedInput: RemovedInputSnapshot?
     private var noticeTask: Task<Void, Never>?
     
     // Navigation / Workspace View Mode & Switcher Behavior
@@ -74,19 +80,22 @@ public final class AppState: ObservableObject {
     // Detachable Window Popups
     
     // Services reference
-    public let fusion = FusionEngine.shared
+    public let fusion: FusionEngine
     public let audio = AudioMixerEngine.shared
     public let broadcast = BroadcastEngine.shared
     
     private var clockTask: Task<Void, Never>?
     private var transitionTask: Task<Void, Never>?
     
-    public init() {
+    /// Tests pass their own engine, so they can run side by side.
+    public init(fusion: FusionEngine = .shared) {
+        self.fusion = fusion
         startClockLoop()
         
         // Auto-restore previous session if available; otherwise start with 0 inputs
         if let savedPreset = persistence.loadAutoSave() {
             applyPreset(savedPreset, isAutoSave: true)
+            reconnectFile(from: savedPreset)
         } else {
             // First launch: start with no inputs
             self.inputs = []
@@ -131,8 +140,22 @@ public final class AppState: ObservableObject {
         scheduleObserver = fusion.$schedule
             .dropFirst()
             .sink { [weak self] _ in self?.triggerAutoSave() }
+        // So are these, whichever screen changed them.
+        let routing = OutputRoutingManager.shared
+        setupObserver = Publishers.MergeMany([
+            $inputs.dropFirst().removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
+            $graphics.dropFirst().removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
+            $overlays.dropFirst().removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
+            $doubleClickSendsToLive.dropFirst().removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
+            $transition.map { "\($0.type.rawValue) \($0.durationMs)" }.removeDuplicates().dropFirst()
+                .map { _ in () }.eraseToAnyPublisher(),
+            routing.$fohSource.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            routing.$isNDIOutputActive.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            routing.$ndiChannelName.dropFirst().map { _ in () }.eraseToAnyPublisher()
+        ]).sink { [weak self] in self?.triggerAutoSave() }
     }
     
+    private var setupObserver: AnyCancellable?
     private var scheduleObserver: AnyCancellable?
     private var playbackObserver: AnyCancellable?
     private var inputsObserver: AnyCancellable?
@@ -140,16 +163,23 @@ public final class AppState: ObservableObject {
     
     // MARK: - Auto-Save & Preset Management
     
+    /// Backs up the session shortly after a change. This is separate from saving the file.
     public func triggerAutoSave() {
-        hasUnsavedChanges = true
         autoSaveTask?.cancel()
         autoSaveTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 500_000_000) // 500ms debounce
             guard let self = self, !Task.isCancelled else { return }
-            let preset = self.buildCurrentPreset()
-            self.persistence.saveAutoSave(preset: preset)
-            self.hasUnsavedChanges = false
+            self.saveSessionNow()
+            self.refreshEdited()
         }
+    }
+
+    /// Backs up the session straight away (also when quitting).
+    func saveSessionNow() {
+        autoSaveTask?.cancel()
+        var session = buildCurrentPreset()
+        session.filePath = currentProjectURL?.path
+        persistence.saveAutoSave(preset: session)
     }
     
     public func buildCurrentPreset() -> StudioPreset {
@@ -223,7 +253,9 @@ public final class AppState: ObservableObject {
         self.programInputIndex = 1
         self.previewInputIndex = 1
         self.clearAllOverlays()
-        self.currentProjectName = "Untitled Setup"
+        self.overlays = AppState.defaultOverlays
+        self.graphics = []
+        self.currentProjectName = AppState.untitledName
         self.currentProjectURL = nil
         self.isFTB = false
         self.tBarPosition = 0.0
@@ -231,48 +263,12 @@ public final class AppState: ObservableObject {
         self.triggerAutoSave()
     }
     
-    public func saveCurrentSetup() {
-        if let url = currentProjectURL {
-            let preset = buildCurrentPreset()
-            try? persistence.saveToFile(preset: preset, url: url)
-            self.hasUnsavedChanges = false
-        } else {
-            saveSetupAs()
-        }
-    }
-    
-    public func saveSetupAs() {
-        let defaultName = currentProjectName == "Untitled Setup" ? "Sunday Service Setup" : currentProjectName
-        if let url = persistence.showSaveAsPanel(defaultName: defaultName) {
-            var preset = buildCurrentPreset()
-            preset.name = url.deletingPathExtension().lastPathComponent
-            self.currentProjectName = preset.name
-            self.currentProjectURL = url
-            try? persistence.saveToFile(preset: preset, url: url)
-            self.hasUnsavedChanges = false
-            triggerAutoSave()
-        }
-    }
-    
-    public func openSetup() {
-        if let url = persistence.showOpenPanel() {
-            openSetup(at: url)
-        }
-    }
-    
-    public func openSetup(at url: URL) {
-        do {
-            let preset = try persistence.loadFromFile(url: url)
-            self.currentProjectName = preset.name
-            self.currentProjectURL = url
-            applyPreset(preset)
-        } catch {
-            print("[AppState] Error opening preset: \(error.localizedDescription)")
-        }
-    }
-    
     // Restore Church Template
+    /// Starts untitled, so saving can never overwrite the setup that was open before.
     public func loadDemoSetup() {
+        let wasFTB = isFTB
+        newSetup()
+        isFTB = wasFTB
         self.inputs = [
             VideoInput(channelIndex: 1, name: "Cam 1 (Pulpit)", type: .camera, resolution: CGSize(width: 1920, height: 1080), fps: 60.0),
             VideoInput(channelIndex: 2, name: "Cam 2 (Worship)", type: .camera, resolution: CGSize(width: 1920, height: 1080), fps: 60.0),
@@ -285,7 +281,6 @@ public final class AppState: ObservableObject {
         ]
         self.programInputIndex = 1
         self.previewInputIndex = 2
-        self.currentProjectName = "Church Sunday Preset"
         fusion.buildDefaultSchedule()
         triggerAutoSave()
     }

@@ -4,6 +4,13 @@ import Testing
 
 @testable import AetherCast
 
+/// Draws as the active window, which is how the operator sees it. Some controls change
+/// colour then, so an inactive snapshot can hide unreadable text.
+private final class ActiveWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
+}
+
 /// Renders the app's key surfaces via an in-process NSHostingView + cacheDisplay
 /// so AppKit-backed controls (ScrollView, HSplitView, Menu, TextField) render
 /// accurately without needing macOS Screen Recording permission.
@@ -20,19 +27,21 @@ private func renderSnapshot(_ name: String, width: CGFloat = 1440, height: CGFlo
         .controlSize(TextSize.current == .standard ? .regular : .large)
         .preferredColorScheme(scheme)
         .environment(\.colorScheme, scheme)
+        .environment(\.controlActiveState, .key)
 
     let hosting = NSHostingView(rootView: rootView)
     hosting.frame = NSRect(x: 0, y: 0, width: width, height: height)
     hosting.appearance = appearance
     hosting.sceneBridgingOptions = [.toolbars, .title]
 
-    let window = NSWindow(
+    let window = ActiveWindow(
         contentRect: NSRect(x: -10000, y: -10000, width: width, height: height),
         styleMask: titled ? [.titled, .closable, .miniaturizable, .resizable] : [.borderless],
         backing: .buffered,
         defer: false
     )
     window.appearance = appearance
+    if titled { window.titleVisibility = .hidden } // as in the app: the title is a toolbar menu
     window.contentView = hosting
     window.displayIfNeeded()
     hosting.layoutSubtreeIfNeeded()
@@ -97,6 +106,16 @@ func testSnapshotHarness() throws {
             try renderSnapshot("settings-\(section)-\(theme.rawValue)", height: 1100) { MainStudioView(appState: state) }
         }
     }
+    AppTheme.apply(.sanctuary)
+    // Projecting, and the projector unplugged.
+    let routing = OutputRoutingManager.shared
+    state.settingsSection = .displays
+    AppTheme.apply(.dark)
+    routing.fohOutput = .showing("GoStream")
+    try renderSnapshot("projecting", titled: true) { MainStudioView(appState: state) }
+    routing.fohOutput = .disconnected("GoStream")
+    try renderSnapshot("projector-lost", width: 1024, height: 680, titled: true) { MainStudioView(appState: state) }
+    routing.fohOutput = .off
     AppTheme.apply(.sanctuary)
     state.settingsSection = .audio
     try renderSnapshot("settings-small", width: 1024, height: 680) { MainStudioView(appState: state) }

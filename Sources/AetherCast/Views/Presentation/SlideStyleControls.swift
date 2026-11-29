@@ -46,7 +46,7 @@ struct BackgroundPicker: View {
                 }) {
                     Label("Import Image or Video…", systemImage: "square.and.arrow.down")
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.themed)
 
                 ColorPicker("Solid colour", selection: Binding(
                     get: { customColor },

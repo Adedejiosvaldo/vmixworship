@@ -32,7 +32,7 @@ public struct SettingsView: View {
             }
             .id(appState.settingsSection) // each page opens at its top
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.themed)
         .foregroundColor(BroadcastColors.textPrimary)
         .background(BroadcastColors.canvasBg)
     }
@@ -281,7 +281,11 @@ private struct ServiceCheck: View {
 
     private var projector: (Mark, String) {
         let name = routing.screens.first { $0.id == routing.selectedFOHScreenIndex }?.name ?? "the projector"
-        if routing.isFOHFullscreenActive { return (.ready, "Showing full screen on \(name).") }
+        switch routing.fohOutput {
+        case .showing(let screen): return (.ready, "Projecting on \(screen).")
+        case .disconnected(let screen): return (.attention, "\(screen) is disconnected, so nothing is showing. Plug it back in.")
+        case .off: break
+        }
         if routing.screens.count < 2 { return (.attention, "Only one screen is connected. Plug in the projector.") }
         return (.off, "Not showing yet. It will use \(name).")
     }
@@ -786,6 +790,33 @@ private struct RecordingSettings: View {
 
 // MARK: - Displays
 
+/// Red while a screen is really showing, amber if it was unplugged.
+private struct LiveScreenRow: View {
+    let output: ScreenOutputState
+    let verb: String
+
+    var body: some View {
+        switch output {
+        case .off:
+            EmptyView()
+        case .showing(let name):
+            HStack(spacing: 10) {
+                Circle().fill(Color.white).frame(width: 9, height: 9)
+                Text("\(verb) on \(name)")
+                    .font(AetherType.ui(14, .semibold))
+                    .foregroundColor(.white)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Console.red))
+            .accessibilityElement(children: .combine)
+        case .disconnected(let name):
+            SettingsWarning(text: "\(name) is disconnected, so nothing is showing. It comes back by itself when you plug it in.")
+        }
+    }
+}
+
 private struct DisplaySettings: View {
     @ObservedObject var appState: AppState
     @ObservedObject private var routing = OutputRoutingManager.shared
@@ -793,6 +824,7 @@ private struct DisplaySettings: View {
 
     var body: some View {
         SettingsGroup(title: "Projector", footnote: routing.fohSource.shortDescription) {
+            if routing.isFOHFullscreenActive { LiveScreenRow(output: routing.fohOutput, verb: "Projecting") }
             screenPicker(selection: $routing.selectedFOHScreenIndex)
             SettingsRow(label: "Show") {
                 Picker("Show", selection: $routing.fohSource) {
@@ -805,7 +837,7 @@ private struct DisplaySettings: View {
                 Button(routing.isFOHFullscreenActive ? "Stop Projecting" : "Project Full Screen") {
                     routing.toggleFOHFullscreen(appState: appState)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.themed(routing.isFOHFullscreenActive ? .live : .selected))
                 Button("Open in a Window") { openWindow(id: "foh-window") }
             }
         }
@@ -816,12 +848,13 @@ private struct DisplaySettings: View {
                 Toggle("Use a stage display", isOn: $appState.isStageDisplayEnabled).toggleStyle(.switch).labelsHidden()
             }
             if appState.isStageDisplayEnabled {
+                if routing.isStageFullscreenActive { LiveScreenRow(output: routing.stageOutput, verb: "Showing") }
                 screenPicker(selection: $routing.selectedStageScreenIndex)
                 HStack {
                     Button(routing.isStageFullscreenActive ? "Stop Stage Display" : "Show Full Screen") {
                         routing.toggleStageFullscreen(appState: appState)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.themed(routing.isStageFullscreenActive ? .live : .selected))
                     Button("Open in a Window") { openWindow(id: "stage-window") }
                 }
             }

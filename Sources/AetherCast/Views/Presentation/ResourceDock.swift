@@ -57,7 +57,7 @@ struct ScripturePane: View {
     @State private var verses: [ScriptureVerse] = []
     @State private var isKeywordResult = false
     /// Indices into `verses`.
-    @State private var selection: ClosedRange<Int>?
+    @State private var selection = VerseSelection()
     @State private var scrollTarget: String?
     @State private var isBrowserOpen = false
     @State private var isStyleOpen = false
@@ -195,7 +195,7 @@ struct ScripturePane: View {
                 ScrollView {
                     LazyVStack(spacing: 1) {
                         ForEach(Array(verses.enumerated()), id: \.element.id) { index, verse in
-                            let isSelected = selection?.contains(index) == true
+                            let isSelected = selection.indices.contains(index)
                             HStack(alignment: .firstTextBaseline, spacing: 14) {
                                 Text(isKeywordResult ? "\(verse.book) \(verse.chapter):\(verse.verse)" : "\(verse.verse)")
                                     .monospacedDigit()
@@ -217,10 +217,14 @@ struct ScripturePane: View {
                             )
                             .contentShape(Rectangle())
                             .onTapGesture(count: 2) {
-                                selection = index...index
+                                // Quick Shift- or ⌘-clicks are choosing verses, never going live.
+                                guard NSEvent.modifierFlags.isDisjoint(with: [.shift, .command]) else { return }
+                                selection.click(index)
                                 takeLive()
                             }
                             .simultaneousGesture(TapGesture().onEnded { select(index) })
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
                             .id(verse.id)
                         }
                     }
@@ -240,53 +244,60 @@ struct ScripturePane: View {
                 .frame(height: 1)
 
             HStack(spacing: 12) {
-                Text(selectionLabel)
-                    .font(AetherType.content(14, .semibold))
-                    .foregroundColor(selection != nil ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(selectionLabel)
+                        .font(AetherType.content(14, .semibold))
+                        .foregroundColor(selection.isEmpty ? BroadcastColors.textMuted : BroadcastColors.textPrimary)
+                        .truncationMode(.middle)
+                    Text(selection.isMultiple ? "\(selection.indices.count) verses chosen" : "Shift-click to choose more")
+                        .font(AetherType.ui(12))
+                        .foregroundColor(BroadcastColors.textSecondary)
+                }
+                .lineLimit(1)
+                .help("\(selectionLabel)\nShift-click for a range, ⌘-click for separate verses, or type 1-10 or 1-3,7.")
 
                 Spacer(minLength: 8)
 
                 sendModeControls
 
                 Button("Add to Service") { addToSchedule() }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.themed)
                     .fixedSize()
-                .disabled(selection == nil)
+                .disabled(selection.isEmpty)
                 .help("Add the selected verses to the order of service")
             }
             .padding(.horizontal, 16)
-            .frame(height: 48)
+            .frame(height: 56)
             .background(BroadcastColors.panelBg)
         }
     }
 
     private var selectedVerses: [ScriptureVerse] {
-        guard let selection else { return [] }
-        return Array(verses[selection.clamped(to: 0...(verses.count - 1))])
+        selection.indices.sorted().filter(verses.indices.contains).map { verses[$0] }
     }
 
     private var selectionLabel: String {
-        guard let first = selectedVerses.first, let last = selectedVerses.last else { return "No verse selected" }
-        if first.id == last.id { return "\(first.book) \(first.chapter):\(first.verse)" }
-        return "\(first.book) \(first.chapter):\(first.verse)-\(last.verse)"
+        selectedVerses.isEmpty ? "No verse selected" : ScriptureVerse.citation(selectedVerses)
+    }
+
+    /// What goes to Preview and live. Several chosen verses (or search results) are exactly
+    /// those verses. One verse brings its whole chapter, so → carries on through it.
+    private var passage: (verses: [ScriptureVerse], start: Int) {
+        if isKeywordResult || selection.isMultiple { return (selectedVerses, 0) }
+        return (verses, selection.first ?? 0)
     }
 
     // MARK: Actions
 
     private func select(_ index: Int) {
-        if NSEvent.modifierFlags.contains(.shift), let current = selection {
-            selection = min(current.lowerBound, index)...max(current.upperBound, index)
-        } else {
-            selection = index...index
-        }
-        if !isKeywordResult, !isReferenceFocused, let first = selectedVerses.first, let last = selectedVerses.last {
-            let label = first.verse == last.verse
-                ? "\(first.book) \(first.chapter):\(first.verse)"
-                : "\(first.book) \(first.chapter):\(first.verse)-\(last.verse)"
-            if label != referenceInput {
-                echoedReference = label
-                referenceInput = label
-                verseInput = first.verse == last.verse ? "\(first.verse)" : "\(first.verse)-\(last.verse)"
+        let keys = NSEvent.modifierFlags
+        selection.click(index, shift: keys.contains(.shift), command: keys.contains(.command))
+        if !isKeywordResult, !selectedVerses.isEmpty {
+            // Keep the box in step even while it's being typed in, so Return sends what's chosen.
+            verseInput = VerseSelection.text(selectedVerses.map(\.verse))
+            if selectionLabel != referenceInput {
+                echoedReference = selectionLabel
+                referenceInput = selectionLabel
             }
         }
         cuePreview()
@@ -296,7 +307,7 @@ struct ScripturePane: View {
     /// because the new one couldn't be read.
     private func submitReference() {
         let typed = referenceInput.trimmingCharacters(in: CharacterSet(charactersIn: " :"))
-        if BibleEngine.shared.parseReference(typed, translation: selectedTranslation) == nil {
+        if Self.parse(typed) == nil {
             guard case .replace(let completed, _)? = ReferenceEntry.complete(typed) else {
                 NSSound.beep()
                 return
@@ -307,20 +318,22 @@ struct ScripturePane: View {
         takeLive()
     }
 
+    /// Reads "jn 3 16", "1 cor 13:4-7" or "Genesis 1:1-3,7".
+    static func parse(_ value: String) -> (book: String, chapter: Int, verses: String)? {
+        let typed = value.trimmingCharacters(in: .whitespaces)
+        let match = typed.wholeMatch(of: /(.+?)\s+(\d+)\s*[:\s]\s*(\d[\d\-,]*)/)
+        let bookAndChapter = match.map { "\($0.1) \($0.2)" } ?? typed
+        guard let query = BibleEngine.shared.parseReference(bookAndChapter), !query.book.isEmpty else { return nil }
+        let numbers = match.map { VerseSelection.verseNumbers(String($0.3)) } ?? [1]
+        return (query.book, query.chapter, VerseSelection.text(numbers.isEmpty ? [1] : numbers))
+    }
+
     /// Parses the reference box as you type and loads the chapter when it resolves.
     private func applyReference(_ value: String) {
-        guard let q = BibleEngine.shared.parseReference(value, translation: selectedTranslation),
-              !q.book.isEmpty else { return }
-        bookInput = q.book
-        chapterInput = String(q.chapter)
-        let explicitVerse = value.range(of: #"\d+\s*[:\s]\s*\d+"#, options: .regularExpression) != nil
-        if !explicitVerse {
-            verseInput = "1"
-        } else if q.endVerse > q.startVerse && q.endVerse < 999 {
-            verseInput = "\(q.startVerse)-\(q.endVerse)"
-        } else {
-            verseInput = String(q.startVerse)
-        }
+        guard let typed = Self.parse(value) else { return }
+        bookInput = typed.book
+        chapterInput = String(typed.chapter)
+        verseInput = typed.verses
         loadReference()
     }
 
@@ -335,7 +348,7 @@ struct ScripturePane: View {
         } else {
             isKeywordResult = true
             verses = BibleEngine.shared.searchScriptures(text: keywordText, translation: selectedTranslation, limit: 100)
-            selection = verses.isEmpty ? nil : 0...0
+            selection = VerseSelection(verses.isEmpty ? [] : [0])
             scrollTarget = verses.first?.id
         }
     }
@@ -347,41 +360,31 @@ struct ScripturePane: View {
         let book = BibleEngine.shared.resolveCanonicalBook(bookInput.trimmingCharacters(in: .whitespaces))
         guard !book.isEmpty, let chapter = Int(chapterInput.trimmingCharacters(in: .whitespaces)) else {
             verses = []
-            selection = nil
+            selection = VerseSelection()
             return
         }
         verses = BibleEngine.shared.getVersesForChapter(book: book, chapter: chapter, translation: selectedTranslation)
 
-        let typed = verseInput.split(separator: "-").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
-        let start = typed.first ?? 1
-        let end = typed.count > 1 ? typed[1] : start
-        if let lower = verses.firstIndex(where: { $0.verse >= start }) {
-            let upper = verses.lastIndex(where: { $0.verse <= max(start, end) }) ?? lower
-            selection = lower...max(lower, upper)
-            scrollTarget = verses[lower].id
+        let wanted = VerseSelection.verseNumbers(verseInput)
+        var found = Set(verses.indices.filter { wanted.contains(verses[$0].verse) })
+        // Some translations leave out or number a verse differently: use the next one.
+        if found.isEmpty, let next = verses.firstIndex(where: { $0.verse >= wanted.min() ?? 1 }) { found = [next] }
+        selection = VerseSelection(found)
+        if let first = selection.first {
+            scrollTarget = verses[first].id
             cuePreview()
-        } else {
-            selection = nil
         }
     }
 
     private func cuePreview() {
-        guard let selection else { return }
-        if isKeywordResult {
-            appState.projectScripturePreview(selectedVerses)
-        } else {
-            appState.projectScripturePreview(verses, startIndex: selection.lowerBound)
-        }
+        guard !selectedVerses.isEmpty else { return }
+        let (verses, start) = passage
+        appState.projectScripturePreview(verses, startIndex: start)
     }
 
-    /// A chapter goes live from the selected verse so → continues through the chapter;
-    /// search results go live as just the selected verses.
     private func takeLive() {
-        guard let selection, !verses.isEmpty else { return }
-        // A chapter goes live from the selected verse so → continues through it;
-        // search results go live as just the selected verses.
-        let passage = isKeywordResult ? selectedVerses : verses
-        let start = isKeywordResult ? 0 : selection.lowerBound
+        guard !selectedVerses.isEmpty else { return }
+        let (passage, start) = self.passage
         switch sendMode {
         case .fullScreen:
             appState.setLowerThird(false)
@@ -407,13 +410,13 @@ struct ScripturePane: View {
                 Button(action: { isStyleOpen.toggle() }) {
                     Image(systemName: "slider.horizontal.3")
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.themed)
                 .help("Lower third position and size")
                 .popover(isPresented: $isStyleOpen, arrowEdge: .top) { lowerThirdStylePopover }
                 
                 if appState.isLowerThirdOnAir {
                     Button("Remove") { appState.setLowerThird(false) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.themed)
                         .help("Take the lower third off air (Esc)")
                 }
             }
