@@ -17,7 +17,7 @@ OWN-WORLD: slate chassis plates (#1C1D21) on a darker ground, keycaps (#2A2C32) 
 
 STORY: the operator sees what is live, what is next and what is over Program, then acts without hunting. Every lit key and readout is true.
 
-FIRST VIEWPORT: Preview and Program equal and as large as fit, with PRV/PGM badges and thin tally frames. Between them, one narrow desk the full height of the pictures: transition keys at the top, CUT beside AUTO and a short T-bar in the middle, FTB alone at the bottom. Beneath: PGM and PRV key rows with overlay keys. Beneath that: small numbered inputs filling the plate, and upright audio strips. Signature: the machined T-bar with its grip, true 0–100 scale and a light ladder that follows the real transition.
+FIRST VIEWPORT: Preview and Program equal and as large as fit, with PRV/PGM badges and thin tally frames. Between them, one narrow desk the full height of the pictures: transition keys at the top, CUT beside AUTO and a short T-bar in the middle, FTB alone at the bottom. Beneath the pictures: one slim strip, Overlays on the left and Slides on the right (where slides go, Hide Text, Slides Black). No Program or Preview key rows — the owner removed them: "REMOVE the pv pgm buttons". Beneath that: the product's own earlier vMix-style inputs (commit a2f7fab): category tabs, 4 per row (3–8), each with a full-width name bar that turns red or green, its picture, then Cut / PiP / mute / settings keys. Only real inputs, left aligned, never stretched or cut off. No empty numbered boxes. One Add Input. Upright audio strips on the right. Signature: the machined T-bar with its grip, true 0–100 scale and a light ladder that follows the real transition.
 
 FORM: restoration of the product's own earlier world, pinned whole by the owner. seed: none (pinned) — "TOO GLOSSY. WE NEED ARTEM LOOK. THE OLD LOOK"
 
@@ -29,7 +29,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 - No meter without a real signal behind it.
 - T-bar scale runs 0 at the top (where the handle rests) to 100 at the bottom; nothing overlaps it.
 - No one-click remove. Removing a live input always asks.
-- Style keys select; only CUT, AUTO, the T-bar and the PGM row change Program.
+- Style keys select. Program changes through CUT, AUTO, the T-bar, a tile's Cut or play, or a double-click. There is no Program key row.
 
 ## Unresolved decisions
 

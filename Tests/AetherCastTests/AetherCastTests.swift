@@ -689,6 +689,58 @@ struct AetherCastTests {
         #expect(state.onAirVideoIDs == [ids[2]])
     }
 
+    @Test("Nothing can change the incoming picture during a transition, by hand or on Auto")
+    @MainActor
+    func testPreviewIsLockedDuringTransition() async throws {
+        let state = AppState()
+        state.newSetup()
+        for n in 1...4 { state.addInput(VideoInput(channelIndex: n, name: "C\(n)", type: .colorBars), preservePreview: true) }
+        state.selectProgramInput(1)
+        state.selectPreviewInput(2)
+        let live = state.inputs[0].id, incoming = state.inputs[1].id, third = state.inputs[2].id
+
+        func attemptEverything() {
+            state.selectPreviewInput(3)
+            state.moveInput(id: third, to: live)
+            state.removeInput(id: incoming)
+            state.removeInput(id: live)
+            state.removeInput(id: third)
+            state.addInput(VideoInput(channelIndex: 0, name: "Late", type: .colorBars))
+            #expect(state.programInput?.id == live)
+            #expect(state.previewInput?.id == incoming)
+            #expect(state.isTransitioning)
+        }
+
+        // By hand
+        state.tBarPosition = 0.4
+        attemptEverything()
+        #expect(state.tBarPosition == 0.4)
+        #expect(state.operatorNotice?.message.contains("Finish the transition") == true)
+        state.tBarPosition = 0
+        state.selectPreviewInput(3) // free again
+        #expect(state.previewInput?.id == third)
+        state.selectPreviewInput(2)
+
+        // On Auto, from its very first moment
+        state.transition.durationMs = 200
+        state.performAutoTransition()
+        attemptEverything()
+        let deadline = Date().addingTimeInterval(5)
+        while state.isTransitioning && Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
+        #expect(state.programInput?.id == incoming)
+        #expect(state.previewInput?.id == live)
+
+        // Cut and taking an input live still work mid-transition.
+        state.tBarPosition = 0.5
+        state.takeInputLive(3)
+        #expect(state.programInput?.id == third)
+        #expect(state.previewInput?.id == incoming)
+        #expect(!state.isTransitioning)
+        state.tBarPosition = 0.5
+        state.performCut()
+        #expect(state.programInput?.id == incoming)
+    }
+
     @Test("Auto finishes a half-pulled fader without jumping back")
     @MainActor
     func testAutoContinuesFromFader() async throws {
@@ -795,16 +847,100 @@ struct AetherCastTests {
         #expect(!back.contains("[Slide 1]"))
     }
 
-    @Test("Reference box completes the book on Space and the chapter on Space")
+    /// Types keys into the real reference editor, with `selected` highlighted first.
     @MainActor
-    func testReferenceCompletion() {
-        #expect(ScripturePane.completeReference("gen ") == "Genesis ")
-        #expect(ScripturePane.completeReference("jn ") == "John ")
-        #expect(ScripturePane.completeReference("1 cor ") == "1 Corinthians ")
-        #expect(ScripturePane.completeReference("Genesis 1 ") == "Genesis 1:")
-        #expect(ScripturePane.completeReference("1 ") == nil)          // keep "1 " for "1 Corinthians"
-        #expect(ScripturePane.completeReference("Genesis") == nil)     // only on Space
-        #expect(ScripturePane.completeReference("Genesis 1:1 ") == nil)
+    private func typeReference(_ keys: String, over text: String = "Genesis 1:1", selecting selected: String? = nil) -> (text: String, selected: String) {
+        let editor = ReferenceEditor(frame: NSRect(x: 0, y: 0, width: 300, height: 30))
+        editor.isFieldEditor = true
+        editor.string = text
+        editor.setSelectedRange((text as NSString).range(of: selected ?? text))
+        for key in keys { editor.insertText(String(key), replacementRange: NSRange(location: NSNotFound, length: 0)) }
+        return (editor.string, (editor.string as NSString).substring(with: editor.selectedRange()))
+    }
+
+    @Test("Reference box: Space finishes the book, then selects the chapter, then the verse")
+    @MainActor
+    func testReferenceEntry() {
+        // Typing over only the book used to leave "pro 1 1 1:1".
+        #expect(typeReference("pro ", selecting: "Genesis") == ("Proverbs 1:1", "1"))
+        #expect(typeReference("pro 1 1", selecting: "Genesis").text == "Proverbs 1:1")
+        #expect(typeReference("pro 3 5", selecting: "Genesis").text == "Proverbs 3:5")
+
+        // Space skips a part that's already right.
+        #expect(typeReference("pro  5").text == "Proverbs 1:5")
+
+        // From scratch, and over an old reference with bigger numbers.
+        #expect(typeReference("jn 3 16", over: "").text == "John 3:16")
+        #expect(typeReference("jn 3:16", over: "Psalms 119:105").text == "John 3:16")
+        #expect(typeReference("jn3 16").text == "John 3:16")
+        #expect(typeReference("ps 119 105").text == "Psalms 119:105")
+        #expect(typeReference("1 cor 13:4-7").text == "1 Corinthians 13:4-7")
+        #expect(typeReference("1cor 13 4").text == "1 Corinthians 13:4")
+        #expect(typeReference("Proverbs 1:1").text == "Proverbs 1:1")
+        #expect(typeReference("Song of Solomon 2:3").text == "Song of Solomon 2:3")
+
+        // Unknown books are left as typed, and only Space or a colon completes anything.
+        #expect(typeReference("xyz ").text == "xyz ")
+        #expect(typeReference("pro").text == "pro")
+        #expect(ReferenceEntry.complete("1") == nil)
+        #expect(ReferenceEntry.complete("") == nil)
+    }
+
+    @Test("Typing in the real Bible screen moves the selection and cues the verse")
+    @MainActor
+    func testReferenceFieldInWindow() async throws {
+        let state = AppState()
+        let host = NSHostingView(rootView: ScripturePane(appState: state).frame(width: 800, height: 500))
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 800, height: 500),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        defer { window.close() }
+        func settle() async throws { try await Task.sleep(nanoseconds: 150_000_000); host.layoutSubtreeIfNeeded() }
+        func find(_ view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.accessibilityLabel() == "Bible reference" { return field }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        try await settle()
+        let field = try #require(find(host))
+        #expect(field.stringValue == "Genesis 1:1")
+
+        #expect(window.makeFirstResponder(field))
+        let editor = try #require(field.currentEditor() as? ReferenceEditor)
+        func type(_ keys: String) { for key in keys { editor.insertText(String(key), replacementRange: NSRange(location: NSNotFound, length: 0)) } }
+
+        editor.setSelectedRange((editor.string as NSString).range(of: "Genesis"))
+        type("pro ")
+        try await settle()
+        #expect(field.stringValue == "Proverbs 1:1")
+        #expect(editor.selectedRange() == NSRange(location: 9, length: 1)) // still there after SwiftUI updates
+        #expect(state.fusion.cuedItem?.title.contains("Proverbs 1") == true)
+
+        type("3")
+        try await settle()
+        type(" ")
+        try await settle()
+        #expect(editor.selectedRange() == NSRange(location: 11, length: 1))
+        type("5")
+        try await settle()
+        #expect(field.stringValue == "Proverbs 3:5")
+        #expect(state.fusion.cuedItem?.title.contains("Proverbs 3") == true)
+        #expect(state.fusion.activeItem == nil) // typing never goes live
+    }
+
+    @Test("Inputs are never cut off or stretched, at any window size or number per row")
+    @MainActor
+    func testInputGridAlwaysFits() {
+        for size in [CGSize(width: 800, height: 190), CGSize(width: 1230, height: 270), CGSize(width: 1500, height: 450)] {
+            for perRow in 3...8 {
+                let grid = InputMatrixView.grid(in: size, perRow: perRow)
+                #expect(CGFloat(grid.columns) * (grid.tileWidth + 8) - 8 <= size.width - 16)
+                #expect(grid.tileWidth >= 184)
+                let height = (grid.tileWidth - 8) * 9 / 16 + 72
+                #expect(height <= max(size.height - 8, 176 * 9 / 16 + 72) + 1)
+            }
+        }
     }
 
     @Test("Mute-all is one toggle: mutes every channel, then unmutes every channel")

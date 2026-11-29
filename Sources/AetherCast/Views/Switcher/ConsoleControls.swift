@@ -132,7 +132,7 @@ extension ButtonStyle where Self == ConsoleKeyStyle {
     }
 }
 
-/// Plain section bar: a title and its keys.
+/// Plain section bar: a title, then its keys. Add a Spacer to push keys to the right.
 struct SwitcherSectionHeader<Trailing: View>: View {
     let title: String
     @ViewBuilder let trailing: () -> Trailing
@@ -142,11 +142,12 @@ struct SwitcherSectionHeader<Trailing: View>: View {
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(Console.text)
-            Spacer(minLength: 8)
+                .fixedSize()
+                .padding(.trailing, 8)
             trailing()
         }
         .padding(.horizontal, 8)
-        .frame(height: 38)
+        .frame(maxWidth: .infinity, minHeight: 38, maxHeight: 38, alignment: .leading)
     }
 }
 

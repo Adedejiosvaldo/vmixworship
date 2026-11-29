@@ -45,8 +45,6 @@ struct ResourceDock: View {
 struct ScripturePane: View {
     @ObservedObject var appState: AppState
 
-    private enum Field: Hashable { case reference, keyword }
-
     @State private var selectedTranslation: BibleTranslation = .kjv
     @State private var bookInput = "Genesis"
     @State private var chapterInput = "1"
@@ -66,7 +64,8 @@ struct ScripturePane: View {
     /// How Go Live sends scripture: full-screen slides, or a lower third over Program.
     @AppStorage("scriptureSendMode") private var sendMode: ScriptureSendMode = .fullScreen
     @ObservedObject private var themes = ThemeStore.shared
-    @FocusState private var focusedField: Field?
+    @State private var isReferenceFocused = false
+    @FocusState private var isKeywordFocused: Bool
 
     var body: some View {
         HStack(spacing: 0) {
@@ -111,33 +110,25 @@ struct ScripturePane: View {
                 .background(RoundedRectangle(cornerRadius: 6).fill(BroadcastColors.brassSoft))
                 .help("Translation: \(selectedTranslation.displayName)")
 
-                TextField("Reference — e.g. John 3:16 or jn 3 16", text: $referenceInput)
-                    .textFieldStyle(.plain)
-                    .font(AetherType.content(16, .semibold))
-                    .foregroundColor(BroadcastColors.textPrimary)
-                    .focused($focusedField, equals: .reference)
+                ReferenceField(text: $referenceInput, isFocused: $isReferenceFocused,
+                               placeholder: "Type a book, then Space. For example: pro",
+                               font: AetherType.contentNSFont(16, .semibold),
+                               color: NSColor(BroadcastColors.textPrimary),
+                               onSubmit: submitReference)
                     .onChange(of: referenceInput) { _, value in
                         if value == echoedReference {
                             echoedReference = nil
                             return
                         }
-                        if let completed = Self.completeReference(value), completed != value {
-                            referenceInput = completed
-                            return
-                        }
                         applyReference(value)
-                    }
-                    .onSubmit {
-                        canonicalizeReference()
-                        takeLive()
                     }
                     .padding(.horizontal, 12)
                     .frame(height: 32)
                     .frame(maxWidth: .infinity)
                     .background(RoundedRectangle(cornerRadius: 6).fill(BroadcastColors.canvasBg))
                     .overlay(RoundedRectangle(cornerRadius: 6)
-                        .stroke(focusedField == .reference ? BroadcastColors.brass.opacity(0.6) : BroadcastColors.borderSubtle, lineWidth: 1))
-                    .help("Type a reference and it loads as you type. Return puts it live.")
+                        .stroke(isReferenceFocused ? BroadcastColors.brass.opacity(0.6) : BroadcastColors.borderSubtle, lineWidth: 1))
+                    .help("Type a book, Space for the chapter, Space for the verse. Return puts it live.")
 
                 Button(action: { isBrowserOpen = true }) {
                     Text("Browse")
@@ -160,7 +151,7 @@ struct ScripturePane: View {
                     .textFieldStyle(.plain)
                     .font(AetherType.ui(13))
                     .foregroundColor(BroadcastColors.textPrimary)
-                    .focused($focusedField, equals: .keyword)
+                    .focused($isKeywordFocused)
                     .onChange(of: keywordText) { _, _ in refresh() }
                     .onSubmit { takeLive() }
                 if !keywordText.isEmpty {
@@ -177,7 +168,7 @@ struct ScripturePane: View {
             .frame(height: 30)
             .background(RoundedRectangle(cornerRadius: 6).fill(BroadcastColors.canvasBg))
             .overlay(RoundedRectangle(cornerRadius: 6)
-                .stroke(focusedField == .keyword ? BroadcastColors.brass.opacity(0.6) : BroadcastColors.borderSubtle, lineWidth: 1))
+                .stroke(isKeywordFocused ? BroadcastColors.brass.opacity(0.6) : BroadcastColors.borderSubtle, lineWidth: 1))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -288,7 +279,7 @@ struct ScripturePane: View {
         } else {
             selection = index...index
         }
-        if !isKeywordResult, focusedField != .reference, let first = selectedVerses.first, let last = selectedVerses.last {
+        if !isKeywordResult, !isReferenceFocused, let first = selectedVerses.first, let last = selectedVerses.last {
             let label = first.verse == last.verse
                 ? "\(first.book) \(first.chapter):\(first.verse)"
                 : "\(first.book) \(first.chapter):\(first.verse)-\(last.verse)"
@@ -301,22 +292,19 @@ struct ScripturePane: View {
         cuePreview()
     }
 
-    /// Space completes as you type: "gen " → "Genesis ", "Genesis 1 " → "Genesis 1:".
-    /// Returns the completed text, or nil when nothing should change.
-    static func completeReference(_ value: String) -> String? {
-        guard value.hasSuffix(" ") else { return nil }
-        let core = value.trimmingCharacters(in: .whitespaces)
-        // Book only, e.g. "gen", "1 cor", "song of"
-        if core.range(of: #"^([1-3]\s*)?[A-Za-z]+(\s+[A-Za-z]+)*$"#, options: .regularExpression) != nil {
-            let book = BibleEngine.shared.resolveCanonicalBook(core)
-            guard !book.isEmpty else { return nil }
-            return book + " "
+    /// Return: finish a half-typed book first, and never send the last passage live
+    /// because the new one couldn't be read.
+    private func submitReference() {
+        let typed = referenceInput.trimmingCharacters(in: CharacterSet(charactersIn: " :"))
+        if BibleEngine.shared.parseReference(typed, translation: selectedTranslation) == nil {
+            guard case .replace(let completed, _)? = ReferenceEntry.complete(typed) else {
+                NSSound.beep()
+                return
+            }
+            applyReference(completed)
         }
-        // Book + chapter, e.g. "Genesis 1"
-        if core.range(of: #"^([1-3]\s*)?[A-Za-z]+(\s+[A-Za-z]+)*\s+\d+$"#, options: .regularExpression) != nil {
-            return core + ":"
-        }
-        return nil
+        canonicalizeReference()
+        takeLive()
     }
 
     /// Parses the reference box as you type and loads the chapter when it resolves.

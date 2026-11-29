@@ -174,6 +174,12 @@ public enum AetherType {
     public static func content(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         .system(size: size + TextSize.current.step, weight: weight, design: .serif)
     }
+    /// `content` for native AppKit text fields.
+    static func contentNSFont(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont {
+        let pointSize = size + TextSize.current.step
+        let system = NSFont.systemFont(ofSize: pointSize, weight: weight)
+        return system.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: pointSize) } ?? system
+    }
     /// Control text. Nothing below 12pt, so labels read from arm's length.
     public static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         let base: CGFloat = size < 12 ? 12 : (size == 12 ? 13 : size)

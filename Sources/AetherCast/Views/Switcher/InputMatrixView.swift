@@ -1,11 +1,11 @@
 import SwiftUI
 
 enum InputFilter: String, CaseIterable, Identifiable {
-    case all = "All Inputs"
-    case cameras = "Cameras & Screens"
+    case all = "All"
+    case cameras = "Cameras"
     case media = "Media"
     case slides = "Slides"
-    case other = "Countdowns & Test"
+    case other = "Other"
 
     var id: String { rawValue }
 
@@ -22,7 +22,7 @@ enum InputFilter: String, CaseIterable, Identifiable {
 
 public struct InputMatrixView: View {
     @ObservedObject public var appState: AppState
-    @AppStorage("switcherInputSize") private var tileSize: Double = 200
+    @AppStorage("switcherInputsPerRow") private var inputsPerRow = 4
     @AppStorage("switcherSidePanel") private var isSidePanelShown = true
     @State private var filter: InputFilter = .all
     @State private var isAddInputSheetOpen: Bool = false
@@ -41,27 +41,15 @@ public struct InputMatrixView: View {
         self.appState = appState
     }
 
-    /// Starts from the chosen size, then goes a little smaller if that fills the height
-    /// with another row instead of leaving it empty.
-    static func grid(in size: CGSize, preferred: CGFloat) -> (columns: Int, rows: Int, tileHeight: CGFloat) {
-        let gap: CGFloat = 6, smallest: CGFloat = 168 // room for every key on a video tile
-        let width = max(1, size.width - 16), height = max(1, size.height - 8)
-        let base = max(1, Int((width + gap) / (preferred + gap)))
-        func layout(_ columns: Int) -> (columns: Int, rows: Int, tileHeight: CGFloat, width: CGFloat) {
-            let tile = (width - CGFloat(columns - 1) * gap) / CGFloat(columns)
-            let tileHeight = tile * 9 / 16 + InputTile.controlsHeight
-            return (columns, Int((height + gap) / (tileHeight + gap)), tileHeight, tile)
-        }
-        func empty(_ l: (columns: Int, rows: Int, tileHeight: CGFloat, width: CGFloat)) -> CGFloat {
-            height - CGFloat(l.rows) * (l.tileHeight + gap)
-        }
-        let start = layout(base)
-        let best = (base...(base + 3)).map(layout)
-            .filter { $0.columns == base || $0.width >= smallest }
-            .min { empty($0) < empty($1) } ?? start
-        // Only shrink when it earns a whole extra row.
-        let chosen = best.rows > start.rows ? best : start
-        return (chosen.columns, chosen.rows, chosen.tileHeight)
+    /// The chosen number per row, limited so a whole input (picture and keys) always fits
+    /// the panel's height and its keys always fit its width. Inputs never stretch to fill a row.
+    static func grid(in size: CGSize, perRow: Int) -> (columns: Int, tileWidth: CGFloat) {
+        let gap: CGFloat = 8, smallest: CGFloat = 184
+        let width = max(smallest, size.width - 16)
+        let tallest = (size.height - 8 - InputTile.controlsHeight) * 16 / 9 + InputTile.inset * 2
+        let wanted = (width - gap * CGFloat(perRow - 1)) / CGFloat(perRow)
+        let tile = min(width, max(smallest, min(wanted, tallest))).rounded(.down)
+        return (max(1, Int((width + gap) / (tile + gap))), tile)
     }
 
     private func bindingForInput(id: UUID) -> Binding<VideoInput> {
@@ -102,35 +90,44 @@ public struct InputMatrixView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SwitcherSectionHeader(title: "Inputs") {
-                Menu {
-                    Picker("Show", selection: $filter) {
-                        ForEach(InputFilter.allCases) { Text($0.rawValue).tag($0) }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 3) {
+                        ForEach(InputFilter.allCases) { option in
+                            Button(option.rawValue) { filter = option }
+                                .buttonStyle(.consoleKey(lit: filter == option ? Console.selected : nil))
+                                .accessibilityAddTraits(filter == option ? .isSelected : [])
+                        }
                     }
-                    .pickerStyle(.inline)
-                } label: {
-                    MenuLegend(title: filter.rawValue)
+                    .fixedSize()
+                    Menu {
+                        Picker("Show", selection: $filter) {
+                            ForEach(InputFilter.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.inline)
+                    } label: {
+                        MenuLegend(title: filter.rawValue)
+                    }
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .buttonStyle(.consoleKey())
+                    .fixedSize()
                 }
-                .menuStyle(.button)
-                .menuIndicator(.hidden)
-                .buttonStyle(.consoleKey())
-                .fixedSize()
                 .help("Choose which inputs to show")
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 Menu {
-                    Picker("Input size", selection: $tileSize) {
-                        Text("Small").tag(170.0)
-                        Text("Medium").tag(200.0)
-                        Text("Large").tag(260.0)
+                    Picker("Inputs per row", selection: $inputsPerRow) {
+                        ForEach(3...8, id: \.self) { Text("\($0) per row").tag($0) }
                     }
                     .pickerStyle(.inline)
                 } label: {
-                    MenuLegend(title: "Size")
+                    MenuLegend(title: "\(inputsPerRow) / Row")
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
                 .buttonStyle(.consoleKey())
                 .fixedSize()
-                .help("Change how large the input pictures are")
+                .help("How many inputs fit across. A small window may show a different number so each input fits.")
 
                 Button { isAddInputSheetOpen = true } label: { Label("Add Input", systemImage: "plus") }
                     .buttonStyle(.consoleKey())
@@ -171,13 +168,13 @@ public struct InputMatrixView: View {
                 ) { filter = .all }
             } else {
                 GeometryReader { geo in
-                    let grid = Self.grid(in: geo.size, preferred: CGFloat(tileSize))
-                    let columns = grid.columns, rows = grid.rows, tileHeight = grid.tileHeight
-                    // Unused positions fill the panel, as on a real switcher. Click one to add.
-                    let unused = filter == .all ? max(0, rows * columns - filteredInputs.count) : 0
+                    let grid = Self.grid(in: geo.size, perRow: inputsPerRow)
                     ScrollView {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .top), count: columns),
-                                  alignment: .leading, spacing: 6) {
+                        LazyVGrid(
+                            columns: Array(repeating: GridItem(.fixed(grid.tileWidth), spacing: 8, alignment: .top), count: grid.columns),
+                            alignment: .leading,
+                            spacing: 8
+                        ) {
                             ForEach(filteredInputs) { input in
                                 InputTile(
                                     input: input,
@@ -185,7 +182,6 @@ public struct InputMatrixView: View {
                                     onOpenSettings: { inspectingInputId = input.id },
                                     onRemove: { requestRemoval(of: input) }
                                 )
-                                // Drag a tile onto another to reorder.
                                 .opacity(draggedInputId == input.id ? 0.4 : 1)
                                 .onDrag {
                                     draggedInputId = input.id
@@ -195,33 +191,9 @@ public struct InputMatrixView: View {
                                     targetId: input.id, draggedId: $draggedInputId, appState: appState
                                 ))
                             }
-                            ForEach(0..<unused, id: \.self) { offset in
-                                let number = filteredInputs.count + offset + 1
-                                Button { isAddInputSheetOpen = true } label: {
-                                    ZStack(alignment: .topLeading) {
-                                        RoundedRectangle(cornerRadius: Console.corner).fill(Console.well)
-                                        Text("\(number)")
-                                            .monospacedDigit()
-                                            .font(.system(size: 12, weight: .bold))
-                                            .foregroundColor(Console.textDim)
-                                            .padding(8)
-                                        if offset == 0 {
-                                            Label("Add Input", systemImage: "plus")
-                                                .font(.system(size: 12, weight: .semibold))
-                                                .foregroundColor(Console.text)
-                                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                        }
-                                    }
-                                    .frame(height: tileHeight)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .help("Add an input")
-                                .accessibilityLabel("Add an input")
-                                .accessibilityHidden(offset > 0)
-                            }
                         }
                         .padding([.horizontal, .bottom], 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
@@ -288,11 +260,12 @@ public struct InputMatrixView: View {
     }
 }
 
-/// One input: its picture, number and name. Click = Preview, double-click = live.
-/// Everything else is in one menu (also on right-click), away from the live actions.
+/// One input: a name bar that turns red (Program) or green (Preview), the picture, then its keys.
+/// Click the name or picture = Preview, double-click = live. Right-click for everything else.
 private struct InputTile: View {
-    /// Name bar, level line and key row around the picture.
-    static let controlsHeight: CGFloat = 28 + 4 + 30 + 8
+    static let inset: CGFloat = 4
+    /// Everything except the picture: name bar, level line, key row and padding.
+    static let controlsHeight: CGFloat = 28 + 4 + 32 + inset * 2
 
     let input: VideoInput
     @ObservedObject var appState: AppState
@@ -308,25 +281,35 @@ private struct InputTile: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                TallyBadge(text: isProgram ? "\(input.channelIndex) PGM" : (isPreview ? "\(input.channelIndex) PRV" : "\(input.channelIndex)"),
-                           color: tally?.fill ?? Console.keyNumber)
-                Text(input.name)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(Console.text)
-                    .lineLimit(1)
-                    .help(input.name)
-                Spacer(minLength: 0)
-            }
-            .frame(height: 28)
-            .accessibilityElement(children: .combine)
-            .accessibilityValue(isProgram ? "Program" : (isPreview ? "Preview" : ""))
+            VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    Text("\(input.channelIndex)")
+                        .monospacedDigit()
+                        .font(.system(size: 13, weight: .bold))
+                    Text(input.name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .help(input.name)
+                    if tally != nil {
+                        Text(isProgram ? "PGM" : "PRV").font(.system(size: 12, weight: .bold)).fixedSize()
+                    }
+                }
+                .foregroundColor(tally == nil ? Console.text : .white)
+                .padding(.horizontal, 8)
+                .frame(height: 28)
+                .background(tally?.fill ?? Console.key)
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(isProgram ? "Program" : (isPreview ? "Preview" : ""))
 
-            ZStack {
-                Color.black
-                InputRendererView(input: input, appState: appState, isProgramBus: isProgram)
+                ZStack {
+                    Color.black
+                    InputRendererView(input: input, appState: appState, isProgramBus: isProgram)
+                }
+                .aspectRatio(16/9, contentMode: .fit)
+                .clipped()
             }
-            .aspectRatio(16/9, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 3))
             .overlay(RoundedRectangle(cornerRadius: 3)
                 .strokeBorder(tally?.line ?? Console.edge, lineWidth: tally == nil ? 1 : 2)
@@ -348,7 +331,7 @@ private struct InputTile: View {
 
             HStack(spacing: 3) {
                 Button("Cut") { appState.takeInputLive(input.channelIndex) }
-                    .buttonStyle(.consoleKey(height: 22))
+                    .buttonStyle(.consoleKey(height: 24))
                     .disabled(isProgram)
                     .help("Put \(input.name) live now")
                 if input.type == .videoFile {
@@ -357,23 +340,24 @@ private struct InputTile: View {
                     }
                 }
                 Spacer(minLength: 0)
-                iconKey("pip", appState.isPictureInPicture(input.id) ? "Remove picture-in-picture" : "Show as picture-in-picture",
-                        lit: appState.isPictureInPicture(input.id) ? Console.amber : nil) {
-                    appState.togglePictureInPicture(inputId: input.id)
-                }
+                Button("PiP") { appState.togglePictureInPicture(inputId: input.id) }
+                    .buttonStyle(.consoleKey(lit: appState.isPictureInPicture(input.id) ? Console.amber : nil, height: 24))
+                    .help(appState.isPictureInPicture(input.id) ? "Remove picture-in-picture" : "Show as picture-in-picture")
+                    .accessibilityLabel("Picture-in-picture: \(input.name)")
+                    .accessibilityValue(appState.isPictureInPicture(input.id) ? "On" : "Off")
                 TileMute(inputID: input.id, name: input.name)
                 iconKey("gearshape", "Input settings", action: onOpenSettings)
             }
-            .frame(height: 30)
+            .frame(height: 32, alignment: .bottom)
         }
-        .padding(4)
+        .padding(Self.inset)
         .background(RoundedRectangle(cornerRadius: Console.corner).fill(Console.well))
         .contextMenu { actions }
     }
 
     private func iconKey(_ symbol: String, _ help: String, lit: Color? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).font(.system(size: 11)) }
-            .buttonStyle(.consoleKey(lit: lit, height: 22, width: 26))
+            .buttonStyle(.consoleKey(lit: lit, height: 24, width: 26))
             .help(help)
             .accessibilityLabel("\(help): \(input.name)")
     }
@@ -419,7 +403,7 @@ private struct TileMute: View {
             Button { audio.channels[index].isMuted.toggle() } label: {
                 Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.system(size: 11))
             }
-            .buttonStyle(.consoleKey(lit: isMuted ? Console.red : nil, height: 22, width: 26))
+            .buttonStyle(.consoleKey(lit: isMuted ? Console.red : nil, height: 24, width: 26))
             .help(isMuted ? "Muted. Click to turn its sound back on." : "Mute. It stays muted when it goes live.")
             .accessibilityLabel("Mute \(name)")
             .accessibilityValue(isMuted ? "On" : "Off")

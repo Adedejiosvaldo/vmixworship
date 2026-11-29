@@ -302,6 +302,8 @@ public final class AppState: ObservableObject {
         if inputs.count == 1 {
             programInputIndex = 1
             previewInputIndex = 1
+        } else if isTransitioning {
+            // Added quietly: Preview is on air until the transition ends.
         } else if inputs.count == 2 {
             // With one input, Preview and Program are the same, so Cut would do nothing.
             previewInputIndex = 2
@@ -340,7 +342,7 @@ public final class AppState: ObservableObject {
     
     /// Moves an input to another input's position, keeping Program/Preview on the same inputs.
     public func moveInput(id: UUID, to targetId: UUID) {
-        guard id != targetId,
+        guard id != targetId, !isLockedByTransition(),
               let from = inputs.firstIndex(where: { $0.id == id }),
               let to = inputs.firstIndex(where: { $0.id == targetId }) else { return }
         let programId = programInput?.id
@@ -359,7 +361,7 @@ public final class AppState: ObservableObject {
     // the cued preview input; the cued preview falls back to whatever is live. The removal
     // is recorded so ⌘Z (undoLastRemoval) restores the exact previous state.
     public func removeInput(id: UUID) {
-        guard let removeIdx = inputs.firstIndex(where: { $0.id == id }) else { return }
+        guard let removeIdx = inputs.firstIndex(where: { $0.id == id }), !isLockedByTransition() else { return }
         let removed = inputs[removeIdx]
         let prevProgramId = programInput?.id
         let prevPreviewId = previewInput?.id
@@ -426,7 +428,7 @@ public final class AppState: ObservableObject {
         let itemAt = fusion.lastRemovedItem?.at ?? .distantPast
         
         if inputAt >= itemAt {
-            guard let snap = lastRemovedInput else { return }
+            guard let snap = lastRemovedInput, !isLockedByTransition() else { return }
             // The other bus stays on the same input it was showing before the restore.
             let prevProgramId = programInput?.id
             let prevPreviewId = previewInput?.id
@@ -504,6 +506,17 @@ public final class AppState: ObservableObject {
         guard let index = inputs.firstIndex(where: { $0.id == id }) else { return }
         inputs[index].isLooping.toggle()
         triggerAutoSave()
+    }
+
+    /// True while the audience can see the Preview picture coming in.
+    public var isTransitioning: Bool { transition.isAutoRunning || tBarPosition > 0 }
+
+    /// During a transition Preview is on air, so changing it, or the order of the inputs,
+    /// would jump the live picture. Says why instead of doing nothing silently.
+    private func isLockedByTransition() -> Bool {
+        guard isTransitioning else { return false }
+        showNotice(OperatorNotice(message: "Finish the transition first. Preview is on air until it ends.", undoAvailable: false))
+        return true
     }
 
     /// Stops a running Auto and puts the fader back, without changing Program.
@@ -795,7 +808,7 @@ public final class AppState: ObservableObject {
     }
     
     public func selectPreviewInput(_ index: Int) {
-        guard index >= 1 && index <= inputs.count else { return }
+        guard index >= 1 && index <= inputs.count, index != previewInputIndex, !isLockedByTransition() else { return }
         previewInputIndex = index
     }
     

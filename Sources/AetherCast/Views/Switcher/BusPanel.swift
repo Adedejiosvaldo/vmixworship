@@ -1,150 +1,160 @@
 import SwiftUI
 
-/// The control panel under the pictures: a Program row and a Preview row of input keys,
-/// with the overlay keys beside them.
+/// The slim strip under the pictures. Overlays on the left, slide controls on the right.
+/// There is no Program or Preview key row: those buttons put the wrong input live too easily.
+/// Program still changes from CUT, AUTO, the T-bar, a tile's Cut or play, or a double-click.
 struct BusPanel: View {
     @ObservedObject var appState: AppState
-    let keyHeight: CGFloat
-    let overlayWidth: CGFloat
+
+    /// One row of keys, with the plate's own padding.
+    static let height: CGFloat = 40
+    private let keyHeight: CGFloat = 26
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            buses
-            OverlayKeys(appState: appState, keyHeight: keyHeight)
-                .frame(width: overlayWidth)
+        HStack(spacing: 6) {
+            legend("OVERLAYS", symbol: "square.3.layers.3d.down.right")
+            overlays
+            Spacer(minLength: 12)
+            slides
         }
-        .padding(8)
-        .frame(height: Self.height(keyHeight: keyHeight))
+        .padding(.horizontal, 8)
+        .frame(height: Self.height)
         .consolePlate()
     }
 
-    /// Two rows of keys, the gap between them and the padding around them.
-    static func height(keyHeight: CGFloat) -> CGFloat { keyHeight * 2 + 4 + 16 }
-
-    private var buses: some View {
-        HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("PGM").foregroundColor(Console.redLine).frame(height: keyHeight).accessibilityLabel("Program row")
-                Text("PRV").foregroundColor(Console.greenLine).frame(height: keyHeight).accessibilityLabel("Preview row")
-            }
-            .font(.system(size: 12, weight: .bold))
-            .fixedSize()
-
-            GeometryReader { geo in
-                // A full row even with few inputs, like a real panel. When there are more
-                // than fit it scrolls, and half of the next key shows so that's obvious.
-                let slots = max(8, appState.inputs.count, Int((geo.size.width + 4) / 100))
-                let fitted = (geo.size.width - CGFloat(slots - 1) * 4) / CGFloat(slots)
-                let shown = CGFloat(Int(geo.size.width / 62))
-                let width = fitted >= 58 ? min(110, fitted) : (geo.size.width - shown * 4) / (shown + 0.5)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        row(slots: slots, width: width, isProgram: true)
-                        row(slots: slots, width: width, isProgram: false)
-                    }
-                }
-            }
-        }
-    }
-
-    private func row(slots: Int, width: CGFloat, isProgram: Bool) -> some View {
+    private var overlays: some View {
         HStack(spacing: 4) {
-            ForEach(0..<slots, id: \.self) { index in
-                if appState.inputs.indices.contains(index) {
-                    let input = appState.inputs[index]
-                    let isOn = (isProgram ? appState.programInputIndex : appState.previewInputIndex) == index + 1
-                    Button {
-                        if isProgram {
-                            appState.selectProgramInput(index + 1)
-                        } else {
-                            appState.selectPreviewInput(index + 1)
-                        }
-                    } label: {
-                        VStack(spacing: 0) {
-                            Text("\(index + 1)").font(.system(size: 14, weight: .bold))
-                            Text(input.name)
-                                .font(.system(size: 11, weight: .medium))
-                                .truncationMode(.tail)
-                        }
-                    }
-                    .buttonStyle(.consoleKey(lit: isOn ? (isProgram ? Console.red : Console.green) : nil,
-                                             height: keyHeight, width: width))
-                    .help(isProgram ? "Cut straight to \(input.name)" : "Put \(input.name) in Preview (\(index + 1))")
-                    .accessibilityLabel("\(isProgram ? "Program" : "Preview") \(index + 1), \(input.name)")
-                    .accessibilityAddTraits(isOn ? .isSelected : [])
+            ForEach(appState.overlays) { overlay in
+                if overlay.placement == .pictureInPicture {
+                    pictureInPicture(overlay)
                 } else {
-                    RoundedRectangle(cornerRadius: Console.corner)
-                        .fill(Console.well)
-                        .frame(width: width, height: keyHeight)
-                        .accessibilityHidden(true)
+                    Button(overlay.name) { appState.toggleOverlay(overlay.id) }
+                        .buttonStyle(.consoleKey(lit: overlay.isActive ? Console.amber : nil, height: keyHeight))
+                        .help("Show the live song or verse over Program")
+                        .accessibilityValue(overlay.isActive ? "On" : "Off")
                 }
             }
-        }
-    }
-}
-
-/// Lower third, picture-in-picture and saved graphics. Yellow means on air.
-private struct OverlayKeys: View {
-    @ObservedObject var appState: AppState
-    let keyHeight: CGFloat
-    @State private var isGraphicsManagerOpen = false
-
-    private var anythingOn: Bool {
-        appState.overlays.contains(where: \.isActive) || appState.graphics.contains(where: \.isOnAir)
-    }
-
-    var body: some View {
-        VStack(spacing: 4) {
-            HStack(spacing: 4) {
-                ForEach(appState.overlays) { overlay in
-                    if overlay.placement == .pictureInPicture {
-                        pictureInPicture(overlay)
-                    } else {
-                        Button(overlay.name) { appState.toggleOverlay(overlay.id) }
-                            .buttonStyle(.consoleKey(lit: overlay.isActive ? Console.amber : nil,
-                                                     height: keyHeight, fillsWidth: true))
-                            .help("Show the live song or verse over Program")
-                            .accessibilityValue(overlay.isActive ? "On" : "Off")
-                    }
-                }
-            }
-            HStack(spacing: 4) {
-                if !appState.graphics.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 4) {
-                            ForEach(appState.graphics) { graphic in
-                                Button(graphic.name) { appState.toggleGraphic(graphic.id) }
-                                    .buttonStyle(.consoleKey(lit: graphic.isOnAir ? Console.amber : nil, height: keyHeight))
-                                    .help(graphic.autoOffSeconds.map { "Turns off after \($0) seconds" } ?? "Click to show or hide")
-                                    .accessibilityValue(graphic.isOnAir ? "On" : "Off")
-                            }
-                        }
-                    }
-                }
-                Button("Graphics…") { isGraphicsManagerOpen = true }
-                    .buttonStyle(.consoleKey(height: keyHeight, fillsWidth: appState.graphics.isEmpty))
-                    .help("Create name straps, logos and other graphics")
-                Button("Clear All") { appState.clearAllOverlays() }
-                    .buttonStyle(.consoleKey(height: keyHeight, fillsWidth: appState.graphics.isEmpty))
-                    .disabled(!anythingOn)
-                    .help("Take every overlay off Program (Esc)")
-            }
+            hairline
+            graphics
+            Button("Graphics…") { isGraphicsManagerOpen = true }
+                .buttonStyle(.consoleKey(height: keyHeight))
+                .help("Create name straps, logos and other graphics")
+            Button("Clear") { appState.clearAllOverlays() }
+                .buttonStyle(.consoleKey(height: keyHeight))
+                .disabled(!anythingOn)
+                .help("Take every overlay off Program (Esc)")
         }
         .sheet(isPresented: $isGraphicsManagerOpen) {
             GraphicsManagerSheet(appState: appState)
         }
     }
 
+    /// On-air graphics stay in front. Past two, the rest go in a menu so the strip never grows a hole
+    /// or pushes Hide Text off the screen.
+    private var graphics: some View {
+        let ordered = appState.graphics.sorted { $0.isOnAir && !$1.isOnAir }
+        let shown = Array(ordered.prefix(2))
+        let rest = Array(ordered.dropFirst(shown.count))
+        return HStack(spacing: 4) {
+            ForEach(shown) { graphicKey($0) }
+            if !rest.isEmpty {
+                Menu {
+                    ForEach(rest) { graphic in
+                        Button(graphic.isOnAir ? "\(graphic.name)  · On" : graphic.name) {
+                            appState.toggleGraphic(graphic.id)
+                        }
+                    }
+                } label: {
+                    MenuLegend(title: "More (\(rest.count))")
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(.consoleKey(lit: rest.contains(where: \.isOnAir) ? Console.amber : nil, height: keyHeight))
+                .help("Other graphics. Amber means one of them is on air.")
+                .accessibilityLabel("More graphics, \(rest.count)")
+            }
+        }
+    }
+
+    private func graphicKey(_ graphic: Graphic) -> some View {
+        Button(graphic.name) { appState.toggleGraphic(graphic.id) }
+            .buttonStyle(.consoleKey(lit: graphic.isOnAir ? Console.amber : nil, height: keyHeight))
+            .help(graphic.autoOffSeconds.map { "Turns off after \($0) seconds" } ?? "Click to show or hide")
+            .accessibilityValue(graphic.isOnAir ? "On" : "Off")
+    }
+
+    /// Slide controls only. Labelled so nobody confuses them with Fade to Black.
+    private var slides: some View {
+        HStack(spacing: 4) {
+            legend("SLIDES")
+            Menu {
+                ForEach(PresentationProjectionMode.allCases) { mode in
+                    Button {
+                        appState.fusion.projectionMode = mode
+                    } label: {
+                        if appState.fusion.projectionMode == mode {
+                            Label(mode.rawValue, systemImage: "checkmark")
+                        } else {
+                            Text(mode.rawValue)
+                        }
+                    }
+                }
+            } label: {
+                MenuLegend(title: appState.fusion.projectionMode.rawValue)
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.consoleKey(height: keyHeight))
+            .help("Where the slides go. This does not change Program.")
+            .accessibilityLabel("Send slides to \(appState.fusion.projectionMode.rawValue)")
+
+            Button(appState.fusion.isTextCleared ? "Text Hidden" : "Hide Text") {
+                appState.fusion.isTextCleared.toggle()
+            }
+            .buttonStyle(.consoleKey(lit: appState.fusion.isTextCleared ? Console.selected : nil, height: keyHeight))
+            .help("Hide the words on the slides. The picture stays. (⇧⌘C)")
+            .accessibilityValue(appState.fusion.isTextCleared ? "Hidden" : "Showing")
+
+            Button("Slides Black") { appState.fusion.isBlackout.toggle() }
+                .buttonStyle(.consoleKey(lit: appState.fusion.isBlackout ? Console.red : nil, height: keyHeight))
+                .help("Black the slides. Program stays up — this is not Fade to Black. (⌘K)")
+                .accessibilityLabel("Slides black")
+                .accessibilityValue(appState.fusion.isBlackout ? "On" : "Off")
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var anythingOn: Bool {
+        appState.overlays.contains(where: \.isActive) || appState.graphics.contains(where: \.isOnAir)
+    }
+
+    @State private var isGraphicsManagerOpen = false
+
+    private var hairline: some View {
+        Rectangle().fill(Console.edge).frame(width: 1, height: 18).padding(.horizontal, 2)
+    }
+
+    private func legend(_ title: String, symbol: String? = nil) -> some View {
+        HStack(spacing: 4) {
+            if let symbol {
+                Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
+            }
+            Text(title).font(.system(size: 12, weight: .bold))
+        }
+        .foregroundColor(Console.textDim)
+        .fixedSize()
+        .accessibilityAddTraits(.isHeader)
+    }
+
     private func pictureInPicture(_ overlay: OverlayChannel) -> some View {
         let assigned = appState.inputs.first { $0.id == overlay.assignedInputId }
         return HStack(spacing: 1) {
             Button { appState.toggleOverlay(overlay.id) } label: {
-                VStack(spacing: 0) {
-                    Text("PiP")
-                    Text(assigned?.name ?? "Choose input").font(.system(size: 11))
-                }
+                Text(assigned.map { "PiP  \($0.name)" } ?? "PiP  No input")
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
-            .buttonStyle(.consoleKey(lit: overlay.isActive ? Console.amber : nil, height: keyHeight, fillsWidth: true))
+            .buttonStyle(.consoleKey(lit: overlay.isActive ? Console.amber : nil, height: keyHeight, width: 168))
             .disabled(assigned == nil)
             .help("Show picture-in-picture over Program")
             .accessibilityLabel("Picture-in-picture, \(assigned?.name ?? "no input chosen")")
