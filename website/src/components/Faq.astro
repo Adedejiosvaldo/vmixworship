@@ -1,23 +1,24 @@
 ---
 import { faqs } from '../content';
 ---
-<section class="wrap block" id="faq">
-  <div class="split">
-    <div class="stack"><span class="eyebrow">Questions</span><h2>Before Sunday</h2></div>
-    <div class="faq">
-      {faqs.map(([q, a], i) => (
-        <details open={i === 0}><summary>{q}</summary><p>{a}</p></details>
-      ))}
-    </div>
+<section class="wrap block" id="questions">
+  <h2>Know what to expect on Sunday</h2>
+  <div class="faq">
+    {faqs.map(([q, a]) => (
+      <details>
+        <summary>{q}<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></summary>
+        <p>{a}</p>
+      </details>
+    ))}
   </div>
 </section>
 
 <style>
-  .faq { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
-  details { border-bottom: 1px solid var(--line); padding-block: 18px; }
-  summary { cursor: pointer; font-weight: 700; font-size: 18px; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+  .faq { margin-top: 40px; max-width: 900px; }
+  details { border-bottom: 1px solid var(--line); }
+  summary { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding-block: 22px; cursor: pointer; list-style: none; font-size: 20px; font-weight: 580; line-height: 1.35; }
   summary::-webkit-details-marker { display: none; }
-  summary::after { content: "+"; font: 400 22px/1 var(--mono); color: var(--amber-ink); }
-  details[open] summary::after { content: "–"; }
-  p { color: var(--ink-2); margin-top: 10px; max-width: 46em; }
+  svg { flex: none; transition: transform 200ms var(--ease-out); }
+  details[open] svg { transform: rotate(180deg); }
+  p { padding-bottom: 26px; max-width: 40em; color: var(--ink-2); }
 </style>

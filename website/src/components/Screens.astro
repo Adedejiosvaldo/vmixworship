@@ -1,0 +1,79 @@
+---
+import { getImage } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import { cues } from '../content';
+
+const files = import.meta.glob<{ default: ImageMetadata }>('../assets/show-*.jpg', { eager: true });
+const screens = ['projector', 'stream', 'stage'] as const;
+const shows = await Promise.all(cues.map(async (cue) => ({
+  ...cue,
+  pictures: Object.fromEntries(await Promise.all(screens.map(async (screen) => [
+    screen,
+    (await getImage({ src: files[`../assets/show-${cue.id}-${screen}.jpg`].default, width: screen === 'projector' ? 1600 : 1000, format: 'webp', quality: 82 })).src,
+  ]))) as Record<(typeof screens)[number], string>,
+})));
+const captions = { projector: 'Projector', stream: 'Livestream', stage: 'Stage screen' };
+---
+<section class="wrap block" id="screens">
+  <h2>Keep the room, the stream and the stage together.</h2>
+  <p class="lede">Choose a slide once. The room can sing, people at home can join in, and your worship team can see what’s coming.</p>
+
+  <div class="show" data-show>
+    <fieldset class="cues needs-js">
+      <legend class="sr">Choose a slide</legend>
+      {shows.map((s, i) => (
+        <label>
+          <input type="radio" name="cue" value={s.id} checked={i === 0} data-pictures={JSON.stringify(s.pictures)} data-words={`${s.title}: ${s.line}`} />
+          <span class="cue"><b>{s.title}</b><span>{s.line}</span></span>
+        </label>
+      ))}
+    </fieldset>
+    {screens.map((screen) => (
+      <figure class={screen}>
+        <img
+          class="shot" data-screen={screen} data-label={captions[screen]} src={shows[0].pictures[screen]}
+          width="1600" height="900" loading="lazy" decoding="async"
+          alt={`${captions[screen]} showing ${shows[0].title}: ${shows[0].line}`}
+        />
+        <figcaption>{captions[screen]}</figcaption>
+      </figure>
+    ))}
+    <p class="sr" aria-live="polite" data-status></p>
+  </div>
+  <p class="note">These pictures come from the Mac app. The stream example uses a built-in background. In a service, it can be your camera.</p>
+</section>
+
+<style>
+  .show {
+    margin-top: 48px; display: grid; gap: 24px;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.05fr);
+    grid-template-areas: "projector projector stream" "projector projector stage" "cues cues cues";
+  }
+  .projector { grid-area: projector; } .stream { grid-area: stream; } .stage { grid-area: stage; }
+  .show img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; transition: opacity 200ms ease; }
+  .show :global(img.swap) { opacity: .25; }
+  figcaption { margin-top: 10px; font-size: 16px; color: var(--ink-2); }
+
+  .cues { grid-area: cues; border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  label { position: relative; cursor: pointer; }
+  input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .cue {
+    display: block; height: 100%; padding: 16px 18px; border-radius: var(--radius); background: var(--panel);
+    font-size: 16px; line-height: 1.4; color: var(--ink-2);
+    transition: transform 160ms var(--ease-out), background-color 160ms ease;
+  }
+  .cue b, .cue span { display: block; }
+  .cue b { color: var(--ink); font-weight: 620; font-size: 17px; }
+  label:active .cue { transform: scale(.98); }
+  input:checked + .cue { background: var(--live); color: #fff; }
+  input:checked + .cue b { color: #fff; }
+  input:focus-visible + .cue { outline: 2px solid #fff; outline-offset: 3px; }
+  @media (hover: hover) { label:hover input:not(:checked) + .cue { background: var(--raised); } }
+  .note { margin-top: 20px; font-size: 16px; color: var(--ink-2); max-width: 46em; }
+
+  @media (max-width: 860px) {
+    .show { gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "cues cues" "projector projector" "stream stage"; }
+    .cues { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 480px) { .cue { padding: 13px 14px; } }
+</style>

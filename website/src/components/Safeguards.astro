@@ -1,0 +1,23 @@
+---
+import { Image } from 'astro:assets';
+import signs from '../assets/app-signs.jpg';
+import { safeguards } from '../content';
+---
+<section class="wrap block">
+  <h2>Help a new volunteer feel ready for Sunday.</h2>
+  <Image
+    class="shot signs" src={signs} widths={[527, 1054]} sizes="(min-width: 860px) 780px, 92vw" quality={88}
+    alt="AetherCast’s top bar: Projecting and Blackout On are solid red, while Go Live is white"
+  />
+  <div class="list">
+    {safeguards.map((s) => <div><h3>{s.title}</h3><p>{s.body}</p></div>)}
+  </div>
+</section>
+
+<style>
+  .signs { width: 100%; max-width: 780px; margin-top: 48px; }
+  .list { margin-top: 56px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px clamp(32px, 7vw, 112px); }
+  p { margin-top: 8px; color: var(--ink-2); max-width: 34em; }
+  @media (max-width: 700px) {
+ .list { grid-template-columns: minmax(0, 1fr); gap: 32px; margin-top: 40px; } }
+</style>

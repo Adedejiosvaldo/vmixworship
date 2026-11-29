@@ -1,0 +1,23 @@
+---
+import { Image } from 'astro:assets';
+import app from '../assets/app-switcher.jpg';
+---
+<section class="block switcher">
+  <div class="wrap">
+    <h2>Help people at home feel closer.</h2>
+    <p class="lede">Move from the preacher’s face to the choir, then out to the whole room. You see the next shot before your viewers do, so you can switch with confidence.</p>
+  </div>
+  <div class="wrap picture">
+    <Image
+      class="shot" src={app} widths={[720, 1280, 1920, 2640]} sizes="(min-width: 1460px) 1320px, (min-width: 761px) 92vw, 180vw" quality={84}
+      alt="The AetherCast Switcher: Preview on the left, Program on the right, transition controls between them, and the inputs and sound levels below"
+      data-rise
+    />
+  </div>
+</section>
+
+<style>
+  .picture { margin-top: 48px; }
+  .picture :global(img) { width: 100%; }
+  @media (max-width: 760px) { .picture :global(img) { aspect-ratio: 4 / 5; object-fit: cover; object-position: 100% 0; } }
+</style>

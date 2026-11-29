@@ -1,0 +1,35 @@
+---
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import { themes } from '../content';
+
+const files = import.meta.glob<{ default: ImageMetadata }>('../assets/slide-*.jpg', { eager: true });
+---
+<section class="block" id="themes">
+  <div class="wrap">
+    <h2>Give scripture the beauty it deserves.</h2>
+    <p class="lede">Your slides can have a look your church will remember. Start with one of eight original designs, choose its colours, then draw a new version until it feels right.</p>
+  </div>
+  <!-- Scrolls sideways by touch, trackpad or arrow keys. -->
+  <div class="strip" role="region" aria-label="The eight themes. Scroll sideways to see them all." tabindex="0">
+    {themes.map((t) => (
+      <figure>
+        <Image class="shot" src={files[`../assets/slide-${t.id}.jpg`].default} widths={[640, 1100, 1600]} sizes="(min-width: 1000px) 780px, 82vw" quality={82} alt={t.alt} />
+        <figcaption>{t.name}</figcaption>
+      </figure>
+    ))}
+  </div>
+</section>
+
+<style>
+  .strip {
+    --edge: max(var(--gutter), calc((100vw - var(--w)) / 2));
+    margin-top: 48px; display: flex; gap: 20px; overflow-x: auto; padding: 4px var(--edge) 20px;
+    scroll-snap-type: x proximity; scroll-padding-inline: var(--edge); overscroll-behavior-x: contain;
+    scrollbar-color: #6b6b6b transparent; scrollbar-width: thin;
+  }
+  .strip:focus-visible { outline-offset: -2px; }
+  figure { flex: 0 0 min(82vw, 780px); scroll-snap-align: start; }
+  figure :global(img) { width: 100%; }
+  figcaption { margin-top: 12px; font-size: 18px; font-weight: 560; }
+</style>

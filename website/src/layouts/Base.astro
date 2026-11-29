@@ -1,8 +1,7 @@
 ---
 import '@fontsource-variable/archivo/wdth.css';
-import '@fontsource/newsreader/500-italic.css';
-import '@fontsource/ibm-plex-mono/400.css';
-import '@fontsource/ibm-plex-mono/500.css';
+import { getImage } from 'astro:assets';
+import art from '../assets/slide-mendedGold.jpg';
 import '../styles/global.css';
 
 interface Props {
@@ -10,20 +9,28 @@ interface Props {
   description: string;
 }
 const { title, description } = Astro.props;
+const card = await getImage({ src: art, width: 1200, format: 'jpg' });
+const cardURL = new URL(card.src, Astro.site);
 ---
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#060606" />
     <title>{title}</title>
-    <meta name="claude:viewport-fit-sides" content="cover" />
     <meta name="description" content={description} />
+    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+    <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <meta property="og:image" content={cardURL} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script is:inline>document.documentElement.classList.add('js');</script>
   </head>
   <body>
+    <a class="btn skip" href="#main">Skip to content</a>
     <slot />
   </body>
 </html>

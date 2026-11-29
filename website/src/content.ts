@@ -1,116 +1,68 @@
-// All landing-page copy in one place.
+// All landing-page copy in one place. Every claim here was checked against the apps.
 
-export const DOWNLOAD_URL = 'https://github.com/adedejiosvaldo/vmixworship/releases/latest';
+/**
+ * Where each installer downloads from. The code repository is private, so a link
+ * to its releases is a 404 for visitors: use a public address. While a value is
+ * null, the page says the download is coming soon and shows no button.
+ */
+export const downloads: { mac: string | null; windows: string | null } = { mac: null, windows: null };
 
-export const facts = [
-  { n: '11', label: 'Bible translations, stored on your computer' },
-  { n: '9', label: 'input types: cameras, screens, video, slides and more' },
-  { n: '4', label: 'overlays: lyrics lower third, logo, ticker, picture-in-picture' },
-  { n: '3', label: 'outputs from one click: projector, stream, stage' },
+export const themes = [
+  { id: 'mendedGold', name: 'Mended in Gold', alt: 'Psalm 147:3 in white on black pottery joined with gold seams' },
+  { id: 'stainedLight', name: 'Stained Light', alt: 'Psalm 119:105 beside coloured window light on a stone wall' },
+  { id: 'veil', name: 'The Veil', alt: 'Hebrews 10:19 beside a torn purple curtain with light behind it' },
+  { id: 'livingWater', name: 'Living Water', alt: 'Psalm 23:2 over a teal stream flowing around stones' },
+  { id: 'oliveGrove', name: 'Olive Grove', alt: 'Psalm 52:8 beside olive branch shadows on a sunlit wall' },
+  { id: 'indigoCloth', name: 'Indigo Cloth', alt: 'Psalm 139:14 on hand-dyed indigo cloth patterns' },
+  { id: 'heavens', name: 'The Heavens', alt: 'Psalm 19:1 beside a bright star circled by golden rings' },
+  { id: 'harvest', name: 'Harvest', alt: 'Psalm 126:5 above wheat in front of a low sun' },
 ];
 
-export const before = [
-  'A presentation computer and a streaming computer',
-  'Capture card or NDI link between them',
-  'Two volunteers who have to stay in sync',
-  'Lower thirds keyed from a second output, a beat late',
-  'Stage monitor driven by a third app or a spare laptop',
+/** Public-domain words. The pictures are drawn by the Mac app (see README). */
+export const cues = [
+  { id: 'grace1', title: 'Amazing Grace', line: 'Amazing grace, how sweet the sound' },
+  { id: 'grace2', title: 'Amazing Grace', line: 'I once was lost, but now am found' },
+  { id: 'psalm', title: 'Psalm 23:1', line: 'The LORD is my shepherd' },
+  { id: 'john', title: 'John 3:16', line: 'For God so loved the world' },
 ];
 
-export const after = [
-  'One computer with two display outputs',
-  'No capture loop: slides are drawn into the program feed',
-  'One operator, or two sharing one keyboard map',
-  'Lyric lower third follows the slide automatically',
-  'Stage display built in, with timer and messages',
+export const references = [
+  { typed: 'jn 3 16', found: 'John 3:16' },
+  { typed: '1 cor 13 4-7', found: '1 Corinthians 13:4-7' },
+  { typed: 'pro 3 5-7,9', found: 'Proverbs 3:5-7,9' },
 ];
 
-export interface Row {
-  time: string;
-  cue: string;
-  title: string;
-  body: string;
-  verse?: { text: string; cite: string };
-  tags: string[];
-}
-
-export const rundown: Row[] = [
-  {
-    time: '09:30', cue: 'Soundcheck', title: 'Mix the room into the stream',
-    body: 'Add microphones, the feed from your sound desk or a capture card. Each source gets a fader, mute, a peak meter and audio-follow-video, so a video clip is only heard while it is on air.',
-    tags: ['Peak meters −60 to +6 dB', 'Audio follows video', 'Headphone monitor', 'Master to stream & recording'],
-  },
-  {
-    time: '09:55', cue: 'Countdown', title: 'Start on time',
-    body: 'A full-screen countdown to the service start, over a moving background. Send it to the stream while the projector shows announcements.',
-    tags: ['Count to a clock time', '6 motion backgrounds', 'Your own images', 'Colour bars for line-up'],
-  },
-  {
-    time: '10:00', cue: 'Worship', title: 'Lyrics that keep up with the band',
-    body: 'Paste lyrics once; blank lines become slides and long verses split evenly so no slide ends on one stray line. Arrow keys, Page Down and presentation clickers all advance, and the next song in the service follows on.',
-    tags: ['Verse / Chorus / Bridge tags', 'Key & CCLI number', 'Clear text, keep background', 'Black out'],
-  },
-  {
-    time: '10:25', cue: 'Reading', title: 'Type the reference you heard',
-    body: '“jn 3 16”, “1 cor 13:4-7”, “Psalm 23”. The parser knows 270 book abbreviations, and anything that isn’t a reference becomes a full-text search.',
-    verse: { text: '“The LORD is my shepherd; I shall not want.”', cite: 'PSALMS 23:1 · KJV' },
-    tags: ['KJV', 'ASV', 'WEB', 'BSB', 'YLT', 'BBE', 'Darby', 'Douay-Rheims', 'Geneva', 'NHEB', 'Webster'],
-  },
-  {
-    time: '10:30', cue: 'Sermon', title: 'Cut cameras like a broadcast desk',
-    body: 'Preview in green, program in red, each with a text label as well as colour. Cut, auto-transition or pull the T-bar. Put the pastor’s slides in a picture-in-picture corner.',
-    tags: ['Fade · Dip · Wipe · Slide · Zoom', 'Fade to black', 'Webcams & capture cards', 'Screen & window share'],
-  },
-  {
-    time: '10:31', cue: 'Stage', title: 'Talk to the stage without a walkie-talkie',
-    body: 'The confidence monitor shows the current and next slide, the time and the sermon timer, which turns amber in the last minute and red when over. Send “Please wrap up” or a nursery call with one click.',
-    tags: ['Count up or down', 'Quick messages', 'Second display, full screen'],
-  },
-  {
-    time: '11:15', cue: 'Benediction', title: 'Record and stream the same feed',
-    body: 'Record the program to MP4 while streaming to YouTube, Facebook, Twitch or any RTMP or SRT server. Recordings land in your Videos folder.',
-    tags: ['720p or 1080p', '30 or 60 fps', 'RTMP · RTMPS · SRT'],
-  },
+export const safeguards = [
+  { title: 'Know what people can see', body: 'Clear red signs show when you’re projecting, when the slides are blacked out and which picture is live.' },
+  { title: 'Check the slide before they see it', body: 'One click puts it in Preview. Your church sees it when you send it live.' },
+  { title: 'Get back to the preacher quickly', body: 'When the reading ends, one click takes the stream from the slides back to your camera.' },
+  { title: 'Catch a wrong click in time', body: 'On the Mac, AetherCast asks before you stop the stream, remove something on air or replace your setup while live.' },
 ];
 
-export const keys = [
-  ['Space', 'Cut to air'], ['Enter', 'Auto transition'], ['→', 'Next slide'], ['←', 'Previous slide'],
-  ['C', 'Clear lyrics'], ['B', 'Black screen'], ['1–9', 'Input to preview'], ['Esc', 'Clear overlays'],
+export const details = [
+  { title: 'Start with the cameras you have', body: 'Use a webcam, or connect a camera through a capture card. You can add NDI cameras too, once you’ve installed NDI’s free library.' },
+  { title: 'Help every voice come through', body: 'Balance each microphone and video with its own fader. You can set a video’s sound to play only while it’s on air.' },
+  { title: 'Reach people who couldn’t come', body: 'Go live on YouTube, Facebook, Twitch or any RTMP server. Record at the same time, and you’ll have a MOV file of the service to share later.' },
+  { title: 'Spend less time making slides', body: 'Paste lyrics, search for them online or bring in the sermon slides you already have. PDFs are ready to import. Keynote and PowerPoint files need one of those apps on your Mac.' },
+  { title: 'Step away from the desk', body: 'Change slides or message the stage from a phone on the same network. You can also use buttons you’ve set up in Bitfocus Companion.' },
+  { title: 'Find problems before people arrive', body: 'Service Check brings your screens, cameras, sound and stream settings together on one page, so there’s time to fix what’s missing.' },
 ];
 
 export const platforms = [
   {
-    name: 'Windows 10 and 11', primary: true, cta: 'Download for Windows',
-    specs: [
-      ['Built with', 'Tauri and Rust, using the Edge WebView2 already in Windows. No bundled browser.'],
-      ['Inputs', 'Webcams, capture cards, virtual cameras, screen share, video and image files'],
-      ['Streaming', 'Uses ffmpeg. Install it once with winget install ffmpeg'],
-      ['Installs', 'Per user, no admin rights needed'],
-    ],
+    id: 'mac' as const, name: 'Mac', needs: 'macOS 14 or later, with an Apple silicon chip (M1 or newer)',
+    body: 'Get everything on this page, from the signature themes to the one-page Service Check.',
   },
   {
-    name: 'macOS 14 and later', primary: false, cta: 'Download for Mac',
-    specs: [
-      ['Built with', 'Swift and Metal for Apple silicon'],
-      ['Inputs', 'Cameras, NDI, ScreenCaptureKit, video files'],
-      ['Encoding', 'VideoToolbox hardware H.264, HEVC and ProRes'],
-      ['Requires', 'M1 or newer'],
-    ],
+    id: 'windows' as const, name: 'Windows', needs: 'Windows 10 or 11',
+    body: 'Bring lyrics, scripture, cameras, the stage screen, recording and streaming together on a PC. This lighter version doesn’t have everything shown here, including the signature themes. To stream, you’ll also need the free ffmpeg tool.',
   },
 ];
 
 export const faqs = [
-  ['Do we need internet during the service?', 'Only to stream. Songs, Bible translations, recording, the projector and the stage display all work offline.'],
-  ['Will our presentation clicker work?', 'Yes. Most clickers send Page Down and Page Up, which move to the next and previous slide. The arrow keys do the same.'],
-  ['What hardware do we need for two screens?', 'A computer with two video outputs besides its own screen: one for the sanctuary projector and one for the stage monitor. Pick each display in the Present workspace and the windows open full screen there.'],
-  ['Can I use NDI or a capture card?', 'Capture cards and virtual cameras show up as cameras. On Windows, NDI sources can come in through NDI Webcam Input. The Mac version reads NDI directly.'],
-  ['Does it handle CCLI licensing?', 'Each song stores its CCLI song number so you can report usage. Your church still needs its own CCLI license to project and stream lyrics.'],
-];
-
-/** Public-domain lyrics and KJV scripture for the hero demo. */
-export const demoSlides = [
-  { short: 'Amazing grace, how sweet the sound', badge: 'V1', tag: 'VERSE 1', text: 'Amazing grace, how sweet the sound\nThat saved a wretch like me\nI once was lost, but now am found\nWas blind, but now I see' },
-  { short: '’Twas grace that taught my heart to fear', badge: 'V2', tag: 'VERSE 2', text: '’Twas grace that taught my heart to fear\nAnd grace my fears relieved\nHow precious did that grace appear\nThe hour I first believed' },
-  { short: 'Through many dangers, toils and snares', badge: 'V3', tag: 'VERSE 3', text: 'Through many dangers, toils and snares\nI have already come\n’Tis grace hath brought me safe thus far\nAnd grace will lead me home' },
-  { short: 'Psalm 23:1 · KJV', badge: 'PS', tag: 'PSALMS 23:1 · KJV', ref: 'Psalms 23:1 KJV', text: 'The LORD is my shepherd;\nI shall not want.' },
+  ['Do we need internet during the service?', 'You need it to stream, play web videos or search for songs online. Your saved songs, all 11 Bible translations, recording, the projector and the stage display work without it.'],
+  ['Will our presentation clicker work?', 'On Mac, it works if the clicker sends the left and right arrow keys. On Windows, clickers that send Page Up and Page Down work too.'],
+  ['What do we need for two screens?', 'You need a computer that can connect two more displays: one for the projector and one for the stage. If you only need the projector, one extra display is enough.'],
+  ['Which Bible translations are included?', 'KJV, ASV, WEB, BSB, NHEB, BBE, YLT, Darby, Webster, Douay-Rheims and the 1599 Geneva Bible. NIV, ESV, NKJV and NLT need a licence from their publishers, so they aren’t included.'],
+  ['Does it cover our song licences?', 'No. Songs can store their CCLI number to help with your reports, but your church still needs its own licences to project and stream lyrics.'],
 ];

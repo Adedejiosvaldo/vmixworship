@@ -6,7 +6,7 @@ import Testing
 
 /// Draws as the active window, which is how the operator sees it. Some controls change
 /// colour then, so an inactive snapshot can hide unreadable text.
-private final class ActiveWindow: NSWindow {
+final class ActiveWindow: NSWindow {
     override var isKeyWindow: Bool { true }
     override var isMainWindow: Bool { true }
 }
@@ -15,7 +15,7 @@ private final class ActiveWindow: NSWindow {
 /// so AppKit-backed controls (ScrollView, HSplitView, Menu, TextField) render
 /// accurately without needing macOS Screen Recording permission.
 @MainActor
-private func renderSnapshot(_ name: String, width: CGFloat = 1440, height: CGFloat = 900, titled: Bool = false, @ViewBuilder content: () -> some View) throws {
+func renderSnapshot(_ name: String, width: CGFloat = 1440, height: CGFloat = 900, titled: Bool = false, @ViewBuilder content: () -> some View) throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("aethercast-snapshots", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 

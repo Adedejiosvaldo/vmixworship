@@ -1,0 +1,19 @@
+---
+import { details } from '../content';
+---
+<section class="wrap block details">
+  <h2>More ways the Mac app helps your team</h2>
+  <dl>
+    {details.map((d) => <div><dt>{d.title}</dt><dd>{d.body}</dd></div>)}
+  </dl>
+</section>
+
+<style>
+  .details { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 48px; align-items: start; }
+  dl { display: grid; gap: 34px; }
+  dl div { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 6fr); gap: 24px; }
+  dt { font-weight: 620; font-size: 20px; line-height: 1.4; }
+  dd { color: var(--ink-2); max-width: 36em; }
+  @media (max-width: 1000px) { .details { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 620px) { dl div { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
+</style>

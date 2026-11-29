@@ -1,32 +1,29 @@
 ---
-import { DOWNLOAD_URL } from '../content';
+import { Image } from 'astro:assets';
+import art from '../assets/art-harvest.jpg';
+import { downloads } from '../content';
+import Logo from './Logo.astro';
+const ready = downloads.mac || downloads.windows;
 ---
-<section class="closing">
-  <!-- A projector beam that opens up as you reach the end of the page -->
-  <div class="cone" aria-hidden="true" data-cone></div>
-  <div class="wrap inner">
-    <h2>Next Sunday, one desk.</h2>
-    <div class="ctas">
-      <a class="btn solid" href={DOWNLOAD_URL}>Download for Windows</a>
-      <a class="btn" href={DOWNLOAD_URL}>Download for Mac</a>
-    </div>
+<footer class="closing">
+  <Image class="field" src={art} widths={[960, 1600, 2400]} sizes="100vw" quality={76} alt="" data-drift />
+  <div class="wrap words">
+    <p class="line">Let more of your team join the worship.</p>
+    {ready ? <a class="btn" href="#download">Download AetherCast</a> : <p class="soon">AetherCast is coming soon for Mac and Windows.</p>}
   </div>
-</section>
-<footer>
-  <div class="wrap row"><span>AetherCast Studio</span><span>Projector · Stream · Stage</span></div>
+  <div class="wrap base">
+    <a href="#top" translate="no"><Logo size={22} />AetherCast</a>
+  </div>
 </footer>
 
 <style>
-  .closing { position: relative; padding-block: 150px 100px; overflow: hidden; isolation: isolate; }
-  .cone {
-    position: absolute; inset: 0 0 0 0; z-index: -1;
-    background: linear-gradient(180deg, transparent, var(--beam) 85%);
-    clip-path: polygon(48% 0, 52% 0, 100% 100%, 0 100%);
-    transform-origin: top; transform: scaleX(.55); filter: blur(14px);
-  }
-  .inner { display: flex; flex-direction: column; gap: 22px; align-items: center; text-align: center; }
-  h2 { font-size: clamp(40px, 7vw, 88px); font-stretch: 122%; }
-  .ctas { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
-  footer { border-top: 1px solid var(--line); padding-block: 26px; font: 400 13px var(--mono); color: var(--ink-2); }
-  .row { display: flex; flex-wrap: wrap; gap: 18px; justify-content: space-between; }
+  .closing { position: relative; isolation: isolate; overflow: clip; margin-top: var(--gap); min-height: min(86svh, 820px); display: flex; flex-direction: column; justify-content: space-between; }
+  .closing::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, var(--bg), rgb(6 6 6 / .5) 46%, rgb(6 6 6 / .12) 74%, rgb(6 6 6 / .78)); }
+  .closing :global(.field) { position: absolute; inset: -6% 0; width: 100%; height: 112%; object-fit: cover; object-position: 50% 100%; z-index: -2; }
+  .words { padding-top: clamp(80px, 11vw, 150px); text-align: center; }
+  .line { font-size: clamp(40px, 6vw, 88px); font-weight: 640; font-stretch: 106%; line-height: 1.02; letter-spacing: -.032em; text-wrap: balance; }
+  .soon { margin-top: 20px; font-size: 20px; color: #ececec; }
+  .btn { margin-top: 32px; }
+  .base { padding-block: 28px; }
+  .base a { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; text-decoration: none; }
 </style>

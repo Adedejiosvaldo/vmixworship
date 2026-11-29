@@ -1,0 +1,23 @@
+---
+import { references } from '../content';
+---
+<section class="wrap block bible">
+  <div>
+    <h2>Be ready when the preacher changes the verse.</h2>
+    <p class="lede">Type a short reference, and the verse is ready to show. Your church can read along while the preacher is still on it.</p>
+    <p class="lede">Need a longer reading? Choose just the verses you want. All 11 Bible translations are on your computer, so you can keep going if the internet drops.</p>
+  </div>
+  <dl>
+    {references.map((r) => (
+      <div><dt><span class="sr">Type </span>{r.typed}</dt><dd>{r.found}</dd></div>
+    ))}
+  </dl>
+</section>
+
+<style>
+  .bible { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(40px, 7vw, 112px); align-items: center; }
+  dl { display: grid; gap: clamp(28px, 3.4vw, 48px); }
+  dt { font-size: 20px; color: var(--ink-2); }
+  dd { font-size: clamp(29px, 3.6vw, 52px); font-weight: 560; line-height: 1.12; letter-spacing: -.024em; font-variant-numeric: tabular-nums; }
+  @media (max-width: 860px) { .bible { grid-template-columns: minmax(0, 1fr); } }
+</style>

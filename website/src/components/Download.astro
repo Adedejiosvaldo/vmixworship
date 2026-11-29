@@ -1,0 +1,30 @@
+---
+import { downloads, platforms } from '../content';
+---
+<section class="wrap block" id="download">
+  <h2>Start with the computer you have</h2>
+  <div class="platforms">
+    {platforms.map((p) => {
+      const url = downloads[p.id];
+      return (
+        <div class="platform">
+          <h3>{p.name}</h3>
+          <p>{p.body}</p>
+          <p class="needs">Needs {p.needs}.</p>
+          {url ? <a class="btn" href={url}>Download for {p.name}</a> : <p class="soon">Coming soon</p>}
+        </div>
+      );
+    })}
+  </div>
+</section>
+
+<style>
+  .platforms { margin-top: 48px; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px; }
+  .platform { display: flex; flex-direction: column; align-items: flex-start; padding: clamp(26px, 3.4vw, 48px); border-radius: var(--radius); background: var(--panel); }
+  h3 { font-size: clamp(28px, 2.8vw, 40px); letter-spacing: -.022em; }
+  p { margin-top: 14px; max-width: 34em; }
+  .needs { color: var(--ink-2); margin-bottom: 32px; }
+  .btn, .soon { margin-top: auto; }
+  .soon { font-size: 20px; font-weight: 620; }
+  @media (max-width: 760px) { .platforms { grid-template-columns: minmax(0, 1fr); } }
+</style>
