@@ -197,6 +197,24 @@ func testSnapshotHarness() throws {
         AppTheme.apply(theme)
         try renderSnapshot("window-\(theme.rawValue)", titled: true) { MainStudioView(appState: state) }
     }
+    // Presentation bar: everything on, faded to black, slides on Program, and a running timer.
+    for theme in [AppTheme.dark, .light] {
+        AppTheme.apply(theme)
+        state.fusion.isBlackout = true
+        state.fusion.isTextCleared = true
+        state.stageTimer.isRunning = true
+        try renderSnapshot("bar-on-\(theme.rawValue)") { MainStudioView(appState: state) }
+        try renderSnapshot("bar-on-small-\(theme.rawValue)", width: 1024, height: 680) { MainStudioView(appState: state) }
+        state.fusion.isBlackout = false
+        state.fusion.isTextCleared = false
+        state.stageTimer.isRunning = false
+        state.isFTB = true
+        try renderSnapshot("bar-ftb-\(theme.rawValue)") { MainStudioView(appState: state) }
+        state.isFTB = false
+        state.programInputIndex = 3
+        try renderSnapshot("bar-slides-\(theme.rawValue)") { MainStudioView(appState: state) }
+        state.programInputIndex = 1
+    }
     state.activeStudioTab = StudioTab.switcher.rawValue
     for theme in AppTheme.allCases {
         AppTheme.apply(theme)

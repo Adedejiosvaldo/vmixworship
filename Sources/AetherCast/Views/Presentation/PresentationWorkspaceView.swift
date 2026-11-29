@@ -94,6 +94,13 @@ private struct PresentationToolbar: View {
         self.onOpenAlerts = onOpenAlerts
     }
 
+    /// Something in the More menu that changes what people see, so it can't be forgotten.
+    private var activeMoreOption: String? {
+        if fusion.isTextCleared && fusion.isLogoActive { return "Logo On, Text Hidden" }
+        if fusion.isLogoActive { return "Logo On" }
+        return fusion.isTextCleared ? "Text Hidden" : nil
+    }
+
     /// The item after the live one in the order of service (or the first item if nothing live is from it).
     private var nextServiceItem: ScheduleItem? {
         let schedule = fusion.schedule
@@ -157,11 +164,17 @@ private struct PresentationToolbar: View {
             Spacer(minLength: 12)
 
             SermonTimerControl(appState: appState)
+                .fixedSize() // the time is never cut off; the Next title shortens instead
 
-            ToolbarToggle(title: "Blackout", isOn: fusion.isBlackout, onColor: BroadcastColors.programRed) {
-                fusion.isBlackout.toggle()
+            // In this bar, solid red with a dot always means "on now". Nothing else is red.
+            Button { fusion.isBlackout.toggle() } label: {
+                if fusion.isBlackout { OnNowLabel("Blackout On") } else { Text("Blackout") }
             }
-            .help("Black the projector (⌘K)")
+            .buttonStyle(.themed(fusion.isBlackout ? .live : .normal))
+            .fixedSize()
+            .help(fusion.isBlackout ? "The slides are black. Click to show them again (⌘K)" : "Black the slides (⌘K)")
+            .accessibilityLabel("Blackout")
+            .accessibilityValue(fusion.isBlackout ? "On" : "Off")
 
             Menu {
                 Button(fusion.isTextCleared ? "Show Text" : "Hide Text  (⇧⌘C)") { fusion.isTextCleared.toggle() }
@@ -174,34 +187,37 @@ private struct PresentationToolbar: View {
                     Button(appState.stageAlert.isActive ? "Stage Message…  (showing)" : "Stage Message…") { onOpenAlerts() }
                 }
             } label: {
-                Text(fusion.isTextCleared ? "More · Text Hidden" : "More")
+                HStack(spacing: 6) {
+                    if let hidden = activeMoreOption { OnNowLabel(hidden) } else { Text("More") }
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                }
             }
             .menuStyle(.button)
-            .tint(fusion.isTextCleared ? BroadcastColors.controlTint : nil)
+            .menuIndicator(.hidden)
+            .buttonStyle(.themed(activeMoreOption == nil ? .normal : .live))
             .fixedSize()
+            .help("Hide text, show the logo, and choose where slides go")
 
             Rectangle().fill(BroadcastColors.borderMedium).frame(width: 1, height: 18)
 
             // Always here, so the operator never has to hunt for it.
             let cam = appState.returnVideoInput
-            let canReturn = cam != nil && appState.isStreamShowingPresentation
-            Button(action: { appState.backToCamera() }) {
-                Label(cam.map { canReturn ? "Back to \($0.name)" : "On \($0.name)" } ?? "No Camera",
-                      systemImage: "video")
-                    .lineLimit(1)
+            if let cam, appState.isStreamShowingPresentation {
+                Button { appState.backToCamera() } label: {
+                    Label("Back to \(cam.name)", systemImage: "video").frame(maxWidth: 190)
+                }
+                .buttonStyle(.themed)
+                .fixedSize()
+                .help("Done with the words: put \(cam.name) back on the stream and take the lower third off. The projector stays as it is.")
+            } else {
+                // A sign, not a switched-off button: there's nothing to press.
+                CameraSign(appState: appState)
             }
-            .buttonStyle(.themed)
-            .fixedSize()
-            .disabled(!canReturn)
-            .help(canReturn
-                  ? "Done with the words: put \(cam?.name ?? "the camera") back on the stream and take the lower third off. The projector stays as it is."
-                  : "The camera is already on the stream.")
 
-            Button(action: { appState.takeCued() }) {
-                Text("Go Live").frame(minWidth: 64)
+            Button { appState.takeCued() } label: {
+                Text("Go Live").fontWeight(.semibold).frame(minWidth: 64)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(BroadcastColors.programRed)
+            .buttonStyle(.themed(.selected)) // an action, so never red
             .fixedSize()
             .disabled(fusion.cuedItem == nil)
             .help("Put the cued slide on the projector (Return)")
@@ -230,9 +246,12 @@ private struct SermonTimerControl: View {
         HStack(spacing: 0) {
             Button(action: { appState.stageTimer.isRunning.toggle() }) {
                 HStack(spacing: 6) {
-                    Text(timer.isRunning ? "Sermon" : (timer.elapsedSeconds == 0 ? "Sermon" : "Paused"))
+                    Image(systemName: timer.isRunning ? "pause.fill" : "play.fill")
+                        .font(.system(size: 10))
+                        .foregroundColor(timer.isRunning ? Console.greenLine : BroadcastColors.textSecondary)
+                    Text(timer.isRunning ? "Running" : (timer.elapsedSeconds == 0 ? "Sermon" : "Paused"))
                         .font(AetherType.ui(11, .semibold))
-                        .foregroundColor(BroadcastColors.textMuted)
+                        .foregroundColor(timer.isRunning ? Console.greenLine : BroadcastColors.textSecondary)
                     Text(timer.formattedTime)
                         .monospacedDigit()
                         .font(AetherType.ui(13, .semibold))
@@ -269,24 +288,46 @@ private struct SermonTimerControl: View {
     }
 }
 
-/// Text-only toggle. Off: quiet label. On: tinted fill and a coloured label.
-private struct ToolbarToggle: View {
+/// A white dot and a label, for anything that is on right now.
+private struct OnNowLabel: View {
     let title: String
-    let isOn: Bool
-    let onColor: Color
-    let action: () -> Void
+    init(_ title: String) { self.title = title }
 
     var body: some View {
-        if isOn {
-            Button(title, action: action)
-                .buttonStyle(.borderedProminent)
-                .tint(onColor)
-                .fixedSize()
-        } else {
-            Button(title, action: action)
-                .buttonStyle(.themed)
-                .fixedSize()
+        HStack(spacing: 7) {
+            Circle().fill(Color.white).frame(width: 8, height: 8)
+            Text(title).fontWeight(.semibold).lineLimit(1)
         }
+    }
+}
+
+/// Which input is really on Program: red while it's showing, amber if it's faded to black.
+private struct CameraSign: View {
+    @ObservedObject var appState: AppState
+
+    private var isOn: Bool { appState.programInput != nil && !appState.isFTB }
+
+    private var title: String {
+        if appState.isFTB { return "Faded to Black" }
+        return appState.programInput.map { "On \($0.name)" } ?? "No Camera"
+    }
+
+    var body: some View {
+        Group {
+            if isOn { OnNowLabel(title) } else { Text(title).fontWeight(.semibold).lineLimit(1) }
+        }
+        .font(.system(size: 13))
+        .foregroundStyle(isOn ? Color.white : (appState.isFTB ? Color.black : BroadcastColors.textSecondary))
+        .frame(maxWidth: 190)
+        .fixedSize()
+        .padding(.horizontal, 10)
+        .frame(height: 28)
+        // Square corners, so it doesn't look like one of the round buttons beside it.
+        .background(RoundedRectangle(cornerRadius: 5)
+            .fill(isOn ? Console.red : (appState.isFTB ? Console.amber : BroadcastColors.surfaceBg)))
+        .help(isOn ? "\(title): this is what Program is showing" : title)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isOn ? "\(title), on now" : title)
     }
 }
 
