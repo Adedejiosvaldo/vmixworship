@@ -14,5 +14,8 @@
     <true/>
     <key>com.apple.security.automation.apple-events</key>
     <true/>
+    <!-- NDI's library is signed by its own maker, so it can't load without this. -->
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
 </dict>
 </plist>

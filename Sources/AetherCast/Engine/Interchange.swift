@@ -318,8 +318,8 @@ public enum Interchange {
 
     static func importFolder(named name: String) -> URL? {
         let safe = name.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: "-")
-        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("AetherCast/Imported Slides/\(safe) \(UUID().uuidString.prefix(8))", isDirectory: true)
+        let folder = AppStorageLocation.directory
+            .appendingPathComponent("Imported Slides/\(safe) \(UUID().uuidString.prefix(8))", isDirectory: true)
         return (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil ? folder : nil
     }
 

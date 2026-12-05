@@ -1,43 +1,57 @@
 import SwiftUI
 
-public enum InputLayoutMode: String, CaseIterable, Identifiable {
-    case vertical = "Strips"
-    case grid = "Compact Grid"
-    
-    public var id: String { rawValue }
+enum InputFilter: String, CaseIterable, Identifiable {
+    case all = "All"
+    case cameras = "Cameras"
+    case media = "Media"
+    case slides = "Slides"
+    case other = "Other"
+
+    var id: String { rawValue }
+
+    func includes(_ type: InputType) -> Bool {
+        switch self {
+        case .all: return true
+        case .cameras: return [.camera, .screen, .ndi].contains(type)
+        case .media: return [.videoFile, .image, .webUrl, .motionLoop].contains(type)
+        case .slides: return type == .presentation
+        case .other: return [.countdown, .colorBars, .solidColor].contains(type)
+        }
+    }
 }
 
 public struct InputMatrixView: View {
     @ObservedObject public var appState: AppState
-    @State private var layoutMode: InputLayoutMode = .vertical
-    @State private var inputsPerRow: Int = 4
+    @AppStorage("switcherInputsPerRow") private var inputsPerRow = 4
+    @AppStorage("switcherSidePanel") private var isSidePanelShown = true
+    @State private var filter: InputFilter = .all
     @State private var isAddInputSheetOpen: Bool = false
     @State private var inspectingInputId: UUID?
-    @State private var selectedCategory: String = "All"
     @State private var isDropTargeted = false
     @State private var draggedInputId: UUID?
-    /// Set when the X was clicked on an input that is currently ON AIR; the
+    /// Set when the operator removes an input that is currently ON AIR; the
     /// confirmation dialog then stands between the operator and the projector.
     @State private var pendingLiveRemoval: VideoInput?
-    private let categories = ["All", "Cameras", "Media", "Titles", "Worship"]
-    
+
     private var filteredInputs: [VideoInput] {
-        if selectedCategory == "All" { return appState.inputs }
-        return appState.inputs.filter { input in
-            switch selectedCategory {
-            case "Cameras": return input.type == .camera || input.type == .screen
-            case "Media": return input.type == .videoFile || input.type == .image || input.type == .motionLoop || input.type == .colorBars || input.type == .solidColor
-            case "Titles": return input.type == .countdown
-            case "Worship": return input.type == .presentation
-            default: return true
-            }
-        }
+        appState.inputs.filter { filter.includes($0.type) }
     }
-    
+
     public init(appState: AppState) {
         self.appState = appState
     }
-    
+
+    /// The chosen number per row, limited so a whole input (picture and keys) always fits
+    /// the panel's height and its keys always fit its width. Inputs never stretch to fill a row.
+    static func grid(in size: CGSize, perRow: Int) -> (columns: Int, tileWidth: CGFloat) {
+        let gap: CGFloat = 8, smallest: CGFloat = 184
+        let width = max(smallest, size.width - 16)
+        let tallest = (size.height - 8 - InputTile.controlsHeight) * 16 / 9 + InputTile.inset * 2
+        let wanted = (width - gap * CGFloat(perRow - 1)) / CGFloat(perRow)
+        let tile = min(width, max(smallest, min(wanted, tallest))).rounded(.down)
+        return (max(1, Int((width + gap) / (tile + gap))), tile)
+    }
+
     private func bindingForInput(id: UUID) -> Binding<VideoInput> {
         Binding(
             get: {
@@ -66,7 +80,7 @@ public struct InputMatrixView: View {
     /// Off-air inputs go straight out (undoable with ⌘Z). An input that is currently
     /// ON AIR gets a confirmation first — removing it changes what the congregation sees.
     private func requestRemoval(of input: VideoInput) {
-        if appState.programInput?.id == input.id {
+        if appState.isOnAir(input) {
             pendingLiveRemoval = input
         } else {
             appState.removeInput(id: input.id)
@@ -75,236 +89,125 @@ public struct InputMatrixView: View {
     
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Header bar: Title, Category Pills, Layout options, Add Input
-            HStack(spacing: 8) {
-                Text("Inputs")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(BroadcastColors.textSecondary)
-
-                // Category Filter Pills
-                HStack(spacing: 2) {
-                    ForEach(categories, id: \.self) { cat in
-                        Button(action: { selectedCategory = cat }) {
-                            Text(cat)
-                                .font(.system(size: 11, weight: selectedCategory == cat ? .medium : .regular))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(selectedCategory == cat ? BroadcastColors.cardBg : Color.clear)
-                                .foregroundColor(selectedCategory == cat ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 4)
-                                        .stroke(selectedCategory == cat ? BroadcastColors.borderMedium : Color.clear, lineWidth: 1)
-                                )
+            SwitcherSectionHeader(title: "Inputs") {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 3) {
+                        ForEach(InputFilter.allCases) { option in
+                            Button(option.rawValue) { filter = option }
+                                .buttonStyle(.consoleKey(lit: filter == option ? Console.selected : nil))
+                                .accessibilityAddTraits(filter == option ? .isSelected : [])
                         }
-                        .buttonStyle(.plain)
                     }
-                }
-                .padding(2)
-                .background(BroadcastColors.canvasBg)
-                .clipShape(RoundedRectangle(cornerRadius: 5))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5)
-                        .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
-                )
-
-                Spacer()
-
-                Button(action: { isAddInputSheetOpen = true }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 10, weight: .semibold))
-                        Text("Add Input")
-                            .font(.system(size: 11, weight: .medium))
+                    .fixedSize()
+                    Menu {
+                        Picker("Show", selection: $filter) {
+                            ForEach(InputFilter.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.inline)
+                    } label: {
+                        MenuLegend(title: filter.rawValue)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3.5)
-                    .background(BroadcastColors.surfaceBg)
-                    .foregroundColor(BroadcastColors.textPrimary)
-                    .clipShape(RoundedRectangle(cornerRadius: 4.5))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4.5)
-                            .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
-                    )
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .buttonStyle(.consoleKey())
+                    .fixedSize()
                 }
-                .buttonStyle(.broadcastPress)
+                .help("Choose which inputs to show")
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-                // Inputs per row selector
                 Menu {
-                    Button("3 Inputs per Row") { inputsPerRow = 3 }
-                    Button("4 Inputs per Row") { inputsPerRow = 4 }
-                    Button("5 Inputs per Row") { inputsPerRow = 5 }
-                    Button("6 Inputs per Row") { inputsPerRow = 6 }
+                    Picker("Inputs per row", selection: $inputsPerRow) {
+                        ForEach(3...8, id: \.self) { Text("\($0) per row").tag($0) }
+                    }
+                    .pickerStyle(.inline)
                 } label: {
-                    Text("\(inputsPerRow) / row")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(BroadcastColors.textSecondary)
+                    MenuLegend(title: "\(inputsPerRow) / Row")
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(.consoleKey())
                 .fixedSize()
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3.5)
-                .background(BroadcastColors.surfaceBg)
-                .clipShape(RoundedRectangle(cornerRadius: 4.5))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 4.5)
-                        .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
-                )
+                .help("How many inputs fit across. A small window may show a different number so each input fits.")
 
-                // Layout Toggle (Vertical Strips vs Grid)
-                HStack(spacing: 2) {
-                    Button(action: { layoutMode = .vertical }) {
-                        Text("Strips")
-                            .font(.system(size: 11, weight: layoutMode == .vertical ? .medium : .regular))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(layoutMode == .vertical ? BroadcastColors.cardBg : Color.clear)
-                            .foregroundColor(layoutMode == .vertical ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                    }
-                    .buttonStyle(.plain)
+                Button { isAddInputSheetOpen = true } label: { Label("Add Input", systemImage: "plus") }
+                    .buttonStyle(.consoleKey())
+                    .fixedSize()
 
-                    Button(action: { layoutMode = .grid }) {
-                        Text("Grid")
-                            .font(.system(size: 11, weight: layoutMode == .grid ? .medium : .regular))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(layoutMode == .grid ? BroadcastColors.cardBg : Color.clear)
-                            .foregroundColor(layoutMode == .grid ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(2)
-                .background(BroadcastColors.canvasBg)
-                .clipShape(RoundedRectangle(cornerRadius: 5))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5)
-                        .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
-                )
+                Button { isSidePanelShown.toggle() } label: { Image(systemName: "sidebar.right") }
+                    .buttonStyle(.consoleKey())
+                    .help(isSidePanelShown ? "Hide audio" : "Show audio")
+                    .accessibilityLabel(isSidePanelShown ? "Hide audio" : "Show audio")
             }
-            .padding(.horizontal, 12)
-            .frame(height: 36)
-            .background(BroadcastColors.panelBg)
+            .controlSize(.regular)
 
-            Rectangle()
-                .fill(BroadcastColors.borderSubtle)
-                .frame(height: 1)
-            
             if appState.inputs.isEmpty {
-                VStack(spacing: 12) {
-                    Spacer()
-                    Image(systemName: "plus.rectangle.on.rectangle")
-                        .font(.system(size: 24, weight: .light))
-                        .foregroundColor(BroadcastColors.textMuted)
-                    
-                    VStack(spacing: 4) {
-                        Text("No inputs configured")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(BroadcastColors.textSecondary)
-                        Text("Add cameras, screens or slides, or drop video and image files here.")
-                            .font(.system(size: 11))
-                            .foregroundColor(BroadcastColors.textMuted)
-                            .multilineTextAlignment(.center)
+                VStack(spacing: 10) {
+                    Text("Add your first camera")
+                        .font(AetherType.content(20, .semibold))
+                        .foregroundColor(BroadcastColors.textPrimary)
+                    Text("Cameras, screens, slides and videos all go here. You can also drop video and image files in.")
+                        .font(AetherType.ui(13))
+                        .foregroundColor(BroadcastColors.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 380)
+                    HStack(spacing: 10) {
+                        Button("Add Input…") { isAddInputSheetOpen = true }
+                            .buttonStyle(.borderedProminent)
+                        Button("Use the Sunday Template") { appState.chooseNewSetup(from: .sunday) }
+                            .buttonStyle(.themed)
                     }
-                    
-                    HStack(spacing: 8) {
-                        Button(action: {
-                            isAddInputSheetOpen = true
-                        }) {
-                            HStack(spacing: 5) {
-                                Image(systemName: "plus")
-                                Text("Add Input")
-                            }
-                            .font(.system(size: 11, weight: .semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(BroadcastColors.primaryActionBg)
-                            .foregroundColor(BroadcastColors.primaryActionFg)
-                            .clipShape(RoundedRectangle(cornerRadius: 5))
-                        }
-                        .buttonStyle(.plain)
-                        
-                        Button(action: {
-                            appState.loadDemoSetup()
-                        }) {
-                            Text("Load Church Template")
-                                .font(.system(size: 11, weight: .medium))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(BroadcastColors.surfaceBg)
-                                .foregroundColor(BroadcastColors.textSecondary)
-                                .clipShape(RoundedRectangle(cornerRadius: 5))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 5)
-                                        .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    
-                    Spacer()
+                    .padding(.top, 6)
                 }
+                .padding(24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if filteredInputs.isEmpty {
+                LibraryEmptyState(
+                    title: "Nothing in \(filter.rawValue)",
+                    detail: "Your other inputs are hidden by this filter.",
+                    actionTitle: "Show All Inputs"
+                ) { filter = .all }
             } else {
-                // Multi-Row Wrapping Input Grid
-                let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 10), count: max(1, inputsPerRow))
-                
-                ScrollView(.vertical, showsIndicators: true) {
-                    LazyVGrid(columns: gridColumns, spacing: 10) {
-                        ForEach(filteredInputs) { input in
-                            Group {
-                            if layoutMode == .vertical {
-                                InputStripView(
+                GeometryReader { geo in
+                    let grid = Self.grid(in: geo.size, perRow: inputsPerRow)
+                    ScrollView {
+                        LazyVGrid(
+                            columns: Array(repeating: GridItem(.fixed(grid.tileWidth), spacing: 8, alignment: .top), count: grid.columns),
+                            alignment: .leading,
+                            spacing: 8
+                        ) {
+                            ForEach(filteredInputs) { input in
+                                InputTile(
                                     input: input,
                                     appState: appState,
-                                    onOpenSettings: {
-                                        inspectingInputId = input.id
-                                    },
-                                    onDelete: {
-                                        requestRemoval(of: input)
-                                    }
+                                    onOpenSettings: { inspectingInputId = input.id },
+                                    onRemove: { requestRemoval(of: input) }
                                 )
-                            } else {
-                                InputCardView(
-                                    input: input,
-                                    appState: appState,
-                                    onOpenSettings: {
-                                        inspectingInputId = input.id
-                                    },
-                                    onDelete: {
-                                        requestRemoval(of: input)
-                                    }
-                                )
+                                .opacity(draggedInputId == input.id ? 0.4 : 1)
+                                .onDrag {
+                                    draggedInputId = input.id
+                                    return NSItemProvider(object: input.id.uuidString as NSString)
+                                }
+                                .onDrop(of: [.text], delegate: InputReorderDropDelegate(
+                                    targetId: input.id, draggedId: $draggedInputId, appState: appState
+                                ))
                             }
-                            }
-                            // Drag a tile onto another to reorder.
-                            .opacity(draggedInputId == input.id ? 0.4 : 1)
-                            .onDrag {
-                                draggedInputId = input.id
-                                return NSItemProvider(object: input.id.uuidString as NSString)
-                            }
-                            .onDrop(of: [.text], delegate: InputReorderDropDelegate(
-                                targetId: input.id, draggedId: $draggedInputId, appState: appState
-                            ))
                         }
+                        .padding([.horizontal, .bottom], 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(12)
                 }
-                .frame(maxHeight: .infinity)
             }
         }
-        .background(BroadcastColors.canvasBg)
+        .consolePlate()
         .overlay(
-            RoundedRectangle(cornerRadius: 4)
-                .stroke(BroadcastColors.accent, lineWidth: 2)
+            RoundedRectangle(cornerRadius: 6)
+                .stroke(Console.selected, lineWidth: 2)
                 .overlay(
                     Text("Drop to add as inputs")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(AetherType.ui(13, .semibold))
                         .foregroundColor(.white)
-                        .padding(8)
-                        .background(BroadcastColors.accent)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .padding(10)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(BroadcastColors.controlTint))
                 )
                 .opacity(isDropTargeted ? 1 : 0)
                 .allowsHitTesting(false)
@@ -341,14 +244,16 @@ public struct InputMatrixView: View {
             titleVisibility: .visible
         ) {
             if let input = pendingLiveRemoval {
-                Button("Remove from Program", role: .destructive) {
+                Button("Remove Input", role: .destructive) {
                     appState.removeInput(id: input.id)
                     pendingLiveRemoval = nil
                 }
             }
             Button("Cancel", role: .cancel) { pendingLiveRemoval = nil }
         } message: {
-            if let input = pendingLiveRemoval, let fallback = appState.previewInput, fallback.id != input.id {
+            if let input = pendingLiveRemoval, appState.programInput?.id != input.id {
+                Text("“\(input.name)” is on air now. Removing it takes it off Program. You can undo with ⌘Z.")
+            } else if let input = pendingLiveRemoval, let fallback = appState.previewInput, fallback.id != input.id {
                 Text("“\(input.name)” is ON AIR. Program falls back to the cued preview, “\(fallback.name)”. You can undo with ⌘Z.")
             } else if let input = pendingLiveRemoval {
                 Text("“\(input.name)” is ON AIR. Program falls back to the first input. You can undo with ⌘Z.")
@@ -357,316 +262,177 @@ public struct InputMatrixView: View {
     }
 }
 
-// Vertical input strip (responsive to grid width)
-public struct InputStripView: View {
-    public var input: VideoInput
-    @ObservedObject public var appState: AppState
-    public var onOpenSettings: () -> Void
-    public var onDelete: () -> Void
-    
-    private var isProgram: Bool {
-        appState.programInputIndex == input.channelIndex
-    }
-    
-    private var isPreview: Bool {
-        appState.previewInputIndex == input.channelIndex
-    }
-    
-    private var tallyState: TallyState {
-        if isProgram { return .program }
-        if isPreview { return .preview }
-        return .off
-    }
-    
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            // Strip Header: Status Dot, Channel Index Keycap, Name, Gear, Close X
-            HStack(spacing: 6) {
-                if tallyState != .off {
-                    Circle()
-                        .fill(tallyState.color)
-                        .frame(width: 6, height: 6)
-                }
+/// One input: its name, the picture with a red (Program) or green (Preview) line under it, then its keys.
+/// Click the name or picture = Preview, double-click = live. Right-click for everything else.
+private struct InputTile: View {
+    static let inset: CGFloat = 4
+    /// Everything except the picture: name bar, tally line, level line, key row and padding.
+    static let controlsHeight: CGFloat = 28 + tallyHeight + 3 + 4 + 29 + inset * 2
+    private static let tallyHeight: CGFloat = 5
 
-                Text("\(input.channelIndex)")
-                    .monospacedDigit()
-                    .font(.system(size: 11, weight: .medium))
-                    .frame(width: 20, height: 18)
-                    .background(
-                        RoundedRectangle(cornerRadius: 3.5)
-                            .fill(Color.white.opacity(0.06))
-                    )
-                    .foregroundColor(tallyState != .off ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
-                
-                Text(input.name)
-                    .font(.system(size: 12, weight: tallyState != .off ? .medium : .regular))
-                    .foregroundColor(tallyState != .off ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
-                    .lineLimit(1)
-                
-                Spacer()
-                
-                Button(action: onOpenSettings) {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 11))
-                        .foregroundColor(BroadcastColors.textMuted)
-                        .frame(width: 20, height: 20)
+    let input: VideoInput
+    @ObservedObject var appState: AppState
+    let onOpenSettings: () -> Void
+    let onRemove: () -> Void
+
+    private var isProgram: Bool { appState.programInputIndex == input.channelIndex }
+    private var isPreview: Bool { appState.previewInputIndex == input.channelIndex }
+
+    private var tally: Color? {
+        isProgram ? Console.redLine : (isPreview ? Console.greenLine : nil)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                HStack(spacing: 5) {
+                    Text("\(input.channelIndex)")
+                        .monospacedDigit()
+                        .font(.system(size: 13, weight: .bold))
+                    Text(input.name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.92) // never below 12pt
+                        .allowsTightening(true)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .help(input.name)
+                    if let tally {
+                        Text(isProgram ? "PGM" : "PRV")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(tally)
+                            .fixedSize()
+                    }
                 }
-                .buttonStyle(.plain)
-                .help("Configure Input Settings")
-                
-                Button(action: onDelete) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(BroadcastColors.textMuted)
-                        .frame(width: 20, height: 20)
+                .foregroundColor(Console.text)
+                .padding(.leading, 6)
+                .padding(.trailing, 31) // the remove button sits here
+                .frame(height: 28)
+                .background(Console.key)
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(isProgram ? "Program" : (isPreview ? "Preview" : ""))
+
+                ZStack {
+                    Color.black
+                    InputRendererView(input: input, appState: appState, isProgramBus: isProgram)
                 }
-                .buttonStyle(.plain)
-                .help("Remove Input from Studio")
+                .aspectRatio(16/9, contentMode: .fit)
+                .clipped()
+
+                Rectangle().fill(tally ?? Console.key).frame(height: Self.tallyHeight)
             }
-            
-            // 16:9 Live Thumbnail Screen
-            ZStack(alignment: .topTrailing) {
-                Color.black
-                InputRendererView(input: input, appState: appState, isProgramBus: isProgram)
-            }
-            .aspectRatio(16/9, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 5))
-            .overlay(
-                RoundedRectangle(cornerRadius: 5)
-                    .stroke(
-                        isProgram ? BroadcastColors.programRed.opacity(0.8) :
-                        isPreview ? BroadcastColors.previewGreen.opacity(0.7) :
-                        BroadcastColors.borderSubtle,
-                        lineWidth: isProgram || isPreview ? 1.5 : 1
-                    )
-            )
+            .clipShape(RoundedRectangle(cornerRadius: 3))
             .contentShape(Rectangle())
             .onTapGesture(count: 2) {
                 if appState.doubleClickSendsToLive {
-                    appState.selectProgramInput(input.channelIndex)
+                    appState.takeInputLive(input.channelIndex)
                 } else {
                     appState.selectPreviewInput(input.channelIndex)
                 }
             }
-            .simultaneousGesture(
-                TapGesture(count: 1).onEnded {
-                    appState.selectPreviewInput(input.channelIndex)
-                }
-            )
-            .help("Click to Preview • Double-click for Program (Live)")
-            
-            // Footer row: Audio meter + PiP & Cut triggers
-            HStack(spacing: 6) {
-                let lvl = Float(max(0, min(1, input.audioLevel)))
-                HStack(spacing: 1.5) {
-                    ForEach(0..<8, id: \.self) { i in
-                        let thresh = Float(i + 1) / 8.0
-                        let isLit = lvl >= thresh
-                        Rectangle()
-                            .fill(
-                                isLit ?
-                                    (i >= 7 ? BroadcastColors.vuRed : (i >= 5 ? BroadcastColors.vuYellow : BroadcastColors.vuGreen)) :
-                                    Color.white.opacity(0.06)
-                            )
-                            .frame(width: 4, height: 3.5)
+            .simultaneousGesture(TapGesture().onEnded {
+                appState.selectPreviewInput(input.channelIndex)
+            })
+            .help(appState.doubleClickSendsToLive ? "Click for Preview, double-click to go live" : "Click for Preview")
+            // Added after the click gestures, so removing an input never also changes Preview.
+            .overlay(alignment: .topTrailing) { removeButton }
+
+            TileLevel(inputID: input.id).padding(.top, 3) // clear of the tally line
+
+            HStack(spacing: 3) {
+                Button("Cut") { appState.takeInputLive(input.channelIndex) }
+                    .buttonStyle(.consoleKey(height: 24))
+                    .disabled(isProgram)
+                    .help("Put \(input.name) live now")
+                if input.type == .videoFile {
+                    iconKey("play.fill", isProgram ? "Play again from the start" : "Go live and play from the start") {
+                        appState.playLive(input)
                     }
                 }
-                
-                if input.audioFollowVideo {
-                    Text("AFV")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(BroadcastColors.textMuted)
-                }
-                
-                Spacer()
-                
-                let isPiP = appState.isPictureInPicture(input.id)
-                Button(action: {
-                    appState.togglePictureInPicture(inputId: input.id)
-                }) {
-                    HStack(spacing: 3) {
-                        if isPiP {
-                            Circle()
-                                .fill(BroadcastColors.overlayAmber)
-                                .frame(width: 4.5, height: 4.5)
-                        }
-                        Text("PiP")
-                            .font(.system(size: 11, weight: .medium))
-                    }
-                    .padding(.horizontal, 6)
-                    .frame(height: 20)
-                    .background(isPiP ? BroadcastColors.cardBg : BroadcastColors.surfaceBg)
-                    .foregroundColor(isPiP ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(isPiP ? BroadcastColors.borderBright : BroadcastColors.borderSubtle, lineWidth: 1)
-                    )
-                }
-                .buttonStyle(.broadcastPress)
-                .help("Show this input picture-in-picture over Program")
-                
-                Button(action: {
-                    appState.selectProgramInput(input.channelIndex)
-                }) {
-                    Text("Cut")
-                        .font(.system(size: 11, weight: .medium))
-                        .padding(.horizontal, 6)
-                        .frame(height: 20)
-                        .background(BroadcastColors.surfaceBg)
-                        .foregroundColor(BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4)
-                                .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
-                        )
-                }
-                .buttonStyle(.broadcastPress)
-                .help("Hard cut directly to Program")
+                Spacer(minLength: 0)
+                Button("PiP") { appState.togglePictureInPicture(inputId: input.id) }
+                    .buttonStyle(.consoleKey(lit: appState.isPictureInPicture(input.id) ? Console.amber : nil, height: 24))
+                    .help(appState.isPictureInPicture(input.id) ? "Remove picture-in-picture" : "Show as picture-in-picture")
+                    .accessibilityLabel("Picture-in-picture: \(input.name)")
+                    .accessibilityValue(appState.isPictureInPicture(input.id) ? "On" : "Off")
+                TileMute(inputID: input.id, name: input.name)
+                iconKey("gearshape", "Input settings", action: onOpenSettings)
             }
+            .frame(height: 29, alignment: .bottom)
         }
-        .frame(maxWidth: .infinity)
-        .padding(8)
-        .background(BroadcastColors.panelBg)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(
-            RoundedRectangle(cornerRadius: 6)
-                .stroke(
-                    isProgram ? BroadcastColors.programRed.opacity(0.65) :
-                    isPreview ? BroadcastColors.previewGreen.opacity(0.55) :
-                    BroadcastColors.borderSubtle,
-                    lineWidth: 1
-                )
-        )
+        .padding(Self.inset)
+        .background(RoundedRectangle(cornerRadius: Console.corner).fill(Console.well))
+        .contextMenu { actions }
+    }
+
+    private var removeButton: some View {
+        Button {
+            // After a removal the next input slides under the pointer. Ignore the second
+            // click of a double-click so it can't be removed too.
+            if let event = NSApp.currentEvent, [.leftMouseUp, .leftMouseDown].contains(event.type), event.clickCount > 1 { return }
+            onRemove()
+        } label: {
+            Image(systemName: "xmark").font(.system(size: 11, weight: .bold))
+        }
+        .buttonStyle(.consoleKey(height: 22, width: 24))
+        .padding(3)
+        .help(appState.isOnAir(input) ? "Remove. It's on air, so this asks first." : "Remove (⌘Z to undo)")
+        .accessibilityLabel("Remove \(input.name)")
+    }
+
+    private func iconKey(_ symbol: String, _ help: String, lit: Color? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol).font(.system(size: 11)) }
+            .buttonStyle(.consoleKey(lit: lit, height: 24, width: 26))
+            .help(help)
+            .accessibilityLabel("\(help): \(input.name)")
+    }
+
+    @ViewBuilder private var actions: some View {
+        Button("Go Live Now") { appState.takeInputLive(input.channelIndex) }
+            .disabled(isProgram)
+        Button("Put in Preview") { appState.selectPreviewInput(input.channelIndex) }
+            .disabled(isPreview)
+        Button(appState.isPictureInPicture(input.id) ? "Remove Picture-in-Picture" : "Show as Picture-in-Picture") {
+            appState.togglePictureInPicture(inputId: input.id)
+        }
+        Divider()
+        Button("Input Settings…", action: onOpenSettings)
+        Divider()
+        Button("Remove Input", role: .destructive, action: onRemove)
     }
 }
 
-// Compact Grid Card (Responsive)
-public struct InputCardView: View {
-    public var input: VideoInput
-    @ObservedObject public var appState: AppState
-    public var onOpenSettings: () -> Void
-    public var onDelete: () -> Void
-    
-    private var isProgram: Bool {
-        appState.programInputIndex == input.channelIndex
-    }
-    
-    private var isPreview: Bool {
-        appState.previewInputIndex == input.channelIndex
-    }
-    
-    private var tallyState: TallyState {
-        if isProgram { return .program }
-        if isPreview { return .preview }
-        return .off
-    }
-    
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ZStack(alignment: .topLeading) {
-                Color.black
-                InputRendererView(input: input, appState: appState, isProgramBus: isProgram)
-                
-                Text("\(input.channelIndex)")
-                    .font(.system(size: 11, weight: .bold))
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1)
-                    .background(tallyState != .off ? tallyState.color : Color.black.opacity(0.85))
-                    .foregroundColor(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .padding(3)
-                
-                HStack {
-                    Spacer()
-                    Button(action: onOpenSettings) {
-                        Image(systemName: "gearshape.fill")
-                            .font(.system(size: 11))
-                            .foregroundColor(.white)
-                            .padding(2)
-                            .background(Color.black.opacity(0.7))
-                            .clipShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    
-                    Button(action: onDelete) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(2)
-                            .background(Color.black.opacity(0.7))
-                            .clipShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(3)
-            }
-            .aspectRatio(16/9, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
-            .overlay(
-                RoundedRectangle(cornerRadius: 4)
-                    .stroke(isProgram ? BroadcastColors.programRed : (isPreview ? BroadcastColors.previewGreen : BroadcastColors.borderMedium), lineWidth: 1.5)
-            )
-            .contentShape(Rectangle())
-            .onTapGesture(count: 2) {
-                if appState.doubleClickSendsToLive {
-                    appState.selectProgramInput(input.channelIndex)
-                } else {
-                    appState.selectPreviewInput(input.channelIndex)
-                }
-            }
-            .simultaneousGesture(
-                TapGesture(count: 1).onEnded {
-                    appState.selectPreviewInput(input.channelIndex)
-                }
-            )
-            .help("Click to Preview • Double-click for Program (Live)")
-            
-            HStack {
-                Text(input.name)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(BroadcastColors.textPrimary)
-                    .lineLimit(1)
-                Spacer()
-                
-                // Mini 4-segment audio LED indicator in compact mode
-                let lvl = Float(max(0, min(1, input.audioLevel)))
-                HStack(spacing: 1) {
-                    ForEach(0..<4, id: \.self) { i in
-                        let thresh = Float(i + 1) / 4.0
-                        Rectangle()
-                            .fill(lvl >= thresh ? (i >= 3 ? BroadcastColors.vuRed : BroadcastColors.vuGreen) : Color.white.opacity(0.06))
-                            .frame(width: 3.5, height: 4)
-                    }
-                }
-                .padding(.horizontal, 2)
-                .padding(.vertical, 1.5)
-                .background(Color.black.opacity(0.4))
-                .clipShape(RoundedRectangle(cornerRadius: 2))
-                
-                if tallyState != .off {
-                    Text(tallyState.label)
-                        .font(.system(size: 11, weight: .semibold))
-                        .padding(.horizontal, 3.5)
-                        .padding(.vertical, 1)
-                        .background(tallyState.color)
-                        .foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
-                }
-            }
+/// Sound level of an input that has sound. Separate from the tile so meter updates
+/// never redraw its picture.
+private struct TileLevel: View {
+    let inputID: UUID
+    @ObservedObject private var audio = AudioMixerEngine.shared
+
+    var body: some View {
+        if let channel = audio.channels.first(where: { $0.source == .videoInput(inputID) }) {
+            ConsoleMeter(level: max(channel.peakLevelLeft, channel.peakLevelRight))
+        } else {
+            Color.clear.frame(height: 4) // same height, so silent and sounding tiles line up
         }
-        .frame(maxWidth: .infinity)
-        .padding(5)
-        .background(BroadcastColors.surfaceBg)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(
-            RoundedRectangle(cornerRadius: 6)
-                .stroke(
-                    isProgram ? BroadcastColors.programRed.opacity(0.7) :
-                    (isPreview ? BroadcastColors.previewGreen.opacity(0.7) : BroadcastColors.borderSubtle),
-                    lineWidth: 1
-                )
-        )
+    }
+}
+
+private struct TileMute: View {
+    let inputID: UUID
+    let name: String
+    @ObservedObject private var audio = AudioMixerEngine.shared
+
+    var body: some View {
+        if let index = audio.channels.firstIndex(where: { $0.source == .videoInput(inputID) }) {
+            let isMuted = audio.channels[index].isMuted
+            Button { audio.channels[index].isMuted.toggle() } label: {
+                Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.system(size: 11))
+            }
+            .buttonStyle(.consoleKey(lit: isMuted ? Console.red : nil, height: 24, width: 26))
+            .help(isMuted ? "Muted. Click to turn its sound back on." : "Mute. It stays muted when it goes live.")
+            .accessibilityLabel("Mute \(name)")
+            .accessibilityValue(isMuted ? "On" : "Off")
+        }
     }
 }
 

@@ -10,6 +10,13 @@
 #   MACOS_CERT_P12        base64 of a "Developer ID Application" .p12
 #   MACOS_CERT_PASSWORD   password of that .p12
 #   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD   for notarization
+#
+# Optional public downloads (this repository is private, so visitors can't download
+# from its releases). Copies only the installers to a public repository. Off until
+# both are set; drafts are never copied:
+#   variable DOWNLOADS_REPO    OWNER/REPO, public, with at least one commit (a README)
+#   secret   DOWNLOADS_TOKEN   fine-grained token: that repository only, Contents: write
+# Remove the copyrighted song lyrics from both apps before turning this on.
 name: Release
 
 on:
@@ -191,3 +198,26 @@ jobs:
             **Windows:** streaming needs ffmpeg — install it once with `winget install ffmpeg`.
             **Mac:** open the disk image and drag AetherCast to Applications. If macOS says the app can't be checked, right-click it and choose **Open** the first time.
           files: dist/*
+
+      - name: Copy the installers to the public downloads repository
+        if: vars.DOWNLOADS_REPO != '' && !(github.event_name == 'workflow_dispatch' && inputs.draft)
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOADS_TOKEN }}
+          REPO: ${{ vars.DOWNLOADS_REPO }}
+          VERSION: ${{ needs.version.outputs.version }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::error::DOWNLOADS_REPO is set, but the DOWNLOADS_TOKEN secret is missing"; exit 1; fi
+          # The same names every time, so the website's links never change.
+          mkdir public
+          cp "dist/AetherCast-Studio-$VERSION-macOS-AppleSilicon.dmg" public/AetherCast-Mac.dmg
+          cp "dist/AetherCast-Studio-$VERSION-Windows-x64-setup.exe" public/AetherCast-Windows.exe
+          (cd public && sha256sum AetherCast-* > SHA256SUMS.txt)
+          PRE=""
+          case "$VERSION" in *-*) PRE="--prerelease" ;; esac
+          # No generated notes: they would list this private repository's changes.
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" public/* --repo "$REPO" --clobber
+          else
+            gh release create "$TAG" public/* --repo "$REPO" --title "AetherCast $VERSION" --notes "AetherCast $VERSION for Mac and Windows." $PRE
+          fi

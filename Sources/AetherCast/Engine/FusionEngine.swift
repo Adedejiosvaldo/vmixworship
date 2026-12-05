@@ -24,7 +24,7 @@ public final class FusionEngine: ObservableObject {
     @Published public var schedule: [ScheduleItem] = []
     @Published public var selectedScheduleItemId: UUID?
     /// The most recently deleted schedule item, so ⌘Z can put it back — live state included.
-    @Published public private(set) var lastRemovedItem: RemovedItemSnapshot?
+    @Published public internal(set) var lastRemovedItem: RemovedItemSnapshot?
     
     // Active Presentation State (On-Air Program)
     @Published public var activeItem: ScheduleItem?

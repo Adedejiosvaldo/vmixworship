@@ -10,12 +10,21 @@ public final class AppState: ObservableObject {
     public let persistence = ProjectPersistenceManager.shared
     @Published public var currentProjectName: String = "Untitled Setup"
     @Published public var currentProjectURL: URL? = nil
+    /// Different from the saved file. The session is always backed up automatically as well.
     @Published public var hasUnsavedChanges: Bool = false
+    @Published var isRenamingSetup = false
+    /// The contents last opened or saved, to tell whether anything has changed since.
+    var savedContents: Data?
+    var isSetupActionRunning = false
+    var setupPrompts = SetupPrompts.onScreen
     private var autoSaveTask: Task<Void, Never>?
     
     // Video Inputs Matrix
     @Published public var inputs: [VideoInput] = []
-    @Published public var programInputIndex: Int = 1 // 1-indexed (Cam 1)
+    @Published public var programInputIndex: Int = 1 { // 1-indexed (Cam 1)
+        // Whatever changes Program wins: a half-finished Auto must never cut again afterwards.
+        didSet { if programInputIndex != oldValue { cancelTransition() } }
+    }
     @Published public var previewInputIndex: Int = 2 // 1-indexed (Cam 2)
     /// The last non-presentation (camera/video/media) input that was live on Program,
     /// so returning from full-screen slides or switching to Lower Third restores the camera automatically.
@@ -39,7 +48,7 @@ public final class AppState: ObservableObject {
     ]
     
     // Stage Display & Timer State
-    @Published public var stageTimer = StageCountdownTimer(title: "Sermon Countdown", targetSeconds: 1800, elapsedSeconds: 0, isRunning: true)
+    @Published public var stageTimer = StageCountdownTimer(title: "Sermon", targetSeconds: 1800, elapsedSeconds: 0, isRunning: false)
     @Published public var stageAlert = StageAlert(message: "", isActive: false, isUrgent: true)
     @Published public var liveClock: String = "10:30:00 AM"
     
@@ -47,12 +56,12 @@ public final class AppState: ObservableObject {
     /// Transient message shown in the bottom status bar (auto-clears after a few seconds).
     @Published public var operatorNotice: OperatorNotice?
     /// The most recently removed video input, so ⌘Z can put it back exactly where it was.
-    @Published public private(set) var lastRemovedInput: RemovedInputSnapshot?
+    @Published public internal(set) var lastRemovedInput: RemovedInputSnapshot?
     private var noticeTask: Task<Void, Never>?
     
     // Navigation / Workspace View Mode & Switcher Behavior
     @Published public var activeStudioTab: Int = StudioTab.switcher.rawValue
-    @Published public var settingsSection: SettingsSection = .general
+    @Published public var settingsSection: SettingsSection = .check
     // Only read by the unused OutputSettingsSheet; delete together with that file.
     @Published public var isFOHWindowOpen: Bool = false
     @Published public var isStageWindowOpen: Bool = false
@@ -71,19 +80,22 @@ public final class AppState: ObservableObject {
     // Detachable Window Popups
     
     // Services reference
-    public let fusion = FusionEngine.shared
+    public let fusion: FusionEngine
     public let audio = AudioMixerEngine.shared
     public let broadcast = BroadcastEngine.shared
     
     private var clockTask: Task<Void, Never>?
     private var transitionTask: Task<Void, Never>?
     
-    public init() {
+    /// Tests pass their own engine, so they can run side by side.
+    public init(fusion: FusionEngine = .shared) {
+        self.fusion = fusion
         startClockLoop()
         
         // Auto-restore previous session if available; otherwise start with 0 inputs
         if let savedPreset = persistence.loadAutoSave() {
             applyPreset(savedPreset, isAutoSave: true)
+            reconnectFile(from: savedPreset)
         } else {
             // First launch: start with no inputs
             self.inputs = []
@@ -94,44 +106,80 @@ public final class AppState: ObservableObject {
         OutputRoutingManager.shared.refreshScreens()
         
         // Start and stop camera/screen captures as inputs are added or removed.
+        // @Published fires before the property changes, so these must use the new list they
+        // are given. Reading `self.inputs` here would always be one change behind.
         inputsObserver = $inputs
-            .map { $0.map { [$0.type.rawValue, $0.deviceID ?? ""] } }
-            .removeDuplicates()
-            .sink { [weak self] _ in
-                guard let self else { return }
-                LiveSourceHub.shared.syncCaptures(inputs: self.inputs)
+            .removeDuplicates { old, new in
+                old.map { [$0.type.rawValue, $0.deviceID ?? ""] } == new.map { [$0.type.rawValue, $0.deviceID ?? ""] }
             }
+            .sink { LiveSourceHub.shared.syncCaptures(inputs: $0) }
         videoAudioObserver = $inputs
-            .map { $0.filter { $0.type == .videoFile }.map { [$0.id.uuidString, $0.name] } }
-            .removeDuplicates()
-            .sink { [weak self] _ in
+            .removeDuplicates { old, new in
+                old.filter { $0.type == .videoFile }.map { [$0.id.uuidString, $0.name] }
+                    == new.filter { $0.type == .videoFile }.map { [$0.id.uuidString, $0.name] }
+            }
+            .sink { [weak self] in self?.audio.syncVideoChannels(inputs: $0) }
+        
+        // Videos play only while the audience can see them. Delivered on the next main-queue
+        // turn, so a Cut or the end of an Auto is seen as one change, not as a gap that
+        // would stop and rewind the incoming video.
+        playbackObserver = Publishers.CombineLatest4($programInputIndex, $previewInputIndex,
+                                                     $tBarPosition.map { $0 > 0 }.removeDuplicates(), $overlays)
+            .combineLatest($inputs)
+            .map { _ in () }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in
                 guard let self else { return }
-                self.audio.syncVideoChannels(inputs: self.inputs)
+                VideoPlayerEngine.shared.setNonLooping(Set(self.inputs.filter { !$0.isLooping }.map(\.id)))
+                VideoPlayerEngine.shared.setOnAir(self.onAirVideoIDs)
+                // Covers every way Program can change, including removing the live input.
                 self.audio.handleAudioFollowVideo(programInputID: self.programInput?.id)
             }
-        
+
         // Schedule edits are part of the setup, so save them like any other change.
         scheduleObserver = fusion.$schedule
             .dropFirst()
             .sink { [weak self] _ in self?.triggerAutoSave() }
+        // So are these, whichever screen changed them.
+        let routing = OutputRoutingManager.shared
+        setupObserver = Publishers.MergeMany([
+            $inputs.dropFirst().removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
+            $graphics.dropFirst().removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
+            $overlays.dropFirst().removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
+            $doubleClickSendsToLive.dropFirst().removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
+            $transition.map { "\($0.type.rawValue) \($0.durationMs)" }.removeDuplicates().dropFirst()
+                .map { _ in () }.eraseToAnyPublisher(),
+            routing.$fohSource.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            routing.$isNDIOutputActive.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            routing.$ndiChannelName.dropFirst().map { _ in () }.eraseToAnyPublisher()
+        ]).sink { [weak self] in self?.triggerAutoSave() }
     }
     
+    private var setupObserver: AnyCancellable?
     private var scheduleObserver: AnyCancellable?
+    private var playbackObserver: AnyCancellable?
     private var inputsObserver: AnyCancellable?
     private var videoAudioObserver: AnyCancellable?
     
     // MARK: - Auto-Save & Preset Management
     
+    /// Backs up the session shortly after a change. This is separate from saving the file.
     public func triggerAutoSave() {
-        hasUnsavedChanges = true
         autoSaveTask?.cancel()
         autoSaveTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 500_000_000) // 500ms debounce
             guard let self = self, !Task.isCancelled else { return }
-            let preset = self.buildCurrentPreset()
-            self.persistence.saveAutoSave(preset: preset)
-            self.hasUnsavedChanges = false
+            self.saveSessionNow()
+            self.refreshEdited()
         }
+    }
+
+    /// Backs up the session straight away (also when quitting).
+    func saveSessionNow() {
+        autoSaveTask?.cancel()
+        var session = buildCurrentPreset()
+        session.filePath = currentProjectURL?.path
+        persistence.saveAutoSave(preset: session)
     }
     
     public func buildCurrentPreset() -> StudioPreset {
@@ -165,8 +213,11 @@ public final class AppState: ObservableObject {
         self.inputs = preset.inputs
         self.programInputIndex = max(1, min(preset.programInputIndex, max(1, preset.inputs.count)))
         self.previewInputIndex = max(1, min(preset.previewInputIndex, max(1, preset.inputs.count)))
+        cancelTransition()
         self.transition = preset.transition
-        self.tBarPosition = preset.tBarPosition
+        // A setup saved mid-transition must not reopen with Auto stuck or the fader halfway.
+        self.transition.isAutoRunning = false
+        self.tBarPosition = 0
         self.isFTB = preset.isFTB
         // Keep saved input assignments, but only for the overlay kinds that still exist.
         self.overlays = AppState.defaultOverlays.map { overlay in
@@ -197,11 +248,14 @@ public final class AppState: ObservableObject {
     }
     
     public func newSetup() {
+        cancelTransition()
         self.inputs = []
         self.programInputIndex = 1
         self.previewInputIndex = 1
         self.clearAllOverlays()
-        self.currentProjectName = "Untitled Setup"
+        self.overlays = AppState.defaultOverlays
+        self.graphics = []
+        self.currentProjectName = AppState.untitledName
         self.currentProjectURL = nil
         self.isFTB = false
         self.tBarPosition = 0.0
@@ -209,48 +263,12 @@ public final class AppState: ObservableObject {
         self.triggerAutoSave()
     }
     
-    public func saveCurrentSetup() {
-        if let url = currentProjectURL {
-            let preset = buildCurrentPreset()
-            try? persistence.saveToFile(preset: preset, url: url)
-            self.hasUnsavedChanges = false
-        } else {
-            saveSetupAs()
-        }
-    }
-    
-    public func saveSetupAs() {
-        let defaultName = currentProjectName == "Untitled Setup" ? "Sunday Service Setup" : currentProjectName
-        if let url = persistence.showSaveAsPanel(defaultName: defaultName) {
-            var preset = buildCurrentPreset()
-            preset.name = url.deletingPathExtension().lastPathComponent
-            self.currentProjectName = preset.name
-            self.currentProjectURL = url
-            try? persistence.saveToFile(preset: preset, url: url)
-            self.hasUnsavedChanges = false
-            triggerAutoSave()
-        }
-    }
-    
-    public func openSetup() {
-        if let url = persistence.showOpenPanel() {
-            openSetup(at: url)
-        }
-    }
-    
-    public func openSetup(at url: URL) {
-        do {
-            let preset = try persistence.loadFromFile(url: url)
-            self.currentProjectName = preset.name
-            self.currentProjectURL = url
-            applyPreset(preset)
-        } catch {
-            print("[AppState] Error opening preset: \(error.localizedDescription)")
-        }
-    }
-    
     // Restore Church Template
+    /// Starts untitled, so saving can never overwrite the setup that was open before.
     public func loadDemoSetup() {
+        let wasFTB = isFTB
+        newSetup()
+        isFTB = wasFTB
         self.inputs = [
             VideoInput(channelIndex: 1, name: "Cam 1 (Pulpit)", type: .camera, resolution: CGSize(width: 1920, height: 1080), fps: 60.0),
             VideoInput(channelIndex: 2, name: "Cam 2 (Worship)", type: .camera, resolution: CGSize(width: 1920, height: 1080), fps: 60.0),
@@ -263,14 +281,15 @@ public final class AppState: ObservableObject {
         ]
         self.programInputIndex = 1
         self.previewInputIndex = 2
-        self.currentProjectName = "Church Sunday Preset"
         fusion.buildDefaultSchedule()
         triggerAutoSave()
     }
     
     // MARK: - Input Management
     
-    public func addInput(_ input: VideoInput) {
+    /// - Parameter preservePreview: when true, never move what's cued on Preview
+    ///   (used by one-click add flows; safe because Program is untouched anyway).
+    public func addInput(_ input: VideoInput, preservePreview: Bool = false) {
         var newInput = input
         newInput.channelIndex = inputs.count + 1
         inputs.append(newInput)
@@ -278,12 +297,24 @@ public final class AppState: ObservableObject {
         if inputs.count == 1 {
             programInputIndex = 1
             previewInputIndex = 1
+        } else if isTransitioning {
+            // Added quietly: Preview is on air until the transition ends.
         } else if inputs.count == 2 {
+            // With one input, Preview and Program are the same, so Cut would do nothing.
             previewInputIndex = 2
-        } else {
+        } else if !preservePreview {
             selectPreviewInput(newInput.channelIndex)
         }
         triggerAutoSave()
+    }
+
+    /// "Slides", then "Slides 2", "Slides 3"…
+    public func uniqueInputName(_ name: String) -> String {
+        let taken = Set(inputs.map(\.name))
+        guard taken.contains(name) else { return name }
+        var number = 2
+        while taken.contains("\(name) \(number)") { number += 1 }
+        return "\(name) \(number)"
     }
     
     /// Adds dropped video and image files as inputs. Returns how many were added.
@@ -306,7 +337,7 @@ public final class AppState: ObservableObject {
     
     /// Moves an input to another input's position, keeping Program/Preview on the same inputs.
     public func moveInput(id: UUID, to targetId: UUID) {
-        guard id != targetId,
+        guard id != targetId, !isLockedByTransition(),
               let from = inputs.firstIndex(where: { $0.id == id }),
               let to = inputs.firstIndex(where: { $0.id == targetId }) else { return }
         let programId = programInput?.id
@@ -325,7 +356,7 @@ public final class AppState: ObservableObject {
     // the cued preview input; the cued preview falls back to whatever is live. The removal
     // is recorded so ⌘Z (undoLastRemoval) restores the exact previous state.
     public func removeInput(id: UUID) {
-        guard let removeIdx = inputs.firstIndex(where: { $0.id == id }) else { return }
+        guard let removeIdx = inputs.firstIndex(where: { $0.id == id }), !isLockedByTransition() else { return }
         let removed = inputs[removeIdx]
         let prevProgramId = programInput?.id
         let prevPreviewId = previewInput?.id
@@ -392,7 +423,7 @@ public final class AppState: ObservableObject {
         let itemAt = fusion.lastRemovedItem?.at ?? .distantPast
         
         if inputAt >= itemAt {
-            guard let snap = lastRemovedInput else { return }
+            guard let snap = lastRemovedInput, !isLockedByTransition() else { return }
             // The other bus stays on the same input it was showing before the restore.
             let prevProgramId = programInput?.id
             let prevPreviewId = previewInput?.id
@@ -436,6 +467,7 @@ public final class AppState: ObservableObject {
     
     public func performCut() {
         guard !inputs.isEmpty else { return }
+        cancelTransition()
         let oldProgram = programInputIndex
         programInputIndex = previewInputIndex
         previewInputIndex = oldProgram
@@ -447,11 +479,77 @@ public final class AppState: ObservableObject {
         audio.handleAudioFollowVideo(programInputID: programInput?.id)
     }
     
+    /// Video inputs the audience can see: Program, the incoming picture during a
+    /// transition, and an active picture-in-picture.
+    public var onAirVideoIDs: Set<UUID> {
+        var visible = [programInput]
+        if tBarPosition > 0 { visible.append(previewInput) }
+        for overlay in overlays where overlay.isActive && overlay.placement == .pictureInPicture {
+            visible.append(inputs.first { $0.id == overlay.assignedInputId })
+        }
+        return Set(visible.compactMap { $0 }.filter { $0.type == .videoFile }.map(\.id))
+    }
+
+    /// Starts a video from its first frame as it goes live.
+    public func playLive(_ input: VideoInput) {
+        guard input.type == .videoFile else { return }
+        VideoPlayerEngine.shared.playFromStart(input.id, url: input.fileURL)
+        takeInputLive(input.channelIndex)
+    }
+
+    public func toggleLooping(_ id: UUID) {
+        guard let index = inputs.firstIndex(where: { $0.id == id }) else { return }
+        inputs[index].isLooping.toggle()
+        triggerAutoSave()
+    }
+
+    /// True while the audience can see the Preview picture coming in.
+    public var isTransitioning: Bool { transition.isAutoRunning || tBarPosition > 0 }
+
+    /// The audience can see this input now: Program, the incoming side of a transition, or PiP.
+    public func isOnAir(_ input: VideoInput) -> Bool {
+        programInput?.id == input.id || (isTransitioning && previewInput?.id == input.id) || isPictureInPicture(input.id)
+    }
+
+    /// During a transition Preview is on air, so changing it, or the order of the inputs,
+    /// would jump the live picture. Says why instead of doing nothing silently.
+    private func isLockedByTransition() -> Bool {
+        guard isTransitioning else { return false }
+        showNotice(OperatorNotice(message: "Finish the transition first. Preview is on air until it ends.", undoAvailable: false))
+        return true
+    }
+
+    /// Stops a running Auto and puts the fader back, without changing Program.
+    private func cancelTransition() {
+        transitionTask?.cancel()
+        transitionTask = nil
+        if transition.isAutoRunning { transition.isAutoRunning = false }
+        if tBarPosition != 0 { tBarPosition = 0 }
+    }
+
+    /// Takes an input straight to Program; what was live moves to Preview, so Cut goes back to it.
+    public func takeInputLive(_ index: Int) {
+        guard index >= 1 && index <= inputs.count, index != programInputIndex else { return }
+        let oldProgram = programInputIndex
+        selectProgramInput(index)
+        selectPreviewInput(oldProgram)
+    }
+
+    /// Chooses the picture-in-picture input without putting it on air.
+    /// If it is already on air, the picture changes to the new input.
+    public func assignPictureInPicture(inputId: UUID?) {
+        guard let idx = overlays.firstIndex(where: { $0.placement == .pictureInPicture }) else { return }
+        overlays[idx].assignedInputId = inputId
+        if inputId == nil { overlays[idx].isActive = false }
+        triggerAutoSave()
+    }
+
     public func performAutoTransition() {
         guard !inputs.isEmpty else { return }
         if transition.isAutoRunning { return }
         transition.isAutoRunning = true
         
+        let start = tBarPosition // carry on from a half-pulled fader instead of jumping back
         let steps = 30
         let intervalNs = UInt64((transition.durationMs / Double(steps)) * 1_000_000)
         
@@ -460,7 +558,7 @@ public final class AppState: ObservableObject {
             for step in 1...steps {
                 try? await Task.sleep(nanoseconds: intervalNs)
                 guard let self = self, !Task.isCancelled else { break }
-                self.tBarPosition = Double(step) / Double(steps)
+                self.tBarPosition = start + (1 - start) * Double(step) / Double(steps)
             }
             guard let self = self, !Task.isCancelled else { return }
             self.transition.isAutoRunning = false
@@ -564,6 +662,10 @@ public final class AppState: ObservableObject {
     
     /// The camera or video input that should take Program when leaving full-screen slides.
     public var returnVideoInput: VideoInput? {
+        // A camera already on the stream is the answer — never guess past it.
+        if let pgm = programInput, pgm.type != .presentation {
+            return pgm
+        }
         if let lastId = lastVideoProgramInputId,
            let match = inputs.first(where: { $0.id == lastId && $0.type != .presentation }) {
             return match
@@ -574,6 +676,17 @@ public final class AppState: ObservableObject {
         return inputs.first(where: { $0.type != .presentation })
     }
     
+    /// True while the stream shows presentation content: full-screen slides or a lower third.
+    public var isStreamShowingPresentation: Bool {
+        programInput?.type == .presentation || (isLowerThirdOnAir && fusion.activeItem != nil)
+    }
+
+    /// "I'm done with the words": stream back to the last camera, lower third off.
+    /// The projector is deliberately left alone (Blackout / Hide Text handle that).
+    public func backToCamera() {
+        returnToVideo(keepLowerThird: false)
+    }
+
     /// Cuts Program from full-screen slides back to the active camera/video input without
     /// requiring the operator to leave the Presentation tab.
     public func returnToVideo(keepLowerThird: Bool = false) {
@@ -695,7 +808,7 @@ public final class AppState: ObservableObject {
     }
     
     public func selectPreviewInput(_ index: Int) {
-        guard index >= 1 && index <= inputs.count else { return }
+        guard index >= 1 && index <= inputs.count, index != previewInputIndex, !isLockedByTransition() else { return }
         previewInputIndex = index
     }
     
@@ -755,30 +868,59 @@ public struct RemovedInputSnapshot: Sendable {
     public let at: Date
 }
 
-public enum SettingsSection: String, CaseIterable, Identifiable {
+public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
+    case check = "Service Check"
     case general = "General"
-    case video = "Video"
     case audio = "Audio"
+    case video = "Video Quality"
+    case ndi = "NDI"
+    case displays = "Screens"
     case streaming = "Streaming"
     case recording = "Recording"
-    case displays = "Displays"
-    case remote = "Remote & Link"
-    case library = "Library & Sync"
-    case themes = "Themes"
-    
+    case themes = "Slide Themes"
+    case library = "Songs & Files"
+    case remote = "Remote Control"
+
     public var id: String { rawValue }
-    
+
+    /// The sidebar, in the order a service is set up.
+    static let groups: [(title: String?, sections: [SettingsSection])] = [
+        (nil, [.check, .general]),
+        ("Sound and picture", [.audio, .video, .ndi]),
+        ("Where it goes", [.displays, .streaming, .recording]),
+        ("Slides", [.themes, .library]),
+        ("Other devices", [.remote])
+    ]
+
     public var icon: String {
         switch self {
+        case .check: return "checklist"
         case .general: return "gearshape"
-        case .video: return "film"
         case .audio: return "speaker.wave.2"
+        case .video: return "film"
+        case .ndi: return "network"
+        case .displays: return "display.2"
         case .streaming: return "antenna.radiowaves.left.and.right"
         case .recording: return "record.circle"
-        case .displays: return "display.2"
-        case .remote: return "iphone.radiowaves.left.and.right"
-        case .library: return "books.vertical"
         case .themes: return "paintpalette"
+        case .library: return "books.vertical"
+        case .remote: return "iphone"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .check: return "What's ready for the service, and what still needs you."
+        case .general: return "How AetherCast looks and behaves on this Mac."
+        case .audio: return "The sound that goes to your stream and recording."
+        case .video: return "Picture size and quality for streaming and recording."
+        case .ndi: return "Cameras and video over your network, including NDI|HX cameras."
+        case .displays: return "The projector and the stage screen."
+        case .streaming: return "Where your live stream goes."
+        case .recording: return "Where recordings are saved."
+        case .themes: return "The logo, and the normal look of your slides."
+        case .library: return "Share songs between computers, and move services between them."
+        case .remote: return "Control the service from a phone, Stream Deck or another computer."
         }
     }
 }

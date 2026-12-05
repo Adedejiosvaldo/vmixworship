@@ -125,7 +125,7 @@ public struct MultiviewInputTile: View {
     
     public var body: some View {
         Button(action: {
-            appState.previewInputIndex = input.channelIndex
+            appState.selectPreviewInput(input.channelIndex)
         }) {
             ZStack(alignment: .bottomLeading) {
                 Color(white: 0.06)
@@ -189,10 +189,10 @@ public struct MultiviewInputTile: View {
         .buttonStyle(.plain)
         .contextMenu {
             Button("Cue to Preview") {
-                appState.previewInputIndex = input.channelIndex
+                appState.selectPreviewInput(input.channelIndex)
             }
             Button("Cut to Program") {
-                appState.programInputIndex = input.channelIndex
+                appState.selectProgramInput(input.channelIndex)
             }
         }
     }

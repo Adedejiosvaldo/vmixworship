@@ -2,8 +2,13 @@ import Foundation
 import CoreVideo
 import AVFoundation
 
-/// NDI® network video, loaded at runtime from the free NDI runtime (install "NDI Tools" from ndi.video).
+/// NDI® network video, loaded at runtime from NDI's free library (`downloadURL`), which installs
+/// to /usr/local/lib. NDI Tools alone isn't enough: its copy is private to its own apps.
 /// The app runs normally without it; NDI features just stay unavailable.
+///
+/// Receiving covers NDI|HX (HX1, HX2 and HX3) as well as full NDI: the library decodes H.264 and
+/// H.265 itself and hands over ordinary frames. Sending is full NDI only. Sending HX needs
+/// NDI's paid Advanced SDK licence.
 ///
 /// Struct layouts follow Processing.NDI.Lib.h (NDI SDK 5/6, 64-bit). They are written as raw
 /// bytes at fixed offsets because Swift doesn't guarantee C struct layout.
@@ -13,7 +18,15 @@ final class NDIRuntime: @unchecked Sendable {
     
     let isAvailable: Bool
     let loadedPath: String?
-    
+    /// e.g. "6.3.2.0"
+    let version: String?
+
+    static let downloadURL = URL(string: "http://ndi.link/NDIRedistV6Apple")!
+    static let websiteURL = URL(string: "https://ndi.video")!
+    static let trademark = "NDI® is a registered trademark of Vizrt NDI AB."
+
+    private typealias VersionFn = @convention(c) () -> UnsafePointer<CChar>?
+    private typealias ConnectionsFn = @convention(c) (OpaquePointer) -> Int32
     private typealias InitFn = @convention(c) () -> Bool
     private typealias SendCreateFn = @convention(c) (UnsafeRawPointer) -> OpaquePointer?
     private typealias SendVideoFn = @convention(c) (OpaquePointer, UnsafeRawPointer) -> Void
@@ -35,6 +48,8 @@ final class NDIRuntime: @unchecked Sendable {
     private var recvCreate: RecvCreateFn?
     private var recvCapture: RecvCaptureFn?
     private var recvFreeVideo: RecvFreeVideoFn?
+    private var recvFreeAudio: RecvFreeVideoFn?
+    private var recvConnections: ConnectionsFn?
     private var recvDestroy: DestroyFn?
     
     private init() {
@@ -65,10 +80,16 @@ final class NDIRuntime: @unchecked Sendable {
         recvCreate = load("NDIlib_recv_create_v3", as: RecvCreateFn.self)
         recvCapture = load("NDIlib_recv_capture_v2", as: RecvCaptureFn.self)
         recvFreeVideo = load("NDIlib_recv_free_video_v2", as: RecvFreeVideoFn.self)
+        recvFreeAudio = load("NDIlib_recv_free_audio_v2", as: RecvFreeVideoFn.self)
+        recvConnections = load("NDIlib_recv_get_no_connections", as: ConnectionsFn.self)
         recvDestroy = load("NDIlib_recv_destroy", as: DestroyFn.self)
         
         isAvailable = initialize?() == true && sendCreate != nil && recvCreate != nil && findCreate != nil
         loadedPath = isAvailable ? path : nil
+        // "NDI SDK APPLE 12:49:04 Apr 13 2026 6.3.2.0" → "6.3.2.0"
+        version = isAvailable ? load("NDIlib_version", as: VersionFn.self)?().flatMap {
+            String(cString: $0).split(separator: " ").last.map(String.init)
+        } : nil
     }
     
     // MARK: Constants
@@ -82,6 +103,7 @@ final class NDIRuntime: @unchecked Sendable {
     private static let frameFormatProgressive: Int32 = 1
     private static let timecodeSynthesize = Int64.max
     private static let frameTypeVideo: Int32 = 1
+    private static let frameTypeAudio: Int32 = 2
     private static let colorFormatBGRXBGRA: Int32 = 0
     private static let bandwidthHighest: Int32 = 100
     
@@ -149,12 +171,18 @@ final class NDIRuntime: @unchecked Sendable {
     
     // MARK: Finding and receiving
     
-    func makeFinder() -> OpaquePointer? {
+    /// `extraAddresses`: comma-separated IP addresses to ask directly, for networks that block discovery.
+    func makeFinder(extraAddresses: String = "") -> OpaquePointer? {
         guard isAvailable, let findCreate else { return nil }
-        // NDIlib_find_create_t: show_local_sources @0, p_groups @8, p_extra_ips @16 (24 bytes)
-        var raw = [UInt8](repeating: 0, count: 24)
-        raw.withUnsafeMutableBytes { $0.storeBytes(of: true, toByteOffset: 0, as: Bool.self) }
-        return raw.withUnsafeBytes { findCreate($0.baseAddress!) }
+        return extraAddresses.withCString { addresses in
+            // NDIlib_find_create_t: show_local_sources @0, p_groups @8, p_extra_ips @16 (24 bytes)
+            var raw = [UInt8](repeating: 0, count: 24)
+            raw.withUnsafeMutableBytes { p in
+                p.storeBytes(of: true, toByteOffset: 0, as: Bool.self)
+                if !extraAddresses.isEmpty { p.storeBytes(of: addresses, toByteOffset: 16, as: UnsafePointer<CChar>.self) }
+            }
+            return raw.withUnsafeBytes { findCreate($0.baseAddress!) }
+        }
     }
     
     func currentSources(_ finder: OpaquePointer) -> [String] {
@@ -188,20 +216,62 @@ final class NDIRuntime: @unchecked Sendable {
         }
     }
     
-    /// Waits up to `timeoutMs` for a video frame and copies it into a new pixel buffer.
-    func captureVideo(_ receiver: OpaquePointer, timeoutMs: UInt32) -> CVPixelBuffer? {
+    enum Frame {
+        case video(CVPixelBuffer)
+        case audio(AVAudioPCMBuffer)
+    }
+
+    func isConnected(_ receiver: OpaquePointer) -> Bool { (recvConnections?(receiver) ?? 0) > 0 }
+
+    /// Waits up to `timeoutMs` for a picture or some sound, and copies it.
+    func capture(_ receiver: OpaquePointer, timeoutMs: UInt32) -> Frame? {
         guard let recvCapture, let recvFreeVideo else { return nil }
-        var frame = [UInt8](repeating: 0, count: 72)
-        let type = frame.withUnsafeMutableBytes { recvCapture(receiver, $0.baseAddress, nil, nil, timeoutMs) }
-        guard type == Self.frameTypeVideo else { return nil }
-        defer { frame.withUnsafeBytes { recvFreeVideo(receiver, $0.baseAddress!) } }
-        
+        var video = [UInt8](repeating: 0, count: 72), audio = [UInt8](repeating: 0, count: 56)
+        let wantsAudio = recvFreeAudio != nil
+        let type = video.withUnsafeMutableBytes { v in
+            audio.withUnsafeMutableBytes { a in
+                recvCapture(receiver, v.baseAddress, wantsAudio ? a.baseAddress : nil, nil, timeoutMs)
+            }
+        }
+        switch type {
+        case Self.frameTypeVideo:
+            defer { video.withUnsafeBytes { recvFreeVideo(receiver, $0.baseAddress!) } }
+            return Self.copyVideo(video).map(Frame.video)
+        case Self.frameTypeAudio:
+            defer { audio.withUnsafeBytes { recvFreeAudio?(receiver, $0.baseAddress!) } }
+            return Self.copyAudio(audio).map(Frame.audio)
+        default:
+            return nil
+        }
+    }
+
+    private static func copyAudio(_ frame: [UInt8]) -> AVAudioPCMBuffer? {
+        frame.withUnsafeBytes { p in
+            // NDIlib_audio_frame_v2_t: planar floats, one block per channel
+            let rate = p.load(fromByteOffset: 0, as: Int32.self)
+            let channels = Int(p.load(fromByteOffset: 4, as: Int32.self))
+            let frames = Int(p.load(fromByteOffset: 8, as: Int32.self))
+            let stride = Int(p.load(fromByteOffset: 32, as: Int32.self))
+            guard rate > 0, channels > 0, frames > 0, stride >= frames * 4,
+                  let data = p.load(fromByteOffset: 24, as: UnsafeRawPointer?.self),
+                  let format = AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: AVAudioChannelCount(min(2, channels))),
+                  let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)),
+                  let out = buffer.floatChannelData else { return nil }
+            buffer.frameLength = buffer.frameCapacity
+            // NDI's full level is +4 dBu, with 20 dB of headroom above it, so 1.0 is not its maximum.
+            // Passed through as is, which is how other NDI software treats it.
+            for c in 0..<Int(format.channelCount) { memcpy(out[c], data + c * stride, frames * 4) }
+            return buffer
+        }
+    }
+
+    private static func copyVideo(_ frame: [UInt8]) -> CVPixelBuffer? {
         return frame.withUnsafeBytes { p -> CVPixelBuffer? in
             let width = Int(p.load(fromByteOffset: 0, as: Int32.self))
             let height = Int(p.load(fromByteOffset: 4, as: Int32.self))
             let fourCC = p.load(fromByteOffset: 8, as: UInt32.self)
             let stride = Int(p.load(fromByteOffset: 48, as: Int32.self))
-            guard width > 0, height > 0, fourCC == Self.fourCCBGRA || fourCC == Self.fourCCBGRX,
+            guard width > 0, height > 0, fourCC == fourCCBGRA || fourCC == fourCCBGRX,
                   let data = p.load(fromByteOffset: 40, as: UnsafeRawPointer?.self) else { return nil }
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA,
@@ -222,34 +292,91 @@ final class NDIRuntime: @unchecked Sendable {
     func destroyReceiver(_ receiver: OpaquePointer) { recvDestroy?(receiver) }
 }
 
-/// Receives one NDI source on a background thread into a FrameSource.
+/// Receives one NDI or NDI|HX source on a background thread: pictures into a FrameSource,
+/// sound into each mixer channel that uses it.
 final class NDIReceiver: @unchecked Sendable {
+    struct Status: Equatable {
+        var isConnected = false
+        var width = 0, height = 0, fps = 0
+        var hasAudio = false
+    }
+
     let source = FrameSource()
     private let name: String
-    private var thread: Thread?
     private let lock = NSLock()
     private var running = false
-    
+    private var targets: [LiveAudioBuffer] = []
+    private var currentStatus = Status()
+    private var converter: AVAudioConverter?
+
     init(sourceName: String) { self.name = sourceName }
-    
+
+    var status: Status { lock.lock(); defer { lock.unlock() }; return currentStatus }
+    func setAudioTargets(_ buffers: [LiveAudioBuffer]) { lock.lock(); targets = buffers; lock.unlock() }
+
     func start() {
         lock.lock(); running = true; lock.unlock()
         let thread = Thread { [self] in
             let runtime = NDIRuntime.shared
             guard let receiver = runtime.makeReceiver(source: name) else { return }
+            var frames = 0, hasAudio = false, size = (0, 0), windowStart = Date()
             while isRunning {
-                if let frame = runtime.captureVideo(receiver, timeoutMs: 500) { source.update(frame) }
+                autoreleasepool {
+                    switch runtime.capture(receiver, timeoutMs: 500) {
+                    case .video(let buffer):
+                        source.update(buffer)
+                        frames += 1
+                        size = (CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer))
+                    case .audio(let buffer):
+                        hasAudio = true
+                        deliver(buffer)
+                    case nil:
+                        break
+                    }
+                }
+                let elapsed = Date().timeIntervalSince(windowStart)
+                if elapsed >= 1 {
+                    let new = Status(isConnected: runtime.isConnected(receiver), width: size.0, height: size.1,
+                                     fps: Int((Double(frames) / elapsed).rounded()), hasAudio: hasAudio)
+                    lock.lock(); currentStatus = new; lock.unlock()
+                    frames = 0; hasAudio = false; windowStart = Date()
+                }
             }
             runtime.destroyReceiver(receiver)
         }
         thread.name = "aethercast.ndi.\(name)"
         thread.qualityOfService = .userInteractive
         thread.start()
-        self.thread = thread
     }
-    
+
+    private func deliver(_ buffer: AVAudioPCMBuffer) {
+        lock.lock(); let targets = self.targets; lock.unlock()
+        guard !targets.isEmpty, let sound = at48kHz(buffer), let data = sound.floatChannelData else { return }
+        for target in targets {
+            target.write(frames: Int(sound.frameLength), channels: Int(sound.format.channelCount)) { data[$0][$1] }
+        }
+    }
+
+    private func at48kHz(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        let rate = LiveAudioBuffer.sampleRate
+        guard buffer.format.sampleRate != rate else { return buffer }
+        if converter?.inputFormat != buffer.format {
+            converter = AVAudioFormat(standardFormatWithSampleRate: rate, channels: buffer.format.channelCount)
+                .flatMap { AVAudioConverter(from: buffer.format, to: $0) }
+        }
+        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * rate / buffer.format.sampleRate) + 64
+        guard let converter, let out = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: capacity) else { return nil }
+        nonisolated(unsafe) var pending: AVAudioPCMBuffer? = buffer
+        converter.convert(to: out, error: nil) { _, status in
+            defer { pending = nil }
+            status.pointee = pending == nil ? .noDataNow : .haveData
+            return pending
+        }
+        return out.frameLength > 0 ? out : nil
+    }
+
     private var isRunning: Bool { lock.lock(); defer { lock.unlock() }; return running }
-    
+
     func stop() { lock.lock(); running = false; lock.unlock() }
 }
 
