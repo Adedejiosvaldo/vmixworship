@@ -1,11 +1,15 @@
 // All landing-page copy in one place. Every claim here was checked against the apps.
 
 /**
- * Where each installer downloads from. The code repository is private, so a link
- * to its releases is a 404 for visitors: use a public address. While a value is
- * null, the page says the download is coming soon and shows no button.
+ * Where each installer downloads from: the latest release of the (public) code
+ * repository. Each release attaches copies with these fixed names (release.yml).
+ * While a value is null, the page says the download is coming soon and shows no button.
  */
-export const downloads: { mac: string | null; windows: string | null } = { mac: null, windows: null };
+const RELEASES = 'https://github.com/Adedejiosvaldo/vmixworship/releases/latest/download';
+export const downloads: { mac: string | null; windows: string | null } = {
+  mac: `${RELEASES}/AetherCast-Mac.dmg`,
+  windows: `${RELEASES}/AetherCast-Windows.exe`,
+};
 
 export const themes = [
   { id: 'mendedGold', name: 'Mended in Gold', alt: 'Psalm 147:3 in white on black pottery joined with gold seams' },

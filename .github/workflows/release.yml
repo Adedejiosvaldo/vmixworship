@@ -175,6 +175,15 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Copies with fixed names, for the website
+        working-directory: dist
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        # .../releases/latest/download/AetherCast-Windows.exe always gives the newest version.
+        run: |
+          cp "AetherCast-Studio-$VERSION-Windows-x64-setup.exe" AetherCast-Windows.exe
+          cp "AetherCast-Studio-$VERSION-macOS-AppleSilicon.dmg" AetherCast-Mac.dmg
+
       - name: Checksums
         working-directory: dist
         run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt

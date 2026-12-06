@@ -185,3 +185,10 @@ swift run AetherCast
 swift test
 ```
 All unit tests verify Scripture parsing, Fusion Engine state updates, Switcher bus cuts, and Audio Follow Video muting.
+
+## Licence
+
+AetherCast is open source under the [MIT licence](LICENSE). The bundled songs are
+public-domain hymns and the bundled Bibles are public-domain translations.
+NDI® is a registered trademark of Vizrt NDI AB; AetherCast uses NDI's own runtime
+when you install it and doesn't include any of it.

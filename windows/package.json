@@ -1,6 +1,7 @@
 {
   "name": "aethercast-studio",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "version": "1.0.0",
   "description": "AetherCast Studio for Windows - live switcher and church presentation in one lightweight app (Tauri)",
