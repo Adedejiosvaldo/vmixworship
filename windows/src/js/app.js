@@ -8,7 +8,7 @@ import {
   backToCamera, drawPresent, initPresent, isStreamShowingPresentation, nextSlide, prevSlide, renderPresentation,
   setSchedule, takeCued, toggleBlack, toggleClear, undoScheduleRemoval,
 } from './present.js';
-import { formatDuration } from './render.js';
+import { formatDuration, setSlideVideoAudio } from './render.js';
 import { initStage, tickStageUi } from './stage-ui.js';
 import {
   drawMeters, drawSwitcher, forgetUndo, initSwitcherUi, renderAudio, renderBusPanel, renderInputs, renderTally, saveLive, syncPgmStatus, undoRemoval,
@@ -393,6 +393,8 @@ async function start() {
     if (what === 'settings') renderInputs();
   });
 
+  // A video in the order of service is heard through the mixer (room, stream and recording).
+  setSlideVideoAudio((el) => mixer.addSlideVideo(el));
   await initSwitcherUi({ sw, mixer, outputs, saved: await loadData('live', null) });
   await initPresent({ sw });
   initStage({ openStageWindow: () => toggleOutput('stage') });

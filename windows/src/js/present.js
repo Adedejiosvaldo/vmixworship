@@ -8,7 +8,7 @@ import {
 } from './render.js';
 import { defaultSongs, isUuid, searchSongs, songId, songToSlides, uid } from './songs.js';
 import { nowIso } from './interchange.js';
-import { saveMedia } from './media.js';
+import { importVideo, saveMedia } from './media.js';
 import { ARTWORKS, artwork, artworkInfo, artworkStyle, newVersion } from './artwork.js';
 import { notice, notify, pres, pushPres, saveSettings, settings } from './store.js';
 import { Input } from './switcher.js';
@@ -57,6 +57,7 @@ const KIND = {
   deck: { name: 'Slides', glyph: 'slides' },
   countdown: { name: 'Countdown', glyph: 'timer' },
   media: { name: 'Media', glyph: 'photo' },
+  video: { name: 'Video', glyph: 'video' },
 };
 
 function themeFor(kind) {
@@ -164,6 +165,18 @@ function countdownItem(entry) {
   };
 }
 
+/** A video that plays once, with sound, when it goes live (Mac .feature slide). */
+function videoItem(entry) {
+  return {
+    key: `video:${entry.id}`,
+    kind: 'video',
+    title: entry.title || 'Video',
+    subtitle: 'Video',
+    slides: [{ label: entry.title || 'Video', title: entry.title || 'Video', text: '', video: entry.media, type: 'video' }],
+    scheduleId: entry.id,
+  };
+}
+
 function itemFromSchedule(entry) {
   if (!entry) return null;
   if (entry.type === 'song') {
@@ -174,6 +187,7 @@ function itemFromSchedule(entry) {
   if (entry.type === 'text') return textItem(entry);
   if (entry.type === 'deck') return deckItem(entry);
   if (entry.type === 'countdown') return countdownItem(entry);
+  if (entry.type === 'video' && entry.media) return videoItem(entry);
   return null;
 }
 
@@ -667,21 +681,14 @@ function addToSchedule(entry, { cueIt = true } = {}) {
   return full;
 }
 
-function addVideo() {
-  if (!sw) return;
-  const pick = $('filePick');
-  pick.accept = 'video/*';
-  pick.onchange = async () => {
-    const file = pick.files[0];
-    pick.value = '';
-    if (!file) return;
-    const input = new Input({ type: 'video' });
-    input.attachFile(file);
-    sw.add(input);
-    sw.setPreview(input.id);
-    toast(`${input.name} is ready in the Switcher’s Preview`);
-  };
-  pick.click();
+/** Mac addVideo: a video in the order of service plays once, with sound. */
+async function addVideo() {
+  try {
+    const v = await importVideo('Choose a video to play from the service (it plays once, with sound)');
+    if (v) addToSchedule({ type: 'video', title: v.title, media: v.name });
+  } catch (e) {
+    toast(`Couldn’t add the video: ${e.message || e}`, true);
+  }
 }
 
 function saveSchedule() {
@@ -1111,17 +1118,32 @@ function mediaDock(body) {
     mediaLibrary = lib;
     renderDock();
   }));
-  row.append(pic);
+  // Mac Import…: your own pictures and videos, as backgrounds. Videos loop, muted.
+  const vid = el('button', 'btn', [icon('plus'), 'Add Video…']);
+  vid.addEventListener('click', async () => {
+    try {
+      const v = await importVideo('Choose a video background (it loops, without sound)');
+      if (!v) return;
+      const lib = await loadData('media-library', []);
+      lib.push({ id: uid(), name: v.title, video: v.name });
+      saveData('media-library', lib);
+      mediaLibrary = lib;
+      renderDock();
+    } catch (e) {
+      toast(`Couldn’t add the video: ${e.message || e}`, true);
+    }
+  });
+  row.append(pic, vid);
   bar.append(row);
   const grid = el('div', 'thumbs');
   const all = [...ARTWORKS.map((a) => ({ id: `art-${a.id}`, name: a.title, bg: currentArt(a.id), art: true })),
-    ...BACKGROUNDS.map((b) => ({ id: b.id, name: b.name, bg: b.id })), ...mediaLibrary.map((m) => ({ id: m.id, name: m.name, bg: { image: m.image }, own: m }))];
+    ...BACKGROUNDS.map((b) => ({ id: b.id, name: b.name, bg: b.id })), ...mediaLibrary.map((m) => ({ id: m.id, name: m.name, bg: m.video ? { video: m.video } : { image: m.image }, own: m }))];
   for (const m of all) {
     const c = el('canvas');
     c.width = 320;
     c.height = 180;
     drawBackground(c.getContext('2d'), 320, 180, m.bg, m.art ? 40 : 6);
-    if (m.own) setTimeout(() => drawBackground(c.getContext('2d'), 320, 180, m.bg, 6), 250);
+    if (m.own) for (const ms of [250, 800, 2000]) setTimeout(() => drawBackground(c.getContext('2d'), 320, 180, m.bg, 6), ms);
     const sel = cued?.item.kind === 'media' && cued.item.key === `media:${m.id}`;
     const cell = el('div', `thumb${sel ? ' sel' : ''}`, [c, el('div', 'cap', m.art ? [m.name, el('span', 'kind', 'Art')] : m.name)]);
     const item = { key: `media:${m.id}`, kind: 'media', title: m.name, subtitle: '', bg: m.bg, slides: [{ label: m.name, title: m.name, text: '', type: 'media' }] };
@@ -1466,13 +1488,14 @@ async function editEntry(entry, newKind) {
   else if (draft.type === 'deck') wordsText = draft.slides.map((s) => s.text || '').join('\n\n');
   else if (draft.type === 'countdown') wordsText = draft.text ?? 'We’ll begin shortly';
   else if (draft.type === 'scripture') wordsText = (draft.verses || []).map((v) => `${v.verse}  ${v.text}`).join('\n\n');
-  const wordsEditable = draft.type !== 'scripture';
+  const wordsEditable = draft.type !== 'scripture' && draft.type !== 'video';
   const result = await itemEditor({
     title: draft.title || draft.ref || entryTitle(draft),
     words: wordsText,
     wordsEditable,
-    wordsHint: draft.type === 'countdown' ? 'Words under the clock' : draft.type === 'scripture' ? `${draft.translation || ''} · one verse per slide` : 'A blank line starts a new slide',
+    wordsHint: draft.type === 'video' ? 'Plays once, with sound, when it goes live' : draft.type === 'countdown' ? 'Words under the clock' : draft.type === 'scripture' ? `${draft.translation || ''} · one verse per slide` : 'A blank line starts a new slide',
     kindKey: kind === 'scripture' ? 'scripture' : 'other',
+    lookEditable: draft.type !== 'video',
     look: { bg: draft.bg, style: draft.style },
     makeItem: (title, words, look) => {
       const d = applyDraft(draft, title, words, look);

@@ -145,3 +145,24 @@ pub async fn media_load(app: AppHandle, name: String) -> Result<Response, String
     let path = media_path(&app, &name)?;
     fs::read(path).map(Response::new).map_err(|_| format!("Missing slide image {name}"))
 }
+
+/// Copies a file the operator chose (a video) into the media store, without
+/// passing its bytes through the page.
+#[tauri::command]
+pub async fn media_import(app: AppHandle, path: String, name: String) -> Result<(), String> {
+    let dest = media_path(&app, &name)?;
+    if let Some(dir) = dest.parent() {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    fs::copy(&path, &dest).map(|_| ()).map_err(|e| format!("Couldn't copy {path}: {e}"))
+}
+
+/// Where a stored media file is on disk, for the asset protocol (videos stream from it).
+#[tauri::command]
+pub fn media_file(app: AppHandle, name: String) -> Result<String, String> {
+    let path = media_path(&app, &name)?;
+    if !path.exists() {
+        return Err(format!("Missing media {name}"));
+    }
+    Ok(path.to_string_lossy().into_owned())
+}

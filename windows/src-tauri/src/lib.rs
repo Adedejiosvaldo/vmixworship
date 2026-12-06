@@ -568,6 +568,8 @@ pub fn run() {
             files::file_mtime,
             files::media_save,
             files::media_load,
+            files::media_import,
+            files::media_file,
             link::link_configure,
             link::link_publish_state,
             link::link_publish_image,

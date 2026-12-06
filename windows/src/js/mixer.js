@@ -81,6 +81,29 @@ export class Mixer {
     return ch;
   }
 
+  /**
+   * Sound of a video in the order of service. It plays in the room (the speakers) and,
+   * through Main, on the stream and recording. While "Listen" is on, the room hears it
+   * through Main instead, so it isn't doubled.
+   */
+  addSlideVideo(el, name = 'Slide Video') {
+    this.ensure();
+    // One strip for every slide video.
+    const existing = this.channels.find((c) => c.slideVideo);
+    if (existing) {
+      this.ctx.createMediaElementSource(el).connect(existing.gain);
+      return existing;
+    }
+    const ch = { id: uid(), kind: 'media', name, inputId: null, vol: 1, mute: false, afv: false, level: -Infinity, peak: -Infinity, slideVideo: true };
+    this.wire(ch, this.ctx.createMediaElementSource(el));
+    ch.room = this.ctx.createGain();
+    ch.gain.connect(ch.room).connect(this.ctx.destination);
+    this.channels.push(ch);
+    this.applyMaster();
+    this.onChange();
+    return ch;
+  }
+
   remove(id) {
     const ch = this.channels.find((c) => c.id === id);
     if (!ch) return;
@@ -99,6 +122,7 @@ export class Mixer {
     const t = this.ctx.currentTime;
     this.masterGain.gain.setTargetAtTime(this.master.mute ? 0 : this.master.vol, t, 0.02);
     this.monitorGain.gain.setTargetAtTime(this.master.monitor ? 1 : 0, t, 0.02);
+    for (const ch of this.channels) ch.room?.gain.setTargetAtTime(this.master.monitor ? 0 : 1, t, 0.02);
   }
 
   /** Called every frame with the inputs currently on air (program + incoming transition). */

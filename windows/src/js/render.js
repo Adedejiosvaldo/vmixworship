@@ -2,7 +2,7 @@
 // of the Mac app's SlideCanvas, SyntheticGenerators, WorshipBackgrounds and
 // BroadcastLowerThirdView. Used by the projector window, the switcher's program
 // feed and every preview, so what the operator sees is exactly what goes out.
-import { bitmapNow } from './media.js';
+import { bitmapNow, videoUrl } from './media.js';
 import { ARTWORKS, artworkInfo, drawArtwork, drawWordShade } from './artwork.js';
 
 export { ARTWORKS };
@@ -31,6 +31,7 @@ const LEGACY_BG = { ocean: 'deepOceanWaves', dawn: 'sunriseCross', ember: 'ember
 export function bgName(bg) {
   if (!bg) return 'Default';
   if (typeof bg === 'object' && bg.art) return artworkInfo(bg.art)?.title || 'Art';
+  if (typeof bg === 'object' && bg.video) return 'Your video';
   if (typeof bg === 'object') return bg.image ? 'Your picture' : bg.color ? 'Solid colour' : 'Background';
   if (bg === 'black') return 'Black';
   return BACKGROUNDS.find((b) => b.id === (LEGACY_BG[bg] || bg))?.name || 'Background';
@@ -339,9 +340,16 @@ const PATTERNS = {
 };
 
 /** Draw `bg` (a background id, { image }, { color } or 'black') filling the w×h area. t = seconds. */
-export function drawBackground(ctx, w, h, bg, t, mirror = false) {
+export function drawBackground(ctx, w, h, bg, t, mirror = false, live = false) {
   if (bg && typeof bg === 'object' && bg.art) {
     drawArtwork(ctx, w, h, bg, t, mirror);
+    return;
+  }
+  if (bg && typeof bg === 'object' && bg.video) {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, w, h);
+    const el = videoFrame(bg.video, live ? 'loop' : 'still');
+    if (el) drawCover(ctx, el, 0, 0, w, h, el.videoWidth, el.videoHeight);
     return;
   }
   ctx.save();
@@ -422,7 +430,85 @@ export function drawContain(ctx, src, x, y, w, h, sw, sh) {
 }
 
 /** Imported slide image (PDF / PowerPoint page), letterboxed on black. Returns true if drawn. */
-export function drawSlideMedia(ctx, w, h, slide, alpha = 1) {
+// ------------------------------------------------------------------ videos
+
+// Slide videos ("feature" items, Mac .feature): play once with sound from when the slide
+// went live, then hold the last frame. Video backgrounds (Mac .video) loop, muted.
+// Still in thumbnails and Preview: a frame from near the start.
+const videos = new Map(); // `${mode}:${name}` -> { el, used, since }
+let videoAudio = null;
+/** The main window routes a live slide video's sound through the mixer; other windows stay muted. */
+export function setSlideVideoAudio(fn) { videoAudio = fn; }
+
+function videoFor(name, mode) {
+  const key = `${mode}:${name}`;
+  let v = videos.get(key);
+  if (!v) {
+    const el = document.createElement('video');
+    el.crossOrigin = 'anonymous';
+    el.playsInline = true;
+    el.preload = 'auto';
+    el.loop = mode === 'loop';
+    el.muted = mode !== 'live' || !videoAudio;
+    v = { el, used: 0, since: null, mode };
+    videos.set(key, v);
+    videoUrl(name).then((url) => {
+      if (!url) return;
+      el.src = url;
+      if (mode === 'still') el.addEventListener('loadedmetadata', () => { el.currentTime = Math.min(0.5, (el.duration || 1) / 3); }, { once: true });
+    }).catch(() => {});
+    if (mode === 'live' && videoAudio) videoAudio(el, name);
+  }
+  v.used = performance.now();
+  return v;
+}
+
+if (typeof window !== 'undefined') {
+  // Videos nobody has drawn for a moment stop playing.
+  setInterval(() => {
+    const now = performance.now();
+    for (const v of videos.values()) {
+      if (now - v.used > 400 && !v.el.paused) {
+        v.el.pause();
+        v.since = null;
+      }
+    }
+  }, 250);
+}
+
+/** The frame to draw for a stored video, or null while it loads. `since` (ms) = live from then. */
+function videoFrame(name, mode, since) {
+  const v = videoFor(name, mode);
+  const el = v.el;
+  if (mode === 'live' && v.since !== since && el.readyState >= 1) {
+    // Every window starts it from the moment it went live, so they stay together.
+    v.since = since;
+    const at = Math.max(0, (Date.now() - since) / 1000);
+    el.currentTime = Number.isFinite(el.duration) ? Math.min(at, Math.max(0, el.duration - 0.05)) : at;
+    if (!Number.isFinite(el.duration) || at < el.duration) el.play().catch(() => {});
+  } else if (mode === 'loop' && el.paused && el.readyState >= 2) {
+    el.play().catch(() => {});
+  }
+  return el.readyState >= 2 && el.videoWidth ? el : null;
+}
+
+/** True when a slide fills the screen itself (imported page or video): no dimming. */
+export function isFullBleed(slide) {
+  return Boolean(slide?.media || slide?.video);
+}
+
+export function drawSlideMedia(ctx, w, h, slide, alpha = 1, since) {
+  if (slide?.video) {
+    if (alpha <= 0) return true;
+    const el = videoFrame(slide.video, since != null ? 'live' : 'still', since);
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, w, h);
+    if (el) drawContain(ctx, el, 0, 0, w, h, el.videoWidth, el.videoHeight);
+    ctx.restore();
+    return true;
+  }
   const img = slide?.media ? bitmapNow(slide.media) : null;
   if (!img || alpha <= 0) return false;
   ctx.save();
@@ -584,8 +670,8 @@ export function drawSlide(ctx, w, h, slide, { bg, style, t = 0, showText = true,
   const st = normalizeStyle(slide?.style ?? style);
   const art = !!(back && typeof back === 'object' && back.art);
   // The art sits on the right. Words on the right swap sides with it.
-  drawBackground(ctx, w, h, back, t, art && st.align === 'right');
-  const hasMedia = drawSlideMedia(ctx, w, h, slide, alpha);
+  drawBackground(ctx, w, h, back, t, art && st.align === 'right', since != null);
+  const hasMedia = drawSlideMedia(ctx, w, h, slide, alpha, since);
   const words = showText && (slide?.text || slide?.header || slide?.footer);
   if (art) {
     // Art is dimmed only behind the words.

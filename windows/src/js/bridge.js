@@ -31,6 +31,11 @@ export function listen(event, handler) {
   return Promise.resolve(() => {});
 }
 
+/** A URL the page can stream a file on disk from (Tauri asset protocol). */
+export function fileSrc(path) {
+  return T.core.convertFileSrc(path);
+}
+
 let versionPromise;
 /** The app's version (from tauri.conf.json). */
 export function appVersion() {
@@ -142,6 +147,15 @@ async function mock(cmd, args = {}) {
     }
     case 'file_mtime':
       return null;
+    case 'media_import': {
+      const f = picked.get(args.path);
+      if (!f) throw new Error('File not found');
+      const cache = await caches.open('aethercast-media');
+      await cache.put(`/media/${args.name}`, new Response(f, { headers: { 'content-type': f.type || 'video/mp4' } }));
+      return null;
+    }
+    case 'cpu_usage':
+      return 0;
     default:
       throw new Error(`no mock for ${cmd}`);
   }
