@@ -10,6 +10,7 @@ import {
 } from './present.js';
 import { formatDuration, setSlideVideoAudio } from './render.js';
 import { drawMultiview, isMultiviewOpen, openMultiview } from './multiview.js';
+import { GpuCompositor } from './gpu.js';
 import { initStage, tickStageUi } from './stage-ui.js';
 import {
   drawMeters, drawSwitcher, forgetUndo, initSwitcherUi, renderAudio, renderBusPanel, renderInputs, renderTally, saveLive, syncPgmStatus, undoRemoval,
@@ -29,7 +30,10 @@ const $ = (id) => document.getElementById(id);
 
 const sw = new Switcher();
 const mixer = new Mixer();
-const programOut = document.createElement('canvas'); // full-resolution program feed
+// Full-resolution program feed: composited on the GPU when it can be (gpu.js).
+let programOut = document.createElement('canvas');
+let gpu = null;
+let outCtx = null;
 const outputs = new Outputs(() => programOut, () => mixer.stream, () => settings);
 const ticker = new Worker('js/ticker-worker.js');
 let resLabel = '720p30';
@@ -55,7 +59,29 @@ function showTab(name) {
 
 // ------------------------------------------------------------------ main loop
 
-const outCtx = programOut.getContext('2d');
+/** Program canvas: WebGL 2 unless it's off or unavailable, then Canvas 2D. */
+function setupProgramCanvas(useGpu) {
+  const c = document.createElement('canvas');
+  c.width = programOut.width;
+  c.height = programOut.height;
+  gpu = null;
+  outCtx = null;
+  if (useGpu) {
+    try {
+      gpu = new GpuCompositor(c);
+    } catch (e) {
+      console.warn('GPU compositing unavailable', e);
+      gpu = null;
+    }
+  }
+  if (!gpu) outCtx = c.getContext('2d');
+  programOut = c;
+}
+
+/** What draws Program, for Settings. */
+export function graphicsInfo() {
+  return gpu ? { gpu: true, renderer: gpu.renderer } : { gpu: false, renderer: settings.gpu === false ? 'Off' : 'Not available' };
+}
 let frame = 0;
 let fpsCount = 0;
 let fps = 0;
@@ -68,7 +94,13 @@ function loop() {
   const t = (now - t0) / 1000;
   const env = { pres };
   sw.tick(now);
-  sw.renderProgram(outCtx, programOut.width, programOut.height, t, env);
+  if (gpu && !gpu.ok) {
+    // The graphics card reset (driver update, sleep): carry on without it.
+    setupProgramCanvas(false);
+    notice('Graphics card reset: Program is now drawn without it', 6000);
+  }
+  if (gpu) gpu.render(sw, t, env);
+  else sw.renderProgram(outCtx, programOut.width, programOut.height, t, env);
   if (page === 'switcher') drawSwitcher(t, env, programOut);
   drawPresent(t, programOut, page === 'presentation');
   if (isMultiviewOpen()) drawMultiview(t, env, programOut, resLabel);
@@ -381,6 +413,7 @@ async function start() {
     if (look.stage) Object.assign(pres.stage, look.stage, { timer: { ...pres.stage.timer, ...(look.stage.timer || {}), running: false, accumulated: look.stage.timer?.running ? 0 : look.stage.timer?.accumulated || 0 } });
   }
   applyResolution();
+  setupProgramCanvas(settings.gpu !== false);
   syncSetupTitle();
 
   sw.onChange = (what) => {
@@ -400,7 +433,7 @@ async function start() {
   await initSwitcherUi({ sw, mixer, outputs, saved: await loadData('live', null) });
   await initPresent({ sw });
   initStage({ openStageWindow: () => toggleOutput('stage') });
-  initSettingsUi({ sw, mixer, outputs, applyResolution, openOutput: toggleOutput, openOutputs, ticker });
+  initSettingsUi({ sw, mixer, outputs, applyResolution, openOutput: toggleOutput, openOutputs, ticker, graphicsInfo });
   const linkStatus = await initLink({
     sw,
     outputs,

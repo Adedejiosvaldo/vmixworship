@@ -191,6 +191,16 @@ const BUILD = {
         row('Bitrate', 'Higher looks better but needs a faster upload. 4500 kbps suits 720p; 6000 suits 1080p.',
           select([[2500, '2500 kbps'], [3500, '3500 kbps'], [4500, '4500 kbps'], [6000, '6000 kbps'], [8000, '8000 kbps']], settings.bitrate, (v) => { settings.bitrate = Number(v); saveSettings(); })),
       ]),
+      group('Graphics', [
+        row('Use the graphics card', (() => {
+          const g = ctx.graphicsInfo?.();
+          return g?.gpu ? `Program is mixed on ${g.renderer}.` : `Program is mixed by the processor (${g?.renderer || 'unknown'}).`;
+        })(), sw(settings.gpu !== false, (on) => {
+          settings.gpu = on;
+          saveSettings();
+          toast('This applies the next time AetherCast opens.');
+        })),
+      ], 'Mixing on the graphics card leaves the processor free for cameras and the stream. Turn it off only if Program shows glitches.'),
     ];
   },
 
