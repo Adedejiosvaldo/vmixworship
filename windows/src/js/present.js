@@ -1,140 +1,275 @@
-// Present workspace: service order, song library, Bible lookup, slide grid,
-// and the on-screen controls (clear, black, background, text style, outputs).
+// Presentation page — the Mac app's PresentationView: Order of Service, the
+// resource dock (Bible / Songs / Media / Flyers), "On the projector" over
+// "Preview", and the stream strip. Cue in Preview, check it, press Go Live.
 import { invoke, loadData, saveData } from './bridge.js';
-import { CANONICAL_BOOKS, formatReference, parseReference } from './bible-ref.js';
-import { BACKGROUNDS, FONTS, drawBackground, drawProjector } from './render.js';
-import { defaultSongs, isUuid, searchSongs, sectionBadge, songId, songToSlides, uid } from './songs.js';
+import { CANONICAL_BOOKS, parseReference, resolveBook } from './bible-ref.js';
+import {
+  BACKGROUNDS, DEFAULT_STYLE, FONTS, bgName, drawBackground, drawProjector, drawSlide, formatDuration, normalizeStyle, timerValue,
+} from './render.js';
+import { defaultSongs, isUuid, searchSongs, songId, songToSlides, uid } from './songs.js';
 import { nowIso } from './interchange.js';
-import { mediaUrl } from './media.js';
-import { notify, pres, pushPres, saveSettings, settings } from './store.js';
+import { saveMedia } from './media.js';
+import { notice, notify, pres, pushPres, saveSettings, settings } from './store.js';
+import { Input } from './switcher.js';
+import {
+  confirmSheet, el, icon, popMenu, promptSheet, segmented, sheet, splitter, toast,
+} from './ui.js';
+import { pauseTimer, resetTimer, setStageMessage, startTimer } from './stage-ui.js';
 
 const $ = (id) => document.getElementById(id);
-const el = (tag, cls, text) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text != null) e.textContent = text;
-  return e;
-};
 
+export const SEND_MODES = [
+  { id: 'both', label: 'Projector + Stream' },
+  { id: 'foh', label: 'Projector Only' },
+  { id: 'stream', label: 'Stream Only' },
+];
+
+let sw = null; // the switcher (for Back to Camera, the stream strip, the Slides input)
 let songs = [];
 let deletedSongs = []; // [{ id, at }] so a shared library doesn't bring deleted songs back
 let schedule = [];
+let flyers = []; // [{ id, name, media }]
 const libraryListeners = new Set();
 let slideForwarder = null; // set while following a linked desk
-let books = CANONICAL_BOOKS.map((name) => ({ name }));
+let books = CANONICAL_BOOKS.map((name) => ({ name, chapters: 150 }));
+let translations = ['KJV'];
 let translation = 'KJV';
 
-let current = null; // item shown in the slide grid: { key, title, meta, slides, scheduleId }
-let live = null; // item on screen
-let liveIndex = -1;
-let bibleSel = null; // { query, verses }
+let cued = null; // { item, index } — Preview
+let live = null; // { item, index } — On the projector
+let removedEntry = null; // { entry, index } for Ctrl+Z
+let lastVideoId = null; // the camera Program came from, for Back to Camera
+let dockTab = 'bible';
 
-let toast = () => {};
+// Bible dock state
+const bible = { book: 'Genesis', chapter: 1, verses: [], sel: new Set(), anchor: null, find: '', found: null };
+let songQuery = '';
+let songSel = null;
 
 // ------------------------------------------------------------------ items
 
-function songItem(song, scheduleId) {
+const KIND = {
+  song: { name: 'Song', glyph: 'music' },
+  scripture: { name: 'Scripture', glyph: 'book' },
+  text: { name: 'Slides', glyph: 'slides' },
+  sermon: { name: 'Sermon', glyph: 'sermon' },
+  deck: { name: 'Slides', glyph: 'slides' },
+  countdown: { name: 'Countdown', glyph: 'timer' },
+  media: { name: 'Media', glyph: 'photo' },
+};
+
+function themeFor(kind) {
+  const key = kind === 'song' ? 'song' : kind === 'scripture' ? 'scripture' : 'other';
+  const t = settings.themes?.[key] || {};
+  return { bg: t.bg || (key === 'scripture' ? 'goldenGlory' : 'celestialNebula'), style: normalizeStyle(t.style) };
+}
+
+/** Background and words for an item: its own look, else the theme for its kind. */
+export function lookFor(item) {
+  const theme = themeFor(item?.kind);
+  return { bg: item?.bg ?? theme.bg, style: item?.style ? normalizeStyle(item.style) : theme.style };
+}
+
+function songItem(song, entry) {
+  const footer = [song.author, song.ccli && `CCLI ${song.ccli}`].filter(Boolean).join(' • ');
   return {
     key: `song:${song.id}`,
     kind: 'song',
     title: song.title,
-    meta: [song.author, song.key && `Key ${song.key}`, song.ccli && `CCLI ${song.ccli}`].filter(Boolean).join(' · '),
-    slides: songToSlides(song, Number(settings.lines) || 4),
-    scheduleId,
+    subtitle: song.author || '',
+    songId: song.id,
+    slides: songToSlides(song, Number(settings.lines) || 4).map((s) => ({ label: s.label, title: s.label, text: s.text, footer, type: 'song' })),
+    scheduleId: entry?.id,
+    bg: entry?.bg,
+    style: entry?.style,
   };
 }
 
-function scriptureItem(entry, scheduleId) {
+function verseRef(v) {
+  return `${v.book} ${v.chapter}:${v.verse}`;
+}
+
+/** "John 3:16-18" for a run of verses (or a list when they jump). */
+export function citation(verses) {
+  if (!verses.length) return '';
+  const a = verses[0];
+  const b = verses[verses.length - 1];
+  if (verses.length === 1) return verseRef(a);
+  if (a.book === b.book && a.chapter === b.chapter) {
+    const contiguous = verses.every((v, i) => i === 0 || v.verse === verses[i - 1].verse + 1);
+    return contiguous ? `${a.book} ${a.chapter}:${a.verse}-${b.verse}` : `${a.book} ${a.chapter}:${verses.map((v) => v.verse).join(',')}`;
+  }
+  return `${verseRef(a)} – ${verseRef(b)}`;
+}
+
+function scriptureItem(entry) {
+  const tr = entry.translation || translation;
   return {
-    key: `bible:${entry.ref}:${entry.translation}`,
+    key: `bible:${entry.ref}:${tr}`,
     kind: 'scripture',
-    title: entry.ref,
-    meta: entry.translation,
+    title: entry.ref || citation(entry.verses),
+    subtitle: tr,
     slides: entry.verses.map((v) => ({
-      label: `v${v.verse}`,
-      text: v.text,
-      ref: `${v.book} ${v.chapter}:${v.verse} ${entry.translation}`,
+      label: verseRef(v), title: verseRef(v), header: verseRef(v), text: v.text, footer: tr, ref: `${verseRef(v)} ${tr}`, type: 'scripture',
     })),
-    scheduleId,
+    scheduleId: entry.id,
+    bg: entry.bg,
+    style: entry.style,
+    verses: entry.verses,
+    translation: tr,
   };
 }
 
-function textItem(entry, scheduleId) {
+function textItem(entry) {
+  const sermon = entry.sermon;
   return {
     key: `text:${entry.id}`,
-    kind: 'text',
+    kind: sermon ? 'sermon' : 'text',
     title: entry.title,
-    meta: 'Text slides',
-    slides: entry.slides.map((t, i) => ({ label: `Slide ${i + 1}`, text: t })),
-    scheduleId,
+    subtitle: '',
+    slides: entry.slides.map((t, i) => ({
+      label: `Slide ${i + 1}`, title: `Slide ${i + 1}`, text: t, header: sermon ? entry.title : undefined, type: sermon ? 'sermon' : 'text',
+    })),
+    scheduleId: entry.id,
+    bg: entry.bg,
+    style: entry.style,
   };
 }
 
-function deckItem(entry, scheduleId) {
+function deckItem(entry) {
   return {
     key: `deck:${entry.id}`,
     kind: 'deck',
     title: entry.title,
-    meta: `${entry.slides.length} slide${entry.slides.length === 1 ? '' : 's'}`,
-    slides: entry.slides.map((s, i) => ({ label: s.label || `Slide ${i + 1}`, text: s.text || '', media: s.media })),
-    scheduleId,
+    subtitle: '',
+    slides: entry.slides.map((s, i) => ({ label: s.label || `Slide ${i + 1}`, title: s.label || `Slide ${i + 1}`, text: s.text || '', media: s.media, type: 'deck' })),
+    scheduleId: entry.id,
+    bg: entry.bg,
+    style: entry.style,
+  };
+}
+
+function countdownItem(entry) {
+  const m = Number(entry.minutes) || 5;
+  return {
+    key: `countdown:${entry.id}`,
+    kind: 'countdown',
+    title: entry.title || `${m} Minute Countdown`,
+    subtitle: '',
+    slides: [{ label: 'Countdown', title: 'Countdown', text: entry.text ?? 'We’ll begin shortly', countdown: m * 60, type: 'countdown' }],
+    scheduleId: entry.id,
+    bg: entry.bg,
+    style: entry.style,
   };
 }
 
 function itemFromSchedule(entry) {
+  if (!entry) return null;
   if (entry.type === 'song') {
     const song = songs.find((s) => s.id === entry.songId);
-    return song ? songItem(song, entry.id) : null;
+    return song ? songItem(song, entry) : null;
   }
-  if (entry.type === 'scripture') return scriptureItem(entry, entry.id);
-  if (entry.type === 'text') return textItem(entry, entry.id);
-  if (entry.type === 'deck') return deckItem(entry, entry.id);
+  if (entry.type === 'scripture') return scriptureItem(entry);
+  if (entry.type === 'text') return textItem(entry);
+  if (entry.type === 'deck') return deckItem(entry);
+  if (entry.type === 'countdown') return countdownItem(entry);
   return null;
 }
 
-// ------------------------------------------------------------------ going live
+function entryTitle(entry) {
+  if (entry.type === 'song') return songs.find((s) => s.id === entry.songId)?.title || '(missing song)';
+  if (entry.type === 'countdown') return entry.title || `${entry.minutes} Minute Countdown`;
+  return entry.title || entry.ref || '';
+}
 
-function setLive(item, index) {
+function entryKind(entry) {
+  if (entry.type === 'text' && entry.sermon) return 'sermon';
+  return entry.type;
+}
+
+const same = (a, b) => Boolean(a && b && a.key === b.key && a.scheduleId === b.scheduleId);
+const scheduleIndex = (item) => (item?.scheduleId ? schedule.findIndex((e) => e.id === item.scheduleId) : -1);
+
+// ------------------------------------------------------------------ cue / live (FusionEngine)
+
+export function cue(item, index = 0) {
+  if (!item?.slides.length) return;
+  cued = { item, index: Math.max(0, Math.min(index, item.slides.length - 1)) };
+  renderPresentation();
+}
+
+/** selectSlide: put a slide on the projector (and the Slides input). */
+function selectSlide(item, index) {
   if (!item || index < 0 || index >= item.slides.length) return;
-  live = item;
-  liveIndex = index;
-  pres.slide = { ...item.slides[index] };
+  live = { item, index };
+  const look = lookFor(item);
+  const slide = item.slides[index];
+  pres.slide = { ...slide };
+  pres.bg = look.bg;
+  pres.style = look.style;
   pres.itemTitle = item.title;
+  pres.since = Date.now();
   pres.clear = false;
+  pres.black = false;
+  pres.logoOn = false;
   pres.next = nextSlideInfo();
+  // Preview follows along, one step ahead (like the Mac's cued slide).
+  if (same(cued?.item, item)) cued = { item, index: Math.min(index + 1, item.slides.length - 1) };
   pushPres();
-  renderSlides();
-  renderSchedule();
-  syncToggles();
+  renderPresentation();
   notify('slide');
 }
 
 function nextSlideInfo() {
   if (!live) return null;
-  if (liveIndex + 1 < live.slides.length) return live.slides[liveIndex + 1];
-  const next = nextScheduleItem();
+  const { item, index } = live;
+  if (index + 1 < item.slides.length) return item.slides[index + 1];
+  const next = itemFromSchedule(schedule[scheduleIndex(item) + 1]);
   if (next?.slides.length) return { ...next.slides[0], label: `${next.title} · ${next.slides[0].label}` };
   return null;
 }
 
-function nextScheduleItem() {
-  if (!live?.scheduleId) return null;
-  const i = schedule.findIndex((e) => e.id === live.scheduleId);
-  for (let j = i + 1; j < schedule.length; j++) {
-    const item = itemFromSchedule(schedule[j]);
-    if (item?.slides.length) return item;
+/** Return on the Presentation page: whatever is in Preview goes live. */
+export function takeCued() {
+  if (slideForwarder) return;
+  if (!cued) return;
+  const lowerThird = cued.item.kind === 'scripture' && settings.scriptureSendMode === 'lowerThird';
+  selectSlide(cued.item, cued.index);
+  if (lowerThird) {
+    if (programIsSlides()) returnToVideo(true);
+    else setLowerThird(true);
+  } else {
+    setLowerThird(false);
+    showSlidesOnProgram();
   }
-  return null;
 }
 
-function prevScheduleItem() {
-  if (!live?.scheduleId) return null;
-  const i = schedule.findIndex((e) => e.id === live.scheduleId);
-  for (let j = i - 1; j >= 0; j--) {
-    const item = itemFromSchedule(schedule[j]);
-    if (item?.slides.length) return item;
+export function nextSlide() {
+  if (slideForwarder) return slideForwarder('slide.next');
+  if (!live) {
+    if (cued) takeCued();
+    return;
   }
-  return null;
+  const { item, index } = live;
+  if (index + 1 < item.slides.length) return selectSlide(item, index + 1);
+  const next = itemFromSchedule(schedule[scheduleIndex(item) + 1]);
+  if (next?.slides.length) selectSlide(next, 0);
+}
+
+export function prevSlide() {
+  if (slideForwarder) return slideForwarder('slide.prev');
+  if (!live) return;
+  const { item, index } = live;
+  if (index > 0) return selectSlide(item, index - 1);
+  const i = scheduleIndex(item);
+  const prev = i > 0 ? itemFromSchedule(schedule[i - 1]) : null;
+  if (prev?.slides.length) selectSlide(prev, prev.slides.length - 1);
+}
+
+function stepCued(d) {
+  if (!cued) return;
+  const i = cued.index + d;
+  if (i >= 0 && i < cued.item.slides.length) cue(cued.item, i);
 }
 
 /** While following a linked desk, slide keys drive the lead desk instead. */
@@ -142,161 +277,347 @@ export function setSlideForwarder(fn) {
   slideForwarder = fn;
 }
 
-export function nextSlide() {
-  if (slideForwarder) return slideForwarder('slide.next');
-  // Nothing live yet: start the item that's open.
-  if (!live || (current && live.key !== current.key && liveIndex < 0)) {
-    if (current?.slides.length) setLive(current, 0);
-    return;
-  }
-  if (liveIndex + 1 < live.slides.length) return setLive(live, liveIndex + 1);
-  const next = nextScheduleItem();
-  if (next) {
-    current = next;
-    setLive(next, 0);
-  }
-}
-
-export function prevSlide() {
-  if (slideForwarder) return slideForwarder('slide.prev');
-  if (!live) return;
-  if (liveIndex > 0) return setLive(live, liveIndex - 1);
-  const prev = prevScheduleItem();
-  if (prev) {
-    current = prev;
-    setLive(prev, prev.slides.length - 1);
-  }
-}
-
 export function toggleClear(force) {
   pres.clear = force ?? !pres.clear;
   pushPres();
-  syncToggles();
+  renderPresentation();
+  notify('pres');
 }
 
 export function toggleBlack(force) {
   pres.black = force ?? !pres.black;
   pushPres();
-  syncToggles();
+  renderPresentation();
+  notify('pres');
 }
 
-function syncToggles() {
-  $('btnClearText').setAttribute('aria-pressed', String(pres.clear));
-  $('btnBlack').setAttribute('aria-pressed', String(pres.black));
-  for (const b of $('modeSeg').children) b.setAttribute('aria-pressed', String(b.dataset.mode === pres.mode));
-  $('nextPreview').textContent = pres.next ? `${pres.next.label ? pres.next.label + ' — ' : ''}${pres.next.text}` : '—';
+export function toggleLogo(force) {
+  pres.logoOn = force ?? !pres.logoOn;
+  pushPres();
+  renderPresentation();
+  notify('pres');
 }
 
-function openItem(item) {
-  current = item;
-  renderSlides();
-  renderSchedule();
+export function setSendMode(mode) {
+  pres.mode = mode;
+  pushPres();
+  renderPresentation();
+  notify('pres');
 }
 
-// ------------------------------------------------------------------ rendering
+// ------------------------------------------------------------------ switcher hand-off (AppState)
 
-function renderSlides() {
-  const grid = $('slideGrid');
-  if (!current) return;
-  $('itemTitle').textContent = current.title;
-  $('itemMeta').textContent = current.meta || '';
-  grid.replaceChildren();
-  const isLive = live && live.key === current.key && live.scheduleId === current.scheduleId;
-  current.slides.forEach((s, i) => {
-    const b = el('button', 'slide');
-    if (isLive && i === liveIndex) b.classList.add('live');
-    if (isLive && i === liveIndex + 1) b.classList.add('cued');
-    const head = el('div', 'sl-head');
-    head.append(el('span', 'sl-badge', current.kind === 'song' ? sectionBadge(s.label) : current.kind === 'scripture' ? s.label : String(i + 1)));
-    head.append(el('span', null, current.kind === 'song' ? s.label : ''));
-    head.append(el('span', 'sl-n', String(i + 1)));
-    b.append(head);
-    if (s.media) {
-      const img = el('img', 'sl-img');
-      img.alt = s.label;
-      mediaUrl(s.media).then((url) => { img.src = url; });
-      b.append(img);
-    }
-    if (s.text || !s.media) b.append(el('div', 'sl-text', s.text));
-    b.addEventListener('click', () => setLive(current, i));
-    grid.append(b);
-  });
-  if (!current.slides.length) grid.append(el('div', 'empty', 'This item has no slides.'));
-  grid.querySelector('.slide.live')?.scrollIntoView({ block: 'nearest' });
+const slidesInput = () => sw?.inputs.find((i) => i.type === 'slides') || null;
+const programIsSlides = () => sw?.get(sw.pgm)?.type === 'slides';
+function lowerThirdOn() {
+  return Boolean(sw?.overlays.find((o) => o.id === 'lyrics')?.on);
+}
+function setLowerThird(on) {
+  if (!sw) return;
+  if (lowerThirdOn() !== on) sw.toggleOverlay('lyrics', on);
 }
 
-function renderSongs() {
-  const list = $('songList');
-  list.replaceChildren();
-  const found = searchSongs(songs, $('songSearch').value);
-  for (const song of found) {
-    const li = el('li');
-    if (current?.key === `song:${song.id}`) li.classList.add('sel');
-    const main = el('div', 'li-main');
-    main.append(el('div', 'li-title', song.title), el('div', 'li-sub', song.author || ''));
-    const act = el('div', 'li-act');
-    const add = el('button', null, '+');
-    add.title = 'Add to service';
-    add.addEventListener('click', (e) => {
-      e.stopPropagation();
-      addToSchedule({ type: 'song', songId: song.id });
-      toast(`Added “${song.title}” to the service`);
-    });
-    const edit = el('button', null, 'Edit');
-    edit.addEventListener('click', (e) => {
-      e.stopPropagation();
-      editSong(song);
-    });
-    act.append(edit, add);
-    li.append(main, act);
-    li.addEventListener('click', () => {
-      openItem(songItem(song));
-      renderSongs();
-    });
-    li.addEventListener('dblclick', () => setLive(current, 0));
-    list.append(li);
+/** True while the stream shows presentation content: full-screen slides or a lower third. */
+export function isStreamShowingPresentation() {
+  return programIsSlides() || (lowerThirdOn() && Boolean(live));
+}
+
+function returnVideoInput() {
+  if (!sw) return null;
+  const pgm = sw.get(sw.pgm);
+  if (pgm && pgm.type !== 'slides') return pgm;
+  const last = sw.get(lastVideoId);
+  if (last && last.type !== 'slides') return last;
+  const pvw = sw.get(sw.pvw);
+  if (pvw && pvw.type !== 'slides') return pvw;
+  return sw.inputs.find((i) => i.type !== 'slides') || null;
+}
+
+/** Cut Program to the slides, remembering the camera so Back to Camera is one click. */
+export function showSlidesOnProgram() {
+  if (!sw) return;
+  const prevPvw = sw.pvw;
+  const current = sw.get(sw.pgm);
+  if (current && current.type !== 'slides') lastVideoId = current.id;
+  let slides = slidesInput();
+  if (!slides) {
+    slides = sw.add(new Input({ type: 'slides', name: 'Slides' }));
+    sw.onChange('inputs');
   }
-  if (!found.length) list.append(el('li', 'empty-list', songs.length ? 'No songs match.' : 'No songs yet. Click New to add one.'));
+  if (sw.pgm !== slides.id) sw.cut(slides.id);
+  // Never leave Preview on the slides input we just took; restore what was there.
+  if (sw.get(sw.pvw)?.type === 'slides' || sw.pvw === sw.pgm) {
+    const back = sw.get(prevPvw);
+    if (back && back.id !== sw.pgm && back.type !== 'slides') sw.setPreview(back.id);
+    else {
+      const v = returnVideoInput();
+      if (v) sw.setPreview(v.id);
+    }
+  }
+  renderPresentation();
+}
+
+function returnToVideo(keepLowerThird = false) {
+  const target = returnVideoInput();
+  if (target && sw.pgm !== target.id) {
+    const slides = sw.pgm;
+    sw.cut(target.id);
+    if (sw.pvw === target.id || !sw.pvw) sw.setPreview(slides);
+  }
+  setLowerThird(keepLowerThird);
+  renderPresentation();
+}
+
+/** "I'm done with the words": stream back to the last camera, lower third off. */
+export function backToCamera() {
+  if (!isStreamShowingPresentation()) return false;
+  returnToVideo(false);
+  return true;
+}
+
+function takeInputLive(id) {
+  if (sw.get(id)?.type === 'slides') return showSlidesOnProgram();
+  lastVideoId = id;
+  sw.cut(id);
+  renderPresentation();
+}
+
+function applyScriptureSendMode(mode) {
+  settings.scriptureSendMode = mode;
+  saveSettings();
+  if (live?.item.kind !== 'scripture') return;
+  if (mode === 'lowerThird') returnToVideo(true);
+  else {
+    setLowerThird(false);
+    showSlidesOnProgram();
+  }
+}
+
+// ------------------------------------------------------------------ page layout
+
+function build(page) {
+  page.replaceChildren();
+  const bar = el('div', 'pres-bar');
+  bar.id = 'presBar';
+  const body = el('div', 'pres-body');
+
+  const sched = el('div', 'sched');
+  sched.id = 'schedCol';
+  const split1 = el('div', 'split');
+  const dock = el('div', 'dock');
+  dock.id = 'dock';
+  const split2 = el('div', 'split');
+  const right = el('div', 'right-col');
+  right.id = 'rightCol';
+  const livePane = el('div', 'live-pane');
+  livePane.id = 'livePane';
+  const vsplit = el('div', 'vsplit');
+  const prevPane = el('div', 'prev-pane');
+  prevPane.id = 'prevPane';
+  right.append(livePane, vsplit, prevPane);
+  body.append(sched, split1, dock, split2, right);
+
+  const strip = el('div', 'busstrip');
+  strip.id = 'busStrip';
+  page.append(bar, body, strip);
+
+  splitter(split1, sched, { min: 210, max: 360 });
+  splitter(split2, right, { min: 340, max: 600, invert: true });
+  splitter(vsplit, livePane, { axis: 'y', min: 220, max: 600 });
+
+  buildPanes();
+  buildStrip();
+  buildDock();
+}
+
+// ------------------------------------------------------------------ toolbar
+
+function renderBar() {
+  const bar = $('presBar');
+  if (!bar) return;
+  bar.replaceChildren();
+  const now = el('div', `now${live ? ' on' : ''}`);
+  now.append(icon('live', 'live-ic'));
+  if (live && pres.slide) {
+    now.append(el('span', 'ttl', live.item.title), el('span', 'sub', live.item.slides[live.index]?.title || ''));
+  } else if (pres.slide && slideForwarder) {
+    now.append(el('span', 'ttl', pres.itemTitle || 'Following'), el('span', 'sub', pres.slide.label || ''));
+  } else now.append(el('span', 'none', 'Nothing on the projector'));
+  bar.append(now, el('span', 'vr'));
+
+  // Next item in the order of service
+  const i = live ? scheduleIndex(live.item) : -1;
+  let nextIdx = i + 1;
+  while (nextIdx < schedule.length && !itemFromSchedule(schedule[nextIdx])?.slides.length) nextIdx++;
+  const nextEntry = schedule[nextIdx];
+  if (nextEntry) {
+    const nextItem = itemFromSchedule(nextEntry);
+    const inPreview = same(cued?.item, nextItem);
+    const b = el('button', `next-btn${inPreview ? ' ready' : ''}`, [
+      el('span', 'lbl', inPreview ? 'In Preview' : 'Next'), icon(KIND[entryKind(nextEntry)]?.glyph || 'slides'), el('span', 't', entryTitle(nextEntry)),
+    ]);
+    b.title = inPreview ? 'In Preview: press Go Live to show it' : 'Put the next item in Preview';
+    b.addEventListener('click', () => cue(nextItem, 0));
+    bar.append(b);
+  }
+  bar.append(el('span', 'flex'));
+
+  // Sermon timer
+  const t = pres.stage.timer;
+  const v = timerValue(t);
+  const over = t.countDown && v < 0;
+  const warn = t.countDown && v >= 0 && v < 5 * 60000 && (t.running || t.accumulated > 0);
+  const started = t.running || t.accumulated > 0;
+  const sermon = el('div', `sermon${over ? ' over' : ''}`);
+  const run = el('button', `run${t.running ? ' on' : ''}${warn ? ' warn' : ''}${over ? ' over' : ''}`, [
+    icon(t.running ? 'pause' : 'play'), el('span', 'st', t.running ? 'Running' : started ? 'Paused' : t.title || 'Sermon'), el('span', 'tm', formatDuration(v)),
+  ]);
+  run.id = 'sermonRun';
+  run.title = t.running ? 'Pause the sermon timer' : 'Start the sermon timer';
+  run.addEventListener('click', () => { (t.running ? pauseTimer : startTimer)(); renderBar(); });
+  const menu = el('button', 'menu', icon('chevDown', 'chev'));
+  menu.addEventListener('click', () => popMenu(menu, [
+    ...[15, 20, 25, 30, 40, 45, 60].map((m) => ({
+      label: `${m} minutes`, checked: t.durationMs === m * 60000,
+      action: () => { Object.assign(t, { durationMs: m * 60000, countDown: true, accumulated: 0, running: false }); pushPres(); renderBar(); },
+    })),
+    '-',
+    { label: 'Add 5 Minutes', action: () => { t.durationMs += 5 * 60000; pushPres(); renderBar(); } },
+    { label: 'Reset', action: () => { resetTimer(); renderBar(); } },
+  ]));
+  sermon.append(run, menu);
+  bar.append(sermon);
+
+  const black = el('button', `btn${pres.black ? ' live on-now' : ''}`, pres.black ? 'Blackout On' : 'Blackout');
+  black.title = 'Black out the projector (Ctrl+K)';
+  black.addEventListener('click', () => toggleBlack());
+  const more = el('button', 'btn', ['More', icon('chevDown', 'chev')]);
+  more.addEventListener('click', () => popMenu(more, [
+    { label: pres.clear ? 'Show Text' : 'Hide Text', hint: 'Ctrl+Shift+C', action: () => toggleClear() },
+    { label: pres.logoOn ? 'Hide Logo' : 'Show Logo', action: () => toggleLogo() },
+    { label: 'Send Slides To', sub: SEND_MODES.map((m) => ({ label: m.label, checked: pres.mode === m.id, action: () => setSendMode(m.id) })) },
+    '-',
+    { label: 'Stage Message…', action: async () => {
+      const text = await promptSheet({ title: 'Stage Message', message: 'Shown on the stage screen for the people up front. Leave empty to clear it.', value: pres.stage.message, ok: 'Send' });
+      if (text != null) setStageMessage(text.trim());
+    } },
+  ]));
+  bar.append(black, more, el('span', 'vr'));
+
+  if (isStreamShowingPresentation()) {
+    const target = returnVideoInput();
+    const back = el('button', 'btn', [icon('video'), `Back to ${target?.name || 'Camera'}`]);
+    back.title = 'Stream back to the camera (Esc)';
+    back.disabled = !target;
+    back.addEventListener('click', backToCamera);
+    bar.append(back);
+  } else {
+    const pgm = sw?.get(sw.pgm);
+    const sign = el('span', 'cam-sign');
+    if (sw?.ftb.on) {
+      sign.classList.add('ftb');
+      sign.append(icon('video'), 'Faded to Black');
+    } else if (pgm) {
+      sign.classList.add('on');
+      sign.append(icon('video'), `On ${pgm.name}`);
+    } else sign.append(icon('video'), 'No Camera');
+    bar.append(sign);
+  }
+  const go = el('button', `btn selected go-live`, 'Go Live');
+  go.title = 'Show what is in Preview (Enter)';
+  go.disabled = !cued || Boolean(slideForwarder);
+  go.addEventListener('click', takeCued);
+  bar.append(go);
+}
+
+// ------------------------------------------------------------------ order of service
+
+function addMenuItems() {
+  return [
+    { label: 'Song…', action: () => showDock('songs', true) },
+    { label: 'Scripture…', action: () => showDock('bible', true) },
+    { label: 'New Slides…', action: () => editEntry(null, 'text') },
+    { label: 'Sermon Deck…', action: () => editEntry(null, 'sermon') },
+    { label: 'Video…', action: addVideo },
+    { label: 'Countdown', sub: [1, 2, 3, 5, 10, 15].map((m) => ({ label: `${m} min`, action: () => addToSchedule({ type: 'countdown', minutes: m }) })) },
+  ];
 }
 
 function renderSchedule() {
-  const list = $('scheduleList');
-  list.replaceChildren();
+  const col = $('schedCol');
+  if (!col) return;
+  col.replaceChildren();
+  const head = el('div', 'pane-head');
+  const add = el('button', 'menu-btn', [el('span', 'plus', '+'), 'Add', icon('chevDown', 'chev')]);
+  add.addEventListener('click', () => popMenu(add, addMenuItems()));
+  head.append(el('span', 'ttl', 'Order of Service'), el('span', 'cnt', schedule.length ? String(schedule.length) : ''), el('span', 'sp'), add);
+  col.append(head);
+
+  if (!schedule.length) {
+    const build = el('div', 'build', [el('h3', null, 'Build this service'), el('p', null, 'Add what happens, in order. You can change it any time.')]);
+    const choices = [
+      ['music', 'Song', 'Lyrics from your library', () => showDock('songs', true)],
+      ['book', 'Scripture', 'A reading, verse by verse', () => showDock('bible', true)],
+      ['slides', 'Slides', 'Announcements and words', () => editEntry(null, 'text')],
+      ['sermon', 'Sermon deck', 'Points for the message', () => editEntry(null, 'sermon')],
+      ['video', 'Video', 'A clip from a file', addVideo],
+      ['timer', 'Countdown', 'Before the service starts', (b) => popMenu(b, [1, 2, 3, 5, 10, 15].map((m) => ({ label: `${m} min`, action: () => addToSchedule({ type: 'countdown', minutes: m }) })))],
+    ];
+    for (const [glyph, title, detail, fn] of choices) {
+      const b = el('button', 'choice', [el('span', 'ic', icon(glyph)), el('div', null, [el('div', 'tt', title), el('div', 'dt', detail)]), icon('chevRight', 'chev')]);
+      b.addEventListener('click', () => fn(b));
+      build.append(b);
+    }
+    col.append(build);
+    return;
+  }
+
+  const list = el('div', 'list');
   schedule.forEach((entry, idx) => {
-    const li = el('li');
-    if (current?.scheduleId === entry.id) li.classList.add('sel');
-    if (live?.scheduleId === entry.id) li.classList.add('live-item');
-    const kind = { song: 'SONG', scripture: 'BIBLE', text: 'TEXT', deck: 'DECK' }[entry.type];
-    const song = entry.type === 'song' ? songs.find((s) => s.id === entry.songId) : null;
-    const title = song ? song.title : entry.title || entry.ref;
-    const main = el('div', 'li-main');
-    main.append(el('div', 'li-title', title || '(missing song)'));
-    li.append(el('span', 'li-kind', kind), main);
-    const act = el('div', 'li-act');
-    const up = el('button', null, '↑');
-    up.title = 'Move up';
-    up.addEventListener('click', (e) => { e.stopPropagation(); moveEntry(idx, -1); });
-    const down = el('button', null, '↓');
-    down.title = 'Move down';
-    down.addEventListener('click', (e) => { e.stopPropagation(); moveEntry(idx, 1); });
-    const del = el('button', null, '✕');
-    del.title = 'Remove';
-    del.addEventListener('click', (e) => {
-      e.stopPropagation();
-      schedule.splice(idx, 1);
+    const item = itemFromSchedule(entry);
+    const isLive = live?.item.scheduleId === entry.id;
+    const isCued = !isLive && cued?.item.scheduleId === entry.id;
+    const kind = KIND[entryKind(entry)] || KIND.text;
+    const row = el('div', `sched-row${isLive ? ' live' : isCued ? ' cued' : ''}`);
+    row.tabIndex = 0;
+    const meta = el('div', 'm', [icon(kind.glyph), `${kind.name} · ${item?.slides.length ?? 0} slide${item?.slides.length === 1 ? '' : 's'}`]);
+    row.append(el('span', 'n', String(idx + 1)), el('div', 'bd', [el('div', 't', entryTitle(entry)), meta]));
+    if (isLive) row.append(el('span', 'flag', 'Live'));
+    else if (isCued) row.append(el('span', 'flag', 'Next'));
+    row.addEventListener('click', () => item && cue(item, 0));
+    row.addEventListener('dblclick', () => {
+      if (!item) return;
+      cue(item, 0);
+      takeCued();
+    });
+    row.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      popMenu({ x: e.clientX, y: e.clientY }, [
+        { label: 'Edit…', action: () => editEntry(entry) },
+        { label: 'Duplicate', action: () => { schedule.splice(idx + 1, 0, { ...structuredClone(entry), id: uid() }); saveSchedule(); } },
+        '-',
+        { label: 'Move Up', disabled: idx === 0, action: () => moveEntry(idx, -1) },
+        { label: 'Move Down', disabled: idx === schedule.length - 1, action: () => moveEntry(idx, 1) },
+        '-',
+        { label: 'Delete', danger: true, action: () => deleteEntry(idx) },
+      ]);
+    });
+    row.draggable = true;
+    row.addEventListener('dragstart', (e) => e.dataTransfer.setData('text/x-entry', String(idx)));
+    row.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/x-entry')) e.preventDefault(); });
+    row.addEventListener('drop', (e) => {
+      const from = Number(e.dataTransfer.getData('text/x-entry'));
+      if (Number.isNaN(from) || from === idx) return;
+      const [moved] = schedule.splice(from, 1);
+      schedule.splice(idx, 0, moved);
       saveSchedule();
     });
-    act.append(up, down, del);
-    li.append(act);
-    li.addEventListener('click', () => {
-      const item = itemFromSchedule(entry);
-      if (item) openItem(item);
-    });
-    list.append(li);
+    list.append(row);
   });
-  if (!schedule.length) {
-    list.append(el('li', 'empty-list', 'Build the order of service here: add songs with “+”, passages from Bible, or text slides.'));
-  }
+  const more = el('button', 'menu-btn add-more', [el('span', 'plus', '+'), 'Add Item', icon('chevDown', 'chev')]);
+  more.addEventListener('click', () => popMenu(more, addMenuItems()));
+  list.append(more);
+  col.append(list);
 }
 
 function moveEntry(i, d) {
@@ -306,9 +627,979 @@ function moveEntry(i, d) {
   saveSchedule();
 }
 
-function addToSchedule(entry) {
-  schedule.push({ id: uid(), ...entry });
+async function deleteEntry(idx) {
+  const entry = schedule[idx];
+  if (!entry) return;
+  if (live?.item.scheduleId === entry.id) {
+    const ok = await confirmSheet({
+      title: `Delete “${entryTitle(entry)}”?`,
+      message: 'It is on the projector now. It stays on screen until you show something else.',
+      ok: 'Delete', danger: true,
+    });
+    if (!ok) return;
+  }
+  removedEntry = { entry, index: idx };
+  schedule.splice(idx, 1);
+  if (cued?.item.scheduleId === entry.id) cued = null;
   saveSchedule();
+  notice(`Deleted ${entryTitle(entry)} — Ctrl+Z to undo`, 8000);
+}
+
+/** Ctrl+Z on the Presentation page. Returns false when there is nothing to undo. */
+export function undoScheduleRemoval() {
+  if (!removedEntry) return false;
+  schedule.splice(Math.min(removedEntry.index, schedule.length), 0, removedEntry.entry);
+  notice(`Restored ${entryTitle(removedEntry.entry)}`, 3000);
+  removedEntry = null;
+  saveSchedule();
+  return true;
+}
+
+function addToSchedule(entry, { cueIt = true } = {}) {
+  const full = { id: uid(), ...entry };
+  schedule.push(full);
+  saveSchedule();
+  if (cueIt) {
+    const item = itemFromSchedule(full);
+    if (item) cue(item, 0);
+  }
+  return full;
+}
+
+function addVideo() {
+  if (!sw) return;
+  const pick = $('filePick');
+  pick.accept = 'video/*';
+  pick.onchange = async () => {
+    const file = pick.files[0];
+    pick.value = '';
+    if (!file) return;
+    const input = new Input({ type: 'video' });
+    input.attachFile(file);
+    sw.add(input);
+    sw.setPreview(input.id);
+    toast(`${input.name} is ready in the Switcher’s Preview`);
+  };
+  pick.click();
+}
+
+function saveSchedule() {
+  saveData('schedule', schedule);
+  if (live) {
+    // Keep the live item in step with edits (it may have been renamed or re-split).
+    const fresh = live.item.scheduleId ? itemFromSchedule(schedule.find((e) => e.id === live.item.scheduleId)) : null;
+    if (fresh) live = { item: fresh, index: Math.min(live.index, fresh.slides.length - 1) };
+    pres.next = nextSlideInfo();
+    pushPres();
+  }
+  if (cued?.item.scheduleId) {
+    const fresh = itemFromSchedule(schedule.find((e) => e.id === cued.item.scheduleId));
+    cued = fresh ? { item: fresh, index: Math.min(cued.index, fresh.slides.length - 1) } : null;
+  }
+  renderPresentation();
+}
+
+// ------------------------------------------------------------------ resource dock
+
+function buildDock() {
+  const dock = $('dock');
+  dock.replaceChildren();
+  const tabs = el('div', 'dock-tabs');
+  const seg = segmented([
+    { value: 'bible', label: 'Bible' }, { value: 'songs', label: 'Songs' }, { value: 'media', label: 'Media' }, { value: 'flyers', label: 'Flyers' },
+  ], dockTab, (v) => showDock(v));
+  seg.id = 'dockSeg';
+  tabs.append(seg);
+  const body = el('div', 'dock-body');
+  body.id = 'dockBody';
+  dock.append(tabs, body);
+  renderDock();
+}
+
+function showDock(tab, focus = false) {
+  dockTab = tab;
+  $('dockSeg')?.sync(tab);
+  renderDock();
+  if (focus) setTimeout(() => (tab === 'bible' ? $('refBox') : $('songFind'))?.focus(), 0);
+}
+
+function renderDock() {
+  const body = $('dockBody');
+  if (!body) return;
+  body.replaceChildren();
+  if (dockTab === 'bible') bibleDock(body);
+  else if (dockTab === 'songs') songsDock(body);
+  else if (dockTab === 'media') mediaDock(body);
+  else flyersDock(body);
+}
+
+// ---- Bible
+
+function bibleDock(body) {
+  const bar = el('div', 'inbar');
+  const row1 = el('div', 'row');
+  const trans = el('button', 'trans-btn', [translation, icon('chevDown', 'chev')]);
+  trans.addEventListener('click', () => popMenu(trans, translations.map((t) => ({
+    label: t, checked: t === translation, action: () => { translation = t; loadChapter(); renderDock(); },
+  }))));
+  const ref = el('input', 'ref-box');
+  ref.id = 'refBox';
+  ref.placeholder = 'Type a book, then Space…';
+  ref.spellcheck = false;
+  ref.value = bible.verses.length ? currentCitation() : '';
+  ref.addEventListener('keydown', onRefKey);
+  ref.addEventListener('input', () => onRefInput(ref.value));
+  const browse = el('button', 'plain-btn', 'Browse');
+  browse.addEventListener('click', () => popMenu(browse, [
+    { heading: 'Old Testament' },
+    ...books.slice(0, 39).map(bookMenu),
+    '-',
+    { heading: 'New Testament' },
+    ...books.slice(39).map(bookMenu),
+  ]));
+  row1.append(trans, ref, browse);
+  const find = el('div', 'find-box', [icon('search')]);
+  const fin = el('input');
+  fin.placeholder = 'Find words, e.g. faith hope love';
+  fin.value = bible.find;
+  fin.addEventListener('keydown', (e) => { if (e.key === 'Enter') runFind(fin.value); if (e.key === 'Escape') { fin.value = ''; runFind(''); } });
+  find.append(fin);
+  if (bible.find) {
+    const clear = el('button', 'clear', icon('xCircle'));
+    clear.addEventListener('click', () => runFind(''));
+    find.append(clear);
+  }
+  bar.append(row1, find);
+  body.append(bar);
+
+  const list = el('div', 'verses');
+  list.id = 'verseList';
+  if (bible.found) {
+    if (!bible.found.length) list.append(nothing('search', 'No verses found', `Nothing in ${translation} matches “${bible.find}”.`));
+    for (const v of bible.found) {
+      const r = el('div', 'verse wide', [el('span', 'vn', verseRef(v)), el('span', 'vt', v.text)]);
+      r.addEventListener('click', () => {
+        bible.find = '';
+        bible.found = null;
+        bible.book = v.book;
+        bible.chapter = v.chapter;
+        loadChapter([v.verse]);
+      });
+      list.append(r);
+    }
+  } else if (!bible.verses.length) {
+    list.append(nothing('book', 'Type a reference', 'For example John 3:16 or Psalm 23. Press Space to jump from the book to the chapter and verse.'));
+  } else {
+    for (const v of bible.verses) {
+      const r = el('div', `verse${bible.sel.has(v.verse) ? ' sel' : ''}`, [el('span', 'vn', String(v.verse)), el('span', 'vt', v.text)]);
+      r.dataset.v = String(v.verse);
+      r.addEventListener('click', (e) => selectVerse(v.verse, e));
+      r.addEventListener('dblclick', () => { selectVerse(v.verse, {}); takeCued(); });
+      list.append(r);
+    }
+  }
+  body.append(list);
+
+  const foot = el('div', 'foot');
+  const sel = selectedVerses();
+  const lbl = el('div', null, [
+    el('div', `sel-lbl${sel.length ? '' : ' none'}`, sel.length ? citation(sel) : 'No verse chosen'),
+    el('div', 'sel-sub', sel.length ? 'Shift-click to choose more' : 'Click a verse to put it in Preview'),
+  ]);
+  lbl.style.minWidth = '0';
+  const mode = segmented([{ value: 'full', label: 'Full Screen' }, { value: 'lowerThird', label: 'Lower Third' }],
+    settings.scriptureSendMode || 'full', (v) => { applyScriptureSendMode(v); renderDock(); });
+  foot.append(lbl, el('span', 'sp'), mode);
+  if (settings.scriptureSendMode === 'lowerThird') {
+    const ltBtn = el('button', 'btn plain', [icon('lowerThird'), icon('chevDown', 'chev')]);
+    ltBtn.title = 'Lower third style';
+    ltBtn.addEventListener('click', () => lowerThirdMenu(ltBtn));
+    foot.append(ltBtn);
+  }
+  if (sel.length) {
+    const remove = el('button', 'btn plain', 'Remove');
+    remove.title = 'Clear the selection';
+    remove.addEventListener('click', () => { bible.sel.clear(); renderDock(); });
+    foot.append(remove);
+  }
+  const add = el('button', 'btn', 'Add to Service');
+  add.disabled = !sel.length;
+  add.addEventListener('click', () => {
+    const verses = selectedVerses();
+    if (!verses.length) return;
+    addToSchedule({ type: 'scripture', ref: citation(verses), translation, verses }, { cueIt: false });
+    toast(`Added ${citation(verses)} to the service`);
+  });
+  foot.append(add);
+  body.append(foot);
+  list.querySelector('.verse.sel')?.scrollIntoView({ block: 'center' });
+}
+
+function lowerThirdMenu(anchor) {
+  const lt = pres.lowerThird;
+  const set = (patch) => { Object.assign(lt, patch); pushPres(); };
+  popMenu(anchor, [
+    { heading: 'Position' },
+    { label: 'Left', checked: lt.position === 'left', action: () => set({ position: 'left' }) },
+    { label: 'Centre', checked: lt.position !== 'left', action: () => set({ position: 'centre' }) },
+    '-',
+    { heading: 'Size' },
+    ...[['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']].map(([v, l]) => ({ label: l, checked: lt.size === v, action: () => set({ size: v }) })),
+    '-',
+    { label: 'Show Reference', checked: lt.showsReference, action: () => set({ showsReference: !lt.showsReference }) },
+    { label: 'Background', sub: [0.6, 0.75, 0.85, 1].map((o) => ({ label: `${Math.round(o * 100)}%`, checked: lt.opacity === o, action: () => set({ opacity: o }) })) },
+  ]);
+}
+
+function bookMenu(b) {
+  const n = Math.min(150, b.chapters || 1);
+  return {
+    label: b.name,
+    sub: Array.from({ length: n }, (_, i) => ({ label: `Chapter ${i + 1}`, action: () => { bible.book = b.name; bible.chapter = i + 1; loadChapter([1]); } })),
+  };
+}
+
+function nothing(glyph, title, text) {
+  return el('div', 'nothing', [el('span', 'big', icon(glyph)), el('b', null, title), el('span', null, text)]);
+}
+
+function currentCitation() {
+  const sel = selectedVerses();
+  return sel.length ? citation(sel) : `${bible.book} ${bible.chapter}`;
+}
+
+function selectedVerses() {
+  return bible.verses.filter((v) => bible.sel.has(v.verse));
+}
+
+function selectVerse(n, e) {
+  if (e.shiftKey && bible.anchor != null) {
+    const [a, b] = [Math.min(bible.anchor, n), Math.max(bible.anchor, n)];
+    bible.sel = new Set(bible.verses.filter((v) => v.verse >= a && v.verse <= b).map((v) => v.verse));
+  } else if (e.ctrlKey || e.metaKey) {
+    if (bible.sel.has(n)) bible.sel.delete(n); else bible.sel.add(n);
+    bible.anchor = n;
+  } else {
+    bible.sel = new Set([n]);
+    bible.anchor = n;
+  }
+  cueBibleSelection();
+  renderDock();
+}
+
+/** One verse cues the whole chapter at that verse; several cue just those verses. */
+function cueBibleSelection() {
+  const sel = selectedVerses();
+  if (!sel.length || !bible.verses.length) return;
+  if (sel.length === 1) {
+    const all = bible.verses;
+    const item = scriptureItem({ ref: `${bible.book} ${bible.chapter}:${all[0].verse}-${all[all.length - 1].verse}`, translation, verses: all });
+    cue(item, all.indexOf(sel[0]));
+  } else cue(scriptureItem({ ref: citation(sel), translation, verses: sel }), 0);
+}
+
+async function loadChapter(select) {
+  const verses = await invoke('bible_passage', { translation, book: bible.book, chapter: bible.chapter, start: 1, end: 999 }).catch(() => []);
+  bible.verses = verses;
+  bible.sel = new Set(select || []);
+  bible.anchor = select?.[0] ?? null;
+  if (select?.length) cueBibleSelection();
+  if (dockTab === 'bible') {
+    renderDock();
+    const ref = $('refBox');
+    if (ref && document.activeElement !== ref) ref.value = verses.length ? currentCitation() : `${bible.book} ${bible.chapter}`;
+  }
+}
+
+let refTimer;
+function onRefInput(text) {
+  clearTimeout(refTimer);
+  refTimer = setTimeout(async () => {
+    const q = parseReference(text, books.map((b) => b.name));
+    if (!q) return;
+    const changed = q.book !== bible.book || q.chapter !== bible.chapter || !bible.verses.length;
+    bible.book = q.book;
+    bible.chapter = q.chapter;
+    const hasVerse = /:\s*\d/.test(text);
+    const range = [];
+    if (hasVerse) for (let v = q.start; v <= Math.min(q.end, q.start + 200); v++) range.push(v);
+    if (changed) {
+      const verses = await invoke('bible_passage', { translation, book: q.book, chapter: q.chapter, start: 1, end: 999 }).catch(() => []);
+      bible.verses = verses;
+    }
+    bible.sel = new Set(range.filter((v) => bible.verses.some((x) => x.verse === v)));
+    bible.anchor = range[0] ?? null;
+    if (bible.sel.size) cueBibleSelection();
+    renderDockKeepingFocus();
+  }, 160);
+}
+
+function renderDockKeepingFocus() {
+  const ref = $('refBox');
+  const val = ref?.value;
+  const pos = ref?.selectionStart;
+  renderDock();
+  const r2 = $('refBox');
+  if (r2 && val != null) {
+    r2.value = val;
+    r2.focus();
+    r2.setSelectionRange(pos, pos);
+  }
+}
+
+/** Space steps book → chapter → verse; Return takes it live. */
+function onRefKey(e) {
+  const box = e.target;
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    clearTimeout(refTimer);
+    const q = parseReference(box.value, books.map((b) => b.name));
+    if (!q) return;
+    (async () => {
+      bible.book = q.book;
+      bible.chapter = q.chapter;
+      bible.verses = await invoke('bible_passage', { translation, book: q.book, chapter: q.chapter, start: 1, end: 999 }).catch(() => []);
+      const hasVerse = /:\s*\d/.test(box.value);
+      const pick = [];
+      for (let v = hasVerse ? q.start : 1; v <= (hasVerse ? q.end : 1); v++) pick.push(v);
+      bible.sel = new Set(pick);
+      bible.anchor = pick[0];
+      cueBibleSelection();
+      takeCued();
+      renderDock();
+    })();
+    return;
+  }
+  if (e.key === ' ') {
+    const v = box.value;
+    // "joh" + Space → "John "; "John 3" + Space → "John 3:"
+    if (/^\s*\d?\s*[a-z][a-z .]*$/i.test(v.trim()) && !/\d\s*$/.test(v.replace(/^\s*\d\s*/, ''))) {
+      const book = resolveBook(v.trim(), books.map((b) => b.name));
+      if (book) {
+        e.preventDefault();
+        box.value = `${book} `;
+      }
+    } else if (/\s\d+$/.test(v) && !v.includes(':')) {
+      e.preventDefault();
+      box.value = `${v}:`;
+    }
+  }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const cur = bible.anchor ?? 0;
+    const idx = bible.verses.findIndex((x) => x.verse === cur);
+    const next = bible.verses[Math.max(0, Math.min(bible.verses.length - 1, idx + (e.key === 'ArrowDown' ? 1 : -1)))];
+    if (next) {
+      selectVerse(next.verse, {});
+      $('refBox')?.focus();
+    }
+  }
+}
+
+async function runFind(text) {
+  bible.find = text.trim();
+  bible.found = bible.find ? await invoke('bible_search', { translation, text: bible.find, limit: 100 }).catch(() => []) : null;
+  renderDock();
+}
+
+// ---- Songs
+
+function songsDock(body) {
+  const bar = el('div', 'inbar');
+  const row = el('div', 'row');
+  const find = el('div', 'find-box', [icon('search')]);
+  find.style.flex = '1';
+  const fin = el('input');
+  fin.id = 'songFind';
+  fin.placeholder = 'Find a song by title, words or author';
+  fin.value = songQuery;
+  fin.addEventListener('input', () => {
+    songQuery = fin.value;
+    renderSongList();
+  });
+  find.append(fin);
+  const add = el('button', 'btn', [icon('plus'), 'New Song']);
+  add.addEventListener('click', () => editSong(null));
+  row.append(find, add);
+  bar.append(row);
+  const list = el('div', 'lib-list');
+  list.id = 'songList';
+  const foot = el('div', 'foot');
+  foot.id = 'songFoot';
+  body.append(bar, list, foot);
+  renderSongList();
+}
+
+function renderSongList() {
+  const list = $('songList');
+  if (!list) return;
+  list.replaceChildren();
+  const found = searchSongs(songs, songQuery);
+  for (const song of found) {
+    const first = String(song.lyrics || '').split('\n').map((l) => l.trim()).find((l) => l && !/^(verse|chorus|bridge|pre-?chorus|tag|intro|outro)\b/i.test(l)) || '';
+    const r = el('div', `lib-row${songSel === song.id ? ' sel' : ''}`, [
+      icon('music'),
+      el('div', 'bd', [el('div', 't', song.title), el('div', 'm', [song.author, song.ccli && `CCLI ${song.ccli}`].filter(Boolean).join(' · ')), el('div', 'first', first)]),
+    ]);
+    r.addEventListener('click', () => {
+      songSel = song.id;
+      cue(songItem(song), 0);
+      renderSongList();
+    });
+    r.addEventListener('dblclick', () => {
+      cue(songItem(song), 0);
+      takeCued();
+    });
+    r.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      popMenu({ x: e.clientX, y: e.clientY }, [
+        { label: 'Add to Service', action: () => addSongToService(song) },
+        { label: 'Edit…', action: () => editSong(song) },
+        '-',
+        { label: 'Delete', danger: true, action: () => deleteSong(song) },
+      ]);
+    });
+    list.append(r);
+  }
+  if (!found.length) list.append(nothing('music', songs.length ? 'No songs match' : 'No songs yet', songs.length ? 'Try fewer words.' : 'Click New Song to add one.'));
+  const foot = $('songFoot');
+  foot.replaceChildren();
+  const song = songs.find((s) => s.id === songSel);
+  foot.append(el('div', null, [
+    el('div', `sel-lbl${song ? '' : ' none'}`, song ? song.title : 'No song chosen'),
+    el('div', 'sel-sub', song ? 'Double-click to show it now' : 'Click a song to put it in Preview'),
+  ]), el('span', 'sp'));
+  if (song) {
+    const edit = el('button', 'btn plain', 'Edit…');
+    edit.addEventListener('click', () => editSong(song));
+    foot.append(edit);
+  }
+  const add = el('button', 'btn', 'Add to Service');
+  add.disabled = !song;
+  add.addEventListener('click', () => addSongToService(song));
+  foot.append(add);
+}
+
+function addSongToService(song) {
+  addToSchedule({ type: 'song', songId: song.id }, { cueIt: false });
+  toast(`Added “${song.title}” to the service`);
+}
+
+async function deleteSong(song) {
+  const ok = await confirmSheet({ title: `Delete “${song.title}”?`, message: 'It is removed from the song library and from this service.', ok: 'Delete', danger: true });
+  if (!ok) return;
+  songs = songs.filter((s) => s.id !== song.id);
+  deletedSongs = [...deletedSongs.filter((d) => d.id !== song.id), { id: song.id, at: nowIso() }];
+  schedule = schedule.filter((e) => e.songId !== song.id);
+  libraryChanged();
+  saveSchedule();
+  renderDock();
+}
+
+// ---- Media (motion backgrounds and pictures)
+
+function mediaDock(body) {
+  const bar = el('div', 'inbar');
+  const row = el('div', 'row');
+  row.append(el('span', 'sel-sub', 'Backgrounds go behind the words. Click one to put it in Preview on its own.'), el('span', 'grow'));
+  const pic = el('button', 'btn', [icon('plus'), 'Add Picture…']);
+  pic.addEventListener('click', () => pickImages(async (files) => {
+    const lib = await loadData('media-library', []);
+    for (const f of files) lib.push({ id: uid(), name: f.name.replace(/\.[^.]+$/, ''), image: await imageToDataUrl(f, 1920, 1080) });
+    saveData('media-library', lib);
+    mediaLibrary = lib;
+    renderDock();
+  }));
+  row.append(pic);
+  bar.append(row);
+  const grid = el('div', 'thumbs');
+  const all = [...BACKGROUNDS.map((b) => ({ id: b.id, name: b.name, bg: b.id })), ...mediaLibrary.map((m) => ({ id: m.id, name: m.name, bg: { image: m.image }, own: m }))];
+  for (const m of all) {
+    const c = el('canvas');
+    c.width = 320;
+    c.height = 180;
+    drawBackground(c.getContext('2d'), 320, 180, m.bg, 6);
+    if (m.own) setTimeout(() => drawBackground(c.getContext('2d'), 320, 180, m.bg, 6), 250);
+    const sel = cued?.item.kind === 'media' && cued.item.key === `media:${m.id}`;
+    const cell = el('div', `thumb${sel ? ' sel' : ''}`, [c, el('div', 'cap', m.name)]);
+    const item = { key: `media:${m.id}`, kind: 'media', title: m.name, subtitle: '', bg: m.bg, slides: [{ label: m.name, title: m.name, text: '', type: 'media' }] };
+    cell.addEventListener('click', () => { cue(item, 0); renderDock(); });
+    cell.addEventListener('dblclick', () => { cue(item, 0); takeCued(); });
+    cell.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      popMenu({ x: e.clientX, y: e.clientY }, [
+        { label: 'Use for Songs', action: () => setTheme('song', m.bg) },
+        { label: 'Use for Scripture', action: () => setTheme('scripture', m.bg) },
+        { label: 'Use for Everything Else', action: () => setTheme('other', m.bg) },
+        ...(m.own ? ['-', { label: 'Remove', danger: true, action: () => { mediaLibrary = mediaLibrary.filter((x) => x.id !== m.id); saveData('media-library', mediaLibrary); renderDock(); } }] : []),
+      ]);
+    });
+    grid.append(cell);
+  }
+  body.append(bar, grid);
+}
+let mediaLibrary = [];
+
+function setTheme(key, bg) {
+  settings.themes[key] = { ...settings.themes[key], bg };
+  saveSettings();
+  toast(`${bgName(bg)} is now the ${key === 'other' ? 'default' : key} background`);
+  renderPresentation();
+}
+
+// ---- Flyers (announcement pictures)
+
+function flyersDock(body) {
+  const bar = el('div', 'inbar');
+  const row = el('div', 'row');
+  row.append(el('span', 'sel-sub', 'Announcement pictures, shown full screen.'), el('span', 'grow'));
+  const add = el('button', 'btn', [icon('plus'), 'Add Flyers…']);
+  add.addEventListener('click', () => pickImages(async (files) => {
+    for (const f of files) {
+      const name = `flyers/${uid()}.png`;
+      await saveMedia(name, f);
+      flyers.push({ id: uid(), name: f.name.replace(/\.[^.]+$/, ''), media: name, url: URL.createObjectURL(f) });
+    }
+    saveData('flyers', flyers.map(({ url, ...f }) => f));
+    renderDock();
+  }));
+  row.append(add);
+  bar.append(row);
+  if (!flyers.length) {
+    body.append(bar, nothing('photo', 'No flyers yet', 'Add pictures of this week’s announcements. Click one to put it in Preview.'));
+    return;
+  }
+  const grid = el('div', 'thumbs');
+  for (const f of flyers) {
+    const img = el('img');
+    img.alt = f.name;
+    if (f.url) img.src = f.url;
+    else import('./media.js').then(({ mediaUrl }) => mediaUrl(f.media)).then((u) => { f.url = u; img.src = u; });
+    const item = { key: `flyer:${f.id}`, kind: 'deck', title: f.name, subtitle: '', slides: [{ label: f.name, title: f.name, text: '', media: f.media, type: 'deck' }] };
+    const sel = cued?.item.key === item.key;
+    const cell = el('div', `thumb${sel ? ' sel' : ''}`, [img, el('div', 'cap', f.name)]);
+    cell.addEventListener('click', () => { cue(item, 0); renderDock(); });
+    cell.addEventListener('dblclick', () => { cue(item, 0); takeCued(); });
+    cell.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      popMenu({ x: e.clientX, y: e.clientY }, [
+        { label: 'Add to Service', action: () => addToSchedule({ type: 'deck', title: f.name, slides: [{ label: f.name, text: '', media: f.media }] }, { cueIt: false }) },
+        '-',
+        { label: 'Remove', danger: true, action: () => { flyers = flyers.filter((x) => x !== f); saveData('flyers', flyers.map(({ url, ...x }) => x)); renderDock(); } },
+      ]);
+    });
+    grid.append(cell);
+  }
+  const foot = el('div', 'foot');
+  const all = el('button', 'btn', 'Add All to Service');
+  all.addEventListener('click', () => {
+    addToSchedule({ type: 'deck', title: 'Announcements', slides: flyers.map((f) => ({ label: f.name, text: '', media: f.media })) }, { cueIt: false });
+    toast('Added the flyers to the service');
+  });
+  foot.append(el('span', 'sp'), all);
+  body.append(bar, grid, foot);
+}
+
+function pickImages(fn) {
+  const pick = $('filePick');
+  pick.accept = 'image/*';
+  pick.multiple = true;
+  pick.onchange = () => {
+    const files = [...pick.files];
+    pick.value = '';
+    pick.multiple = false;
+    if (files.length) fn(files);
+  };
+  pick.click();
+}
+
+// ------------------------------------------------------------------ projector + preview panes
+
+let liveCtx;
+let cuedCtx;
+let busCtx;
+
+function buildPanes() {
+  const lp = $('livePane');
+  const lhead = el('div', 'p-head');
+  lhead.id = 'liveHead';
+  const proj = el('div', 'proj');
+  proj.id = 'liveProj';
+  const c = el('canvas');
+  c.width = 960;
+  c.height = 540;
+  proj.append(c);
+  const hint = el('div', 'hint-line', 'Pick a verse or a song, check it in Preview, then press Go Live.');
+  hint.id = 'liveHint';
+  lp.append(lhead, proj, hint);
+  liveCtx = c.getContext('2d');
+
+  const pp = $('prevPane');
+  const phead = el('div', 'p-head');
+  phead.id = 'prevHead';
+  const pproj = el('div', 'proj cued');
+  pproj.id = 'prevProj';
+  pproj.style.cssText = 'width:55%;align-self:center;margin:12px auto';
+  const c2 = el('canvas');
+  c2.width = 640;
+  c2.height = 360;
+  pproj.append(c2);
+  pproj.addEventListener('dblclick', takeCued);
+  const rows = el('div', 'slide-rows');
+  rows.id = 'slideRows';
+  pp.append(phead, pproj, rows);
+  cuedCtx = c2.getContext('2d');
+}
+
+function stepButtons(onPrev, onNext, canPrev, canNext) {
+  const p = el('button', 'step', icon('chevLeft'));
+  p.disabled = !canPrev;
+  p.addEventListener('click', onPrev);
+  const n = el('button', 'step', icon('chevRight'));
+  n.disabled = !canNext;
+  n.addEventListener('click', onNext);
+  return [p, n];
+}
+
+function renderPanes() {
+  const lhead = $('liveHead');
+  if (!lhead) return;
+  lhead.replaceChildren();
+  const on = Boolean(live && !pres.black);
+  lhead.append(el('span', `gl${on ? ' red' : ''}`, icon('live')), el('span', 'ti', 'On the projector'), el('span', 'st', live ? live.item.title : ''), el('span', 'sp'));
+  if (live) {
+    lhead.append(el('span', 'cnt', `${live.index + 1} of ${live.item.slides.length}`));
+    lhead.append(...stepButtons(prevSlide, nextSlide, live.index > 0 || scheduleIndex(live.item) > 0, true));
+  }
+  $('liveProj').classList.toggle('live', Boolean(live));
+  $('liveHint').hidden = Boolean(live);
+
+  const phead = $('prevHead');
+  phead.replaceChildren();
+  phead.append(el('span', 'gl brass', icon('eye')), el('span', 'ti', 'Preview'), el('span', 'st', cued ? cued.item.title : ''), el('span', 'sp'));
+  if (cued) {
+    const isLive = live && same(live.item, cued.item) && live.index === cued.index;
+    phead.append(el('span', 'note', isLive ? 'On screen now' : 'Not on screen yet'));
+    const entry = cued.item.scheduleId && schedule.find((e) => e.id === cued.item.scheduleId);
+    const editable = entry || cued.item.kind === 'song';
+    if (editable) {
+      const edit = el('button', 'btn plain', 'Edit');
+      edit.style.height = '24px';
+      edit.addEventListener('click', () => (entry ? editEntry(entry) : editSong(songs.find((s) => s.id === cued.item.songId))));
+      phead.append(edit);
+    }
+    phead.append(...stepButtons(() => stepCued(-1), () => stepCued(1), cued.index > 0, cued.index < cued.item.slides.length - 1));
+  }
+  $('prevProj').hidden = !cued;
+  renderSlideRows();
+}
+
+function renderSlideRows() {
+  const rows = $('slideRows');
+  rows.replaceChildren();
+  if (!cued) {
+    rows.append(nothing('eye', 'Nothing in Preview', 'Click a song, a verse or an item in the order of service.'));
+    return;
+  }
+  const { item } = cued;
+  item.slides.forEach((s, i) => {
+    const isLive = live && same(live.item, item) && live.index === i;
+    const isCued = !isLive && cued.index === i;
+    const r = el('div', `slide-row${isLive ? ' live' : isCued ? ' cued' : ''}`, [
+      el('span', 'n', String(i + 1)),
+      el('div', 'bd', [
+        el('div', 'hd', [el('span', 'tt', s.title || s.label || ''), isLive ? el('span', 'fl', 'Live') : isCued ? el('span', 'fl', 'Preview') : null]),
+        s.text ? el('div', 'tx', s.text) : s.media ? el('div', 'tx', 'Picture') : s.countdown ? el('div', 'tx', formatDuration(s.countdown * 1000)) : null,
+      ]),
+    ]);
+    r.addEventListener('click', () => cue(item, i));
+    r.addEventListener('dblclick', () => { cue(item, i); takeCued(); });
+    rows.append(r);
+  });
+  rows.querySelector('.slide-row.cued, .slide-row.live')?.scrollIntoView({ block: 'nearest' });
+}
+
+// ------------------------------------------------------------------ stream strip
+
+function buildStrip() {
+  const strip = $('busStrip');
+  const mini = el('div', 'mini');
+  const c = el('canvas');
+  c.width = 224;
+  c.height = 126;
+  mini.append(c);
+  busCtx = c.getContext('2d');
+  const cap = el('div', 'cap', [el('b', null, 'Stream'), el('span', null, '')]);
+  cap.id = 'streamCap';
+  const keys = el('div', 'keys');
+  keys.id = 'busKeys';
+  strip.append(mini, cap, el('span', 'vr'), keys);
+}
+
+function renderStrip() {
+  const keys = $('busKeys');
+  if (!keys || !sw) return;
+  const pgm = sw.get(sw.pgm);
+  let caption;
+  if (sw.ftb.on) caption = 'Faded to black';
+  else if (pgm?.type === 'slides') caption = 'Slides, full screen';
+  else if (pgm && lowerThirdOn() && pres.slide?.text) caption = `${pgm.name} + lower third`;
+  else caption = pgm?.name || 'Nothing';
+  $('streamCap').lastChild.textContent = caption;
+  keys.replaceChildren();
+  const list = [...sw.inputs.filter((i) => i.type === 'slides').slice(0, 1), ...sw.inputs.filter((i) => i.type !== 'slides')];
+  if (!list.some((i) => i.type === 'slides')) list.unshift({ id: '__slides', name: 'Slides', type: 'slides' });
+  for (const input of list) {
+    const isLive = input.id === sw.pgm;
+    const glyph = input.type === 'slides' ? 'slides' : input.type === 'camera' ? 'camera' : input.type === 'video' ? 'video' : 'photo';
+    const b = el('button', `bus-key${isLive ? ' live' : ''}`, [icon(glyph), input.name]);
+    b.title = isLive ? 'On the stream now' : `Put ${input.name} on the stream`;
+    b.addEventListener('click', () => (input.type === 'slides' ? showSlidesOnProgram() : takeInputLive(input.id)));
+    keys.append(b);
+  }
+}
+
+// ------------------------------------------------------------------ render all
+
+let renderQueued = false;
+/** Re-draw the page's controls (batched). */
+export function renderPresentation() {
+  if (renderQueued) return;
+  renderQueued = true;
+  queueMicrotask(() => {
+    renderQueued = false;
+    renderBar();
+    renderSchedule();
+    renderPanes();
+    renderStrip();
+    syncStatusLive();
+  });
+}
+
+function syncStatusLive() {
+  const sb = $('sbLive');
+  if (!sb) return;
+  const text = live && pres.slide ? `${live.item.title} — ${live.item.slides[live.index]?.title || ''}` : pres.slide ? `${pres.itemTitle} — ${pres.slide.label || ''}` : '';
+  sb.textContent = text;
+  sb.hidden = !text || pres.black;
+}
+
+let lastSecond = -1;
+/** Called every frame by app.js. */
+export function drawPresent(t, programCanvas, visible) {
+  const sec = Math.floor(Date.now() / 1000);
+  if (sec !== lastSecond) {
+    lastSecond = sec;
+    if (visible) {
+      const run = $('sermonRun');
+      const tm = run?.querySelector('.tm');
+      if (tm) tm.textContent = formatDuration(timerValue(pres.stage.timer));
+    }
+  }
+  if (!visible) return;
+  drawProjector(liveCtx, 960, 540, pres, t, 1, undefined, 'foh');
+  if (!live && !pres.black && !pres.logoOn) {
+    liveCtx.fillStyle = '#000';
+    liveCtx.fillRect(0, 0, 960, 540);
+  }
+  if (cued) {
+    const look = lookFor(cued.item);
+    drawSlide(cuedCtx, 640, 360, cued.item.slides[cued.index], { bg: look.bg, style: look.style, t });
+  }
+  busCtx.drawImage(programCanvas, 0, 0, 224, 126);
+}
+
+// ------------------------------------------------------------------ editors
+
+/** Mac ItemEditor: title, words on the left, slide previews and the look on the right. */
+async function editEntry(entry, newKind) {
+  const kind = entry ? entryKind(entry) : newKind;
+  if (kind === 'song') return editSong(songs.find((s) => s.id === entry.songId), entry);
+  const isNew = !entry;
+  const draft = entry ? structuredClone(entry) : { id: uid(), type: 'text', title: kind === 'sermon' ? 'Sermon' : 'Announcements', slides: [''], sermon: kind === 'sermon' };
+  let wordsText = '';
+  if (draft.type === 'text') wordsText = draft.slides.join('\n\n');
+  else if (draft.type === 'deck') wordsText = draft.slides.map((s) => s.text || '').join('\n\n');
+  else if (draft.type === 'countdown') wordsText = draft.text ?? 'We’ll begin shortly';
+  else if (draft.type === 'scripture') wordsText = (draft.verses || []).map((v) => `${v.verse}  ${v.text}`).join('\n\n');
+  const wordsEditable = draft.type !== 'scripture';
+  const result = await itemEditor({
+    title: draft.title || draft.ref || entryTitle(draft),
+    words: wordsText,
+    wordsEditable,
+    wordsHint: draft.type === 'countdown' ? 'Words under the clock' : draft.type === 'scripture' ? `${draft.translation || ''} · one verse per slide` : 'A blank line starts a new slide',
+    kindKey: kind === 'scripture' ? 'scripture' : 'other',
+    look: { bg: draft.bg, style: draft.style },
+    makeItem: (title, words, look) => {
+      const d = applyDraft(draft, title, words, look);
+      return itemFromSchedule(d);
+    },
+    isNew,
+  });
+  if (!result) return;
+  const updated = applyDraft(draft, result.title, result.words, result.look);
+  if (result.remove) {
+    deleteEntry(schedule.findIndex((e) => e.id === draft.id));
+    return;
+  }
+  if (isNew) addToSchedule(updated);
+  else {
+    const i = schedule.findIndex((e) => e.id === draft.id);
+    if (i >= 0) schedule[i] = updated;
+    saveSchedule();
+  }
+}
+
+function applyDraft(draft, title, words, look) {
+  const d = structuredClone(draft);
+  if (d.type === 'scripture') d.ref = title;
+  else d.title = title;
+  const parts = words.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
+  if (d.type === 'text') d.slides = parts.length ? parts : [''];
+  if (d.type === 'deck') d.slides = d.slides.map((s, i) => ({ ...s, text: parts[i] ?? s.text }));
+  if (d.type === 'countdown') d.text = words.trim();
+  if (look.bg !== undefined) d.bg = look.bg ?? undefined;
+  if (look.style !== undefined) d.style = look.style ?? undefined;
+  if (d.bg == null) delete d.bg;
+  if (d.style == null) delete d.style;
+  return d;
+}
+
+async function editSong(song, entry) {
+  const isNew = !song;
+  const meta = { author: song?.author || '', key: song?.key || '', ccli: song?.ccli || '' };
+  const result = await itemEditor({
+    title: song?.title || '',
+    titlePlaceholder: 'Song title',
+    words: song?.lyrics || 'Verse 1\n\n\nChorus\n',
+    wordsEditable: true,
+    wordsHint: 'Name each part (Verse 1, Chorus…) on its own line; a blank line starts a new slide',
+    kindKey: 'song',
+    look: { bg: entry?.bg, style: entry?.style },
+    lookEditable: Boolean(entry),
+    meta,
+    makeItem: (title, words) => songItem({ id: song?.id || 'draft', title, lyrics: words, ...meta }),
+    isNew,
+    canDelete: !isNew,
+  });
+  if (!result) return;
+  if (result.remove) return deleteSong(song);
+  if (!result.title.trim()) return;
+  const data = { title: result.title.trim(), lyrics: result.words, ...meta };
+  let target = song;
+  if (target) Object.assign(target, data, { updatedAt: nowIso() });
+  else {
+    target = { id: songId(), ...data, updatedAt: nowIso() };
+    songs.push(target);
+  }
+  songs.sort((a, b) => a.title.localeCompare(b.title));
+  libraryChanged();
+  if (entry) {
+    const i = schedule.findIndex((e) => e.id === entry.id);
+    if (i >= 0) schedule[i] = applyDraft(schedule[i], '', '', result.look);
+  }
+  saveSchedule();
+  songSel = target.id;
+  if (isNew) cue(songItem(target), 0);
+  renderDock();
+  toast(`Saved “${target.title}”`);
+}
+
+function itemEditor(opts) {
+  const look = { bg: opts.look?.bg, style: opts.look?.style ? normalizeStyle(opts.look.style) : undefined };
+  const box = el('div', 'editor-body');
+  box.style.cssText = 'display:flex;flex-direction:column;height:100%';
+  const titleRow = el('div', 'title-row');
+  const title = el('input');
+  title.value = opts.title;
+  title.placeholder = opts.titlePlaceholder || 'Title';
+  titleRow.append(title);
+  if (opts.meta) {
+    for (const [k, ph] of [['author', 'Author'], ['ccli', 'CCLI number'], ['key', 'Key']]) {
+      const f = el('input', 'tf');
+      f.placeholder = ph;
+      f.value = opts.meta[k];
+      f.style.width = k === 'author' ? '180px' : '110px';
+      f.style.font = '400 13px var(--ui)';
+      f.addEventListener('input', () => { opts.meta[k] = f.value.trim(); refresh(); });
+      titleRow.append(f);
+    }
+  }
+  const cols = el('div', 'cols');
+  const words = el('div', 'words');
+  const ta = el('textarea');
+  ta.value = opts.words;
+  ta.readOnly = !opts.wordsEditable;
+  ta.spellcheck = true;
+  words.append(el('div', 'hd', ['Words', el('span', 'hint', opts.wordsHint || '')]), ta);
+  const prevs = el('div', 'prevs');
+  const grid = el('div', 'grid');
+  const lookBox = el('div', 'look');
+  prevs.append(el('div', 'hd', 'Slides'), grid, lookBox);
+  cols.append(words, prevs);
+  box.append(titleRow, cols);
+
+  const theme = themeFor(opts.kindKey === 'song' ? 'song' : opts.kindKey === 'scripture' ? 'scripture' : 'text');
+  const effective = () => ({ bg: look.bg ?? theme.bg, style: look.style ?? theme.style });
+
+  const refresh = () => {
+    const item = opts.makeItem(title.value, ta.value, look);
+    grid.replaceChildren();
+    const eff = effective();
+    (item?.slides || []).slice(0, 40).forEach((s, i) => {
+      const c = el('canvas');
+      c.width = 400;
+      c.height = 225;
+      drawSlide(c.getContext('2d'), 400, 225, s, { bg: eff.bg, style: eff.style, t: 8 });
+      grid.append(el('div', 'cell', [c, el('div', 'c', [el('b', null, String(i + 1)), s.title || s.label || ''])]));
+    });
+  };
+
+  const renderLook = () => {
+    lookBox.replaceChildren();
+    if (opts.lookEditable === false) {
+      lookBox.append(el('span', 'hint', 'Add the song to the service to give it its own background.'));
+      return;
+    }
+    const eff = effective();
+    const st = eff.style;
+    const bgBtn = el('button', 'btn', [`Background: ${look.bg === undefined ? `Theme (${bgName(theme.bg)})` : bgName(look.bg)}`, icon('chevDown', 'chev')]);
+    bgBtn.addEventListener('click', () => popMenu(bgBtn, [
+      { label: 'Use the Theme', checked: look.bg === undefined, action: () => { look.bg = undefined; renderLook(); refresh(); } },
+      '-',
+      ...BACKGROUNDS.map((b) => ({ label: b.name, hint: b.mood, checked: look.bg === b.id, action: () => { look.bg = b.id; renderLook(); refresh(); } })),
+      { label: 'Black', checked: look.bg === 'black', action: () => { look.bg = 'black'; renderLook(); refresh(); } },
+      '-',
+      { label: 'Picture…', action: () => pickImages(async ([f]) => { look.bg = { image: await imageToDataUrl(f, 1920, 1080) }; renderLook(); refresh(); }) },
+    ]));
+    const setStyle = (patch) => { look.style = { ...st, ...patch }; renderLook(); refresh(); };
+    const font = el('select');
+    for (const f of FONTS) font.append(new Option(f.name, f.id));
+    font.value = st.font || '';
+    font.addEventListener('change', () => setStyle({ font: font.value }));
+    const minus = el('button', 'key', 'A−');
+    minus.addEventListener('click', () => setStyle({ scale: Math.max(0.5, Math.round((st.scale - 0.1) * 10) / 10) }));
+    const plus = el('button', 'key', 'A+');
+    plus.addEventListener('click', () => setStyle({ scale: Math.min(2.5, Math.round((st.scale + 0.1) * 10) / 10) }));
+    const bold = el('button', `key${st.bold ? ' lit-sel' : ''}`, 'B');
+    bold.style.fontWeight = '800';
+    bold.addEventListener('click', () => setStyle({ bold: !st.bold }));
+    const align = segmented([{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centre' }, { value: 'right', label: 'Right' }], st.align, (v) => setStyle({ align: v }));
+    const vert = segmented([{ value: 'top', label: 'Top' }, { value: 'middle', label: 'Middle' }, { value: 'bottom', label: 'Bottom' }], st.vertical, (v) => setStyle({ vertical: v }));
+    const reset = el('button', 'btn plain', 'Use Theme Words');
+    reset.disabled = look.style === undefined;
+    reset.addEventListener('click', () => { look.style = undefined; renderLook(); refresh(); });
+    lookBox.append(el('div', 'row', [bgBtn]), el('div', 'fmtbar', [font, minus, el('span', 'hint', `${Math.round(st.scale * 100)}%`), plus, bold]), el('div', 'fmtbar', [align, vert]), el('div', 'row', [reset]));
+  };
+
+  let timer;
+  ta.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(refresh, 200); });
+  title.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(refresh, 200); });
+  renderLook();
+  refresh();
+  const buttons = [{ label: 'Cancel', value: null }, { label: 'Done', value: () => ({ title: title.value, words: ta.value, look }), kind: 'prominent' }];
+  if (opts.canDelete || (!opts.isNew && !opts.meta)) buttons.unshift({ label: opts.meta ? 'Delete Song…' : 'Delete', value: { remove: true }, kind: 'danger', left: true });
+  return sheet({ body: box, cls: 'editor', buttons, onOpen: (s) => { s.querySelector('.body').style.cssText = 'padding:0;display:flex;flex-direction:column'; setTimeout(() => (opts.isNew ? title : ta).focus(), 0); } });
 }
 
 // ------------------------------------------------------------------ API for other modules
@@ -340,9 +1631,8 @@ export function replaceLibrary(newSongs, newDeleted, { notify: tell = false } = 
     saveData('songs', songs);
     saveData('songs-deleted', deletedSongs);
   }
-  if (current?.kind === 'song') refreshSlides();
-  renderSongs();
-  renderSchedule();
+  saveSchedule();
+  if (dockTab === 'songs') renderDock();
 }
 
 /** Add a song (online lyrics, Planning Center) or update the copy with the same title + author. */
@@ -353,14 +1643,14 @@ export function upsertSong(song) {
   if (existing) {
     if (song.lyrics?.trim()) Object.assign(existing, { ...song, id: existing.id, updatedAt: nowIso() });
     libraryChanged();
-    renderSongs();
+    if (dockTab === 'songs') renderDock();
     return existing;
   }
   const added = { ...song, id: isUuid(song.id) ? song.id : songId(), updatedAt: nowIso() };
   songs.push(added);
   songs.sort((a, b) => a.title.localeCompare(b.title));
   libraryChanged();
-  renderSongs();
+  if (dockTab === 'songs') renderDock();
   return added;
 }
 
@@ -378,209 +1668,53 @@ export function setSchedule(entries, { append = false, title } = {}) {
   if (title && !append) {
     settings.serviceTitle = title;
     saveSettings();
-    const input = document.getElementById('serviceTitle');
-    if (input) input.value = title;
+    notify('setup');
   }
+  removedEntry = null;
+  if (!append) cued = null;
   saveSchedule();
   if (!append && schedule.length) {
     const first = itemFromSchedule(schedule[0]);
-    if (first) openItem(first);
+    if (first) cue(first, 0);
   }
 }
 
 export function addScheduleEntry(entry) {
   addToSchedule(entry);
-  const item = itemFromSchedule(schedule[schedule.length - 1]);
-  if (item) openItem(item);
 }
 
 /** Remote control: take a service item live (index into the service order). */
 export function gotoItem(index, slide = 0) {
-  const entry = schedule[index];
-  const item = entry && itemFromSchedule(entry);
+  const item = itemFromSchedule(schedule[index]);
   if (!item?.slides.length) throw new Error(`There is no service item ${index + 1}`);
-  current = item;
-  setLive(item, Math.max(0, Math.min(slide, item.slides.length - 1)));
+  cue(item, Math.max(0, Math.min(slide, item.slides.length - 1)));
+  takeCued();
 }
 
-/** Remote control: go to a slide of the live (or open) item. */
+/** Remote control: go to a slide of the live (or cued) item. */
 export function gotoSlide(index) {
-  const item = live || current;
+  const item = live?.item || cued?.item;
   if (!item?.slides[index]) throw new Error(`There is no slide ${index + 1}`);
-  current = item;
-  setLive(item, index);
+  selectSlide(item, index);
+  if (!isStreamShowingPresentation() && settings.scriptureSendMode !== 'lowerThird') showSlidesOnProgram();
 }
 
 /** What's live, for the remote control and linked desks. */
 export function liveInfo() {
-  const itemIndex = live?.scheduleId ? schedule.findIndex((e) => e.id === live.scheduleId) : -1;
   return {
-    itemIndex,
-    itemTitle: live?.title || '',
-    itemKind: live?.kind || '',
-    slideIndex: live ? liveIndex : -1,
-    slideCount: live?.slides.length || 0,
+    itemIndex: live ? scheduleIndex(live.item) : -1,
+    itemTitle: live?.item.title || '',
+    itemKind: live?.item.kind || '',
+    slideIndex: live ? live.index : -1,
+    slideCount: live?.item.slides.length || 0,
   };
 }
 
 export function serviceSummary() {
-  return schedule.map((entry) => {
-    const song = entry.type === 'song' ? songs.find((s) => s.id === entry.songId) : null;
-    return { title: song ? song.title : entry.title || entry.ref || '', type: entry.type };
-  });
+  return schedule.map((entry) => ({ title: entryTitle(entry), type: entry.type }));
 }
 
-function saveSchedule() {
-  saveData('schedule', schedule);
-  renderSchedule();
-  if (live) {
-    pres.next = nextSlideInfo();
-    pushPres();
-    syncToggles();
-  }
-}
-
-// ------------------------------------------------------------------ songs
-
-function editSong(song) {
-  const dlg = $('songDialog');
-  const isNew = !song;
-  $('songDlgTitle').textContent = isNew ? 'New song' : 'Edit song';
-  $('sgTitle').value = song?.title || '';
-  $('sgAuthor').value = song?.author || '';
-  $('sgKey').value = song?.key || '';
-  $('sgCcli').value = song?.ccli || '';
-  $('sgLyrics').value = song?.lyrics || 'Verse 1\n\n\nChorus\n';
-  $('sgDelete').hidden = isNew;
-  dlg.dataset.id = song?.id || '';
-  dlg.showModal();
-  $('sgTitle').focus();
-}
-
-function saveSongFromDialog() {
-  const dlg = $('songDialog');
-  const data = {
-    title: $('sgTitle').value.trim(),
-    author: $('sgAuthor').value.trim(),
-    key: $('sgKey').value.trim(),
-    ccli: $('sgCcli').value.trim(),
-    lyrics: $('sgLyrics').value,
-  };
-  if (!data.title) return;
-  let song = songs.find((s) => s.id === dlg.dataset.id);
-  if (song) Object.assign(song, data, { updatedAt: nowIso() });
-  else {
-    song = { id: songId(), ...data, updatedAt: nowIso() };
-    songs.push(song);
-  }
-  songs.sort((a, b) => a.title.localeCompare(b.title));
-  libraryChanged();
-  openItem(songItem(song, current?.scheduleId));
-  renderSongs();
-  renderSchedule();
-  toast(`Saved “${song.title}”`);
-}
-
-// ------------------------------------------------------------------ bible
-
-async function bibleLookup(text) {
-  const q = text.trim();
-  if (!q) return;
-  const query = parseReference(q, books.map((b) => b.name));
-  const results = $('bibleResults');
-  let verses = [];
-  if (query) {
-    verses = await invoke('bible_passage', { translation, book: query.book, chapter: query.chapter, start: query.start, end: query.end }).catch(() => []);
-  }
-  results.replaceChildren();
-  if (verses.length) {
-    const ref = formatReference(query, verses);
-    bibleSel = { ref, verses, translation };
-    $('bibleHead').textContent = `${ref} · ${translation}`;
-    for (const v of verses) {
-      const li = el('li');
-      li.append(el('span', 'v-n', String(v.verse)), el('span', 'v-t', v.text));
-      li.addEventListener('click', () => {
-        // Narrow to a single verse.
-        bibleSel = { ref: `${v.book} ${v.chapter}:${v.verse}`, verses: [v], translation };
-        results.querySelectorAll('li').forEach((x) => x.classList.toggle('sel', x === li));
-        $('bibleHead').textContent = `${bibleSel.ref} · ${translation}`;
-      });
-      li.addEventListener('dblclick', () => showBible());
-      results.append(li);
-    }
-  } else {
-    // Not a reference: full-text search.
-    bibleSel = null;
-    const found = await invoke('bible_search', { translation, text: q, limit: 60 }).catch(() => []);
-    $('bibleHead').textContent = found.length ? `${found.length} verses mention “${q}”` : query ? `${formatReference(query)} not found in ${translation}` : `No verses found for “${q}”`;
-    for (const v of found) {
-      const li = el('li');
-      const t = el('span', 'v-t');
-      t.append(el('span', 'v-ref', `${v.book} ${v.chapter}:${v.verse}`), document.createTextNode(v.text));
-      li.append(t);
-      li.addEventListener('click', () => {
-        $('bibleRef').value = `${v.book} ${v.chapter}:${v.verse}`;
-        bibleLookup($('bibleRef').value);
-      });
-      results.append(li);
-    }
-  }
-  $('btnBibleShow').disabled = !bibleSel;
-  $('btnBibleAdd').disabled = !bibleSel;
-}
-
-function showBible() {
-  if (!bibleSel) return;
-  openItem(scriptureItem(bibleSel));
-}
-
-// ------------------------------------------------------------------ look & outputs
-
-function drawSwatches() {
-  const box = $('bgSwatches');
-  box.replaceChildren();
-  const all = [...BACKGROUNDS.map((b) => ({ id: b.id, name: b.name }))];
-  if (typeof pres.bg === 'object' && pres.bg?.image) all.push({ id: 'image', name: 'Your image', image: pres.bg.image });
-  for (const bg of all) {
-    const b = el('button', 'swatch');
-    b.title = bg.name;
-    const c = el('canvas');
-    c.width = 160;
-    c.height = 90;
-    drawBackground(c.getContext('2d'), 160, 90, bg.image ? { image: bg.image } : bg.id, 4);
-    if (bg.image) setTimeout(() => drawBackground(c.getContext('2d'), 160, 90, { image: bg.image }, 0), 200);
-    b.append(c);
-    const selected = bg.image ? typeof pres.bg === 'object' : pres.bg === bg.id;
-    b.setAttribute('aria-pressed', String(selected));
-    b.addEventListener('click', () => {
-      pres.bg = bg.image ? { image: bg.image } : bg.id;
-      pushPres();
-      drawSwatches();
-    });
-    box.append(b);
-  }
-  const add = el('button', 'swatch add', '+ Image');
-  add.title = 'Use your own background image';
-  add.addEventListener('click', pickBackgroundImage);
-  box.append(add);
-}
-
-function pickBackgroundImage() {
-  const input = $('filePick');
-  input.accept = 'image/*';
-  input.onchange = async () => {
-    const file = input.files[0];
-    input.value = '';
-    if (!file) return;
-    pres.bg = { image: await imageToDataUrl(file, 1920, 1080) };
-    pushPres();
-    drawSwatches();
-  };
-  input.click();
-}
-
-/** Downscale an image file to a JPEG data URL (keeps saved settings and window messages small). */
+/** Downscale an image file to a data URL (keeps saved settings and window messages small). */
 export async function imageToDataUrl(file, maxW, maxH, type = 'image/jpeg') {
   const bmp = await createImageBitmap(file);
   const scale = Math.min(1, maxW / bmp.width, maxH / bmp.height);
@@ -591,34 +1725,27 @@ export async function imageToDataUrl(file, maxW, maxH, type = 'image/jpeg') {
   return c.toDataURL(type, 0.86);
 }
 
-export async function fillMonitorSelects() {
-  const monitors = await invoke('list_monitors').catch(() => []);
-  for (const [id, key] of [['fohMonitor', 'fohMonitor'], ['stageMonitor', 'stageMonitor']]) {
-    const sel = $(id);
-    sel.replaceChildren();
-    const win = el('option', null, 'Window (for testing)');
-    win.value = '';
-    sel.append(win);
-    for (const m of monitors) {
-      const o = el('option', null, `${m.name.replace(/^\\\\\.\\/, '')} — ${m.width}×${m.height}${m.primary ? ' (main)' : ''}`);
-      o.value = String(m.index);
-      sel.append(o);
-    }
-    sel.value = settings[key] && [...sel.options].some((o) => o.value === settings[key]) ? settings[key] : '';
-  }
+/** Re-split song slides after "lines per slide" or a theme changes. */
+export function refreshSlides() {
+  saveSchedule();
 }
 
-/** Live preview of the projector in the right column. Called from the main loop. */
-export function drawFohPreview(t) {
-  const c = $('fohCanvas');
-  if (!c.offsetParent) return; // workspace hidden
-  drawProjector(c.getContext('2d'), c.width, c.height, pres, t);
+export function presentSync() {
+  renderPresentation();
+}
+
+export function hasCued() {
+  return Boolean(cued);
+}
+
+export function isLive() {
+  return Boolean(live);
 }
 
 // ------------------------------------------------------------------ init
 
 export async function initPresent(opts) {
-  toast = opts.toast;
+  sw = opts.sw;
   songs = await loadData('songs', null);
   if (!songs) {
     songs = defaultSongs();
@@ -626,116 +1753,24 @@ export async function initPresent(opts) {
   }
   schedule = await loadData('schedule', []);
   deletedSongs = await loadData('songs-deleted', []);
+  flyers = await loadData('flyers', []);
+  mediaLibrary = await loadData('media-library', []);
   migrateSongIds();
 
   try {
     const [b, trans] = await Promise.all([invoke('bible_books'), invoke('bible_translations')]);
     if (b?.length) books = b;
-    const sel = $('bibleTrans');
-    for (const t of trans) sel.append(new Option(t, t));
-    translation = trans.includes('KJV') ? 'KJV' : trans[0];
-    sel.value = translation;
-  } catch (e) {
+    if (trans?.length) translations = trans;
+    translation = translations.includes('KJV') ? 'KJV' : translations[0];
+  } catch {
     toast('Bible database not found — reinstall to restore it.', true);
   }
 
-  // Library tabs
-  for (const tab of document.querySelectorAll('[data-lib]')) {
-    tab.addEventListener('click', () => {
-      for (const t of document.querySelectorAll('[data-lib]')) t.setAttribute('aria-selected', String(t === tab));
-      for (const p of document.querySelectorAll('[data-pane]')) p.hidden = p.dataset.pane !== tab.dataset.lib;
-      if (tab.dataset.lib === 'bible') $('bibleRef').focus();
-      if (tab.dataset.lib === 'songs') $('songSearch').focus();
-    });
-  }
-
-  $('songSearch').addEventListener('input', renderSongs);
-  $('btnNewSong').addEventListener('click', () => editSong(null));
-  $('songForm').addEventListener('submit', saveSongFromDialog);
-  $('sgCancel').addEventListener('click', () => $('songDialog').close());
-  $('sgDelete').addEventListener('click', () => {
-    const id = $('songDialog').dataset.id;
-    const song = songs.find((s) => s.id === id);
-    if (!song || !confirm(`Delete “${song.title}” from the library?`)) return;
-    songs = songs.filter((s) => s.id !== id);
-    deletedSongs = [...deletedSongs.filter((d) => d.id !== id), { id, at: nowIso() }];
-    schedule = schedule.filter((e) => e.songId !== id);
-    libraryChanged();
-    saveSchedule();
-    $('songDialog').close();
-    renderSongs();
-  });
-
-  $('bibleForm').addEventListener('submit', (e) => {
-    e.preventDefault();
-    bibleLookup($('bibleRef').value);
-  });
-  $('bibleTrans').addEventListener('change', (e) => {
-    translation = e.target.value;
-    if ($('bibleRef').value) bibleLookup($('bibleRef').value);
-  });
-  for (const ref of ['John 3:16', 'Psalm 23', 'Romans 8:28', 'Proverbs 3:5-6', 'Isaiah 40:31', 'Philippians 4:13', 'Jeremiah 29:11', 'Matthew 28:19-20']) {
-    const b = el('button', null, ref);
-    b.type = 'button';
-    b.addEventListener('click', () => {
-      $('bibleRef').value = ref;
-      bibleLookup(ref);
-    });
-    $('bibleChips').append(b);
-  }
-  $('btnBibleShow').addEventListener('click', showBible);
-  $('btnBibleAdd').addEventListener('click', () => {
-    if (!bibleSel) return;
-    addToSchedule({ type: 'scripture', ref: bibleSel.ref, translation: bibleSel.translation, verses: bibleSel.verses });
-    toast(`Added ${bibleSel.ref} to the service`);
-  });
-
-  $('btnAddText').addEventListener('click', () => {
-    $('txTitle').value = '';
-    $('txBody').value = '';
-    $('textDialog').showModal();
-  });
-  $('txCancel').addEventListener('click', () => $('textDialog').close());
-  $('textForm').addEventListener('submit', () => {
-    const slides = $('txBody').value.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
-    if (!slides.length) slides.push($('txTitle').value.trim());
-    addToSchedule({ type: 'text', title: $('txTitle').value.trim() || 'Text', slides });
-  });
-  $('btnClearSchedule').addEventListener('click', () => {
-    if (!schedule.length || !confirm('Remove every item from the service?')) return;
-    schedule = [];
-    saveSchedule();
-  });
-
-  $('btnPrev').addEventListener('click', prevSlide);
-  $('btnNext').addEventListener('click', nextSlide);
-  $('btnClearText').addEventListener('click', () => toggleClear());
-  $('btnBlack').addEventListener('click', () => toggleBlack());
-  for (const b of $('modeSeg').children) {
-    b.addEventListener('click', () => {
-      pres.mode = b.dataset.mode;
-      pushPres();
-      syncToggles();
-    });
-  }
-
-  const fontSel = $('fontSel');
-  for (const f of FONTS) fontSel.append(new Option(f.replace(' Variable Display', ''), f));
-  fontSel.value = pres.style.font;
-  fontSel.addEventListener('change', () => { pres.style.font = fontSel.value; pushPres(); });
-  $('fontScale').value = pres.style.scale;
-  $('fontScale').addEventListener('input', (e) => { pres.style.scale = Number(e.target.value); pushPres(); });
-  $('optUpper').checked = pres.style.upper;
-  $('optUpper').addEventListener('change', (e) => { pres.style.upper = e.target.checked; pushPres(); });
-  $('optShadow').checked = pres.style.shadow;
-  $('optShadow').addEventListener('change', (e) => { pres.style.shadow = e.target.checked; pushPres(); });
-
+  build($('page-presentation'));
   // A linked lead desk changed the live slide.
-  document.addEventListener('aether-follow-slide', syncToggles);
-  drawSwatches();
-  renderSongs();
-  renderSchedule();
-  syncToggles();
+  document.addEventListener('aether-follow-slide', renderPresentation);
+  renderPresentation();
+  loadChapter();
 }
 
 /** Songs share ids with the Mac app, which uses UUIDs; give older songs one. */
@@ -753,15 +1788,4 @@ function migrateSongIds() {
   saveData('schedule', schedule);
 }
 
-/** Re-split song slides after "lines per slide" changes. */
-export function refreshSlides() {
-  if (current?.kind === 'song') {
-    const song = songs.find((s) => `song:${s.id}` === current.key);
-    if (song) current = songItem(song, current.scheduleId);
-  }
-  renderSlides();
-}
-
-export function presentSync() {
-  syncToggles();
-}
+export { DEFAULT_STYLE };

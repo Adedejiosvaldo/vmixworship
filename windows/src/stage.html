@@ -9,17 +9,16 @@
 <body>
   <div class="stage">
     <header class="top">
-      <div class="clock" id="clock">--:--</div>
-      <div class="item" id="item"></div>
+      <div class="clock" id="clockBox"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.6V8l2.4 1.6"/></svg><span id="clock">--:--</span></div>
+      <div class="alert" id="message" hidden></div>
       <div class="timer" id="timer"><span class="t-title" id="timerTitle"></span><span class="t-val" id="timerVal"></span></div>
     </header>
-    <div class="message" id="message" hidden></div>
     <main class="current">
-      <div class="label" id="curLabel">Current</div>
+      <div class="head"><span class="label">NOW</span><span class="badge" id="curLabel"></span></div>
       <div class="text" id="curText"></div>
     </main>
     <section class="next" id="nextBox">
-      <div class="label" id="nextLabel">Next</div>
+      <div class="head"><span class="label">NEXT</span><span class="badge" id="nextLabel"></span></div>
       <div class="text" id="nextText"></div>
     </section>
   </div>

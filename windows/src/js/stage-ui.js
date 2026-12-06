@@ -1,6 +1,8 @@
-// Stage workspace: messages to the stage screen and the shared timer.
+// Stage page — the Mac StageDisplayView: a live picture of the stage screen
+// (clock, alert, timer, NOW / NEXT) with the TIMER and ALERT controls under it.
 import { formatDuration, timerValue } from './render.js';
 import { pres, pushPres } from './store.js';
+import { el, icon } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -8,21 +10,14 @@ function timer() {
   return pres.stage.timer;
 }
 
-function syncTimerUi() {
-  const t = timer();
-  $('btnTimerStart').textContent = t.running ? 'Pause' : t.accumulated > 0 ? 'Resume' : 'Start';
-  for (const b of $('timerDir').children) b.setAttribute('aria-pressed', String((b.dataset.dir === 'down') === t.countDown));
-  $('timerTitle').value = t.title;
-}
-
-// Timer actions, shared by the buttons and the remote control.
+// Timer actions, shared by the buttons, the Presentation sermon timer and the remote control.
 export function startTimer() {
   const t = timer();
   if (t.running) return;
   t.startedAt = Date.now();
   t.running = true;
   pushPres();
-  syncTimerUi();
+  syncStageUi();
 }
 
 export function pauseTimer() {
@@ -31,13 +26,13 @@ export function pauseTimer() {
   t.accumulated += Date.now() - t.startedAt;
   t.running = false;
   pushPres();
-  syncTimerUi();
+  syncStageUi();
 }
 
 export function resetTimer() {
   Object.assign(timer(), { accumulated: 0, running: false });
   pushPres();
-  syncTimerUi();
+  syncStageUi();
 }
 
 export function setTimer({ minutes, countDown, title } = {}) {
@@ -51,69 +46,114 @@ export function setTimer({ minutes, countDown, title } = {}) {
   if (title != null) t.title = String(title).slice(0, 60);
   Object.assign(t, { accumulated: 0, running: false });
   pushPres();
-  syncTimerUi();
+  syncStageUi();
 }
 
 export function setStageMessage(text) {
   pres.stage.message = String(text || '').slice(0, 200);
-  const box = document.getElementById('stageMsg');
-  if (box) box.value = pres.stage.message;
   pushPres();
+  syncStageUi();
+}
+
+function syncStageUi() {
+  const run = $('stRun');
+  if (!run) return;
+  const t = timer();
+  run.replaceChildren(icon(t.running ? 'pause' : 'play'), t.running ? 'PAUSE' : 'START');
+  run.classList.toggle('lit-green', t.running);
+  const box = $('stAlert');
+  const msg = box.value.trim();
+  const active = Boolean(pres.stage.message);
+  $('stUpdate').hidden = !active;
+  $('stUpdate').disabled = !msg || msg === pres.stage.message;
+  $('stClear').hidden = !active;
+  $('stSend').hidden = active;
+  $('stSend').disabled = !msg;
+  $('stClock').classList.toggle('lit-sel', pres.stage.showClock !== false);
+  $('stNext').classList.toggle('lit-sel', pres.stage.showNext !== false);
+  tickStageUi();
 }
 
 export function tickStageUi() {
-  const v = timerValue(timer());
-  const r = $('timerReadout');
+  const r = $('stReadout');
+  if (!r) return;
+  const t = timer();
+  const v = timerValue(t);
   r.textContent = formatDuration(v);
-  r.classList.toggle('over', timer().countDown && v < 0);
+  r.classList.toggle('over', t.countDown && v < 0);
+  r.classList.toggle('warn', t.countDown && v >= 0 && v < 5 * 60000);
 }
 
-export function initStage() {
-  const presets = [
-    ['5 min', 5], ['10 min', 10], ['25 min', 25], ['30 min', 30], ['40 min', 40], ['45 min', 45],
-  ];
-  for (const [label, min] of presets) {
-    const b = document.createElement('button');
-    b.textContent = label;
-    b.addEventListener('click', () => {
-      Object.assign(timer(), { durationMs: min * 60000, accumulated: 0, running: false, countDown: true });
-      pushPres();
-      syncTimerUi();
-    });
-    $('timerPresets').append(b);
-  }
-  $('btnTimerStart').addEventListener('click', () => (timer().running ? pauseTimer() : startTimer()));
-  $('btnTimerReset').addEventListener('click', resetTimer);
-  for (const b of $('timerDir').children) {
-    b.addEventListener('click', () => {
-      timer().countDown = b.dataset.dir === 'down';
-      pushPres();
-      syncTimerUi();
-    });
-  }
-  $('timerTitle').addEventListener('input', (e) => {
-    timer().title = e.target.value;
-    pushPres();
-  });
+export function initStage({ openStageWindow } = {}) {
+  const page = $('page-stage');
+  page.replaceChildren();
+  const frame = el('div', 'stage-frame');
+  frame.style.cssText = 'aspect-ratio:16/9;flex:0 1 auto;max-height:calc(100% - 60px);align-self:center;width:100%;max-width:calc((100vh - 200px) * 16 / 9)';
+  const iframe = el('iframe');
+  iframe.src = 'stage.html?embedded=1';
+  iframe.title = 'Stage screen preview';
+  frame.append(iframe);
 
-  const quick = ['Please wrap up', '5 minutes left', 'Repeat the chorus', 'Go to the bridge', 'Parent needed in nursery'];
-  for (const m of quick) {
-    const b = document.createElement('button');
-    b.textContent = m;
-    b.addEventListener('click', () => { $('stageMsg').value = m; });
-    $('msgChips').append(b);
-  }
-  $('btnSendMsg').addEventListener('click', () => setStageMessage($('stageMsg').value.trim()));
-  $('btnClearMsg').addEventListener('click', () => setStageMessage(''));
-  $('stageMsg').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      $('btnSendMsg').click();
-    }
+  const tools = el('div', 'stage-tools');
+  // TIMER
+  const tg = el('div', 'grp');
+  const run = el('button', 'key');
+  run.id = 'stRun';
+  run.addEventListener('click', () => (timer().running ? pauseTimer() : startTimer()));
+  const reset = el('button', 'key', 'Reset');
+  reset.addEventListener('click', resetTimer);
+  const plus5 = el('button', 'key', '+5 MIN');
+  plus5.addEventListener('click', () => { timer().durationMs += 5 * 60000; pushPres(); tickStageUi(); });
+  const readout = el('span', 'readout');
+  readout.id = 'stReadout';
+  const title = el('input');
+  title.type = 'text';
+  title.value = timer().title;
+  title.title = 'What the timer is for';
+  title.style.minWidth = '90px';
+  title.style.width = '90px';
+  title.addEventListener('input', () => { timer().title = title.value; pushPres(); });
+  tg.append(el('span', 'lbl', [icon('timer'), 'TIMER']), title, readout, run, reset, plus5);
+
+  // ALERT
+  const ag = el('div', 'grp');
+  const box = el('input');
+  box.type = 'text';
+  box.id = 'stAlert';
+  box.placeholder = 'Nursery or stage message';
+  box.value = pres.stage.message;
+  box.addEventListener('input', syncStageUi);
+  box.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (box.value.trim()) setStageMessage(box.value.trim());
   });
-  $('optStageClock').checked = pres.stage.showClock !== false;
-  $('optStageNext').checked = pres.stage.showNext !== false;
-  $('optStageClock').addEventListener('change', (e) => { pres.stage.showClock = e.target.checked; pushPres(); });
-  $('optStageNext').addEventListener('change', (e) => { pres.stage.showNext = e.target.checked; pushPres(); });
-  syncTimerUi();
+  const update = el('button', 'key', [icon('arrowBack'), 'UPDATE']);
+  update.id = 'stUpdate';
+  update.title = 'Replace the message currently on the stage screen';
+  update.addEventListener('click', () => setStageMessage(box.value.trim()));
+  const clear = el('button', 'key lit-red', [icon('x'), 'CLEAR']);
+  clear.id = 'stClear';
+  clear.title = 'Take the alert off the stage screen';
+  clear.addEventListener('click', () => setStageMessage(''));
+  const send = el('button', 'key lit-amber', 'SEND');
+  send.id = 'stSend';
+  send.addEventListener('click', () => setStageMessage(box.value.trim()));
+  ag.append(el('span', 'lbl', [icon('warn'), 'ALERT']), box, update, clear, send);
+
+  // SHOW
+  const og = el('div', 'grp');
+  const clock = el('button', 'key', 'Clock');
+  clock.id = 'stClock';
+  clock.addEventListener('click', () => { pres.stage.showClock = pres.stage.showClock === false; pushPres(); syncStageUi(); });
+  const next = el('button', 'key', 'Next');
+  next.id = 'stNext';
+  next.addEventListener('click', () => { pres.stage.showNext = pres.stage.showNext === false; pushPres(); syncStageUi(); });
+  og.append(el('span', 'lbl', [icon('eye'), 'SHOW']), clock, next);
+
+  const open = el('button', 'btn', [icon('monitor'), 'Open in Window']);
+  open.addEventListener('click', () => openStageWindow?.());
+  tools.append(tg, ag, og, el('span', 'grow'), open);
+  page.append(frame, tools);
+  syncStageUi();
 }

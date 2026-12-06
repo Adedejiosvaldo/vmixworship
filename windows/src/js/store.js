@@ -1,17 +1,22 @@
-// App-wide state shared by the workspaces. The presentation slice (`pres`)
+// App-wide state shared by the pages. The presentation slice (`pres`)
 // is broadcast to the projector and stage windows whenever it changes.
 import { emit, listen, saveData } from './bridge.js';
-import { DEFAULT_STYLE } from './render.js';
+import { DEFAULT_LOWER_THIRD, DEFAULT_STYLE } from './render.js';
 
 export const pres = {
-  slide: null, // { label, text, ref }
+  // The live slide: { label, text, ref, media, header, footer, type, countdown, bg?, style? }
+  slide: null,
   next: null,
   itemTitle: '',
-  bg: 'aurora',
+  since: 0, // when the live slide went up (countdown slides count from here)
+  bg: 'celestialNebula', // background of the live slide (resolved from its theme)
   style: { ...DEFAULT_STYLE },
-  clear: false,
-  black: false,
-  mode: 'both', // both | foh | stream
+  clear: false, // Hide Text
+  black: false, // Blackout
+  logoOn: false, // Show Logo
+  logo: { text: 'Welcome', image: null },
+  mode: 'both', // Send Slides To: both (Projector + Stream) | foh (Projector Only) | stream (Stream Only)
+  lowerThird: { ...DEFAULT_LOWER_THIRD },
   stage: {
     message: '',
     showClock: true,
@@ -31,6 +36,16 @@ export const settings = {
   lines: 4,
   fohMonitor: '',
   stageMonitor: '',
+  doubleClickSendsToLive: true,
+  scriptureSendMode: 'full', // full | lowerThird
+  // Slide Themes: background and words for each kind of item (ThemeStore).
+  themes: {
+    song: { bg: 'celestialNebula', style: { ...DEFAULT_STYLE } },
+    scripture: { bg: 'goldenGlory', style: { ...DEFAULT_STYLE } },
+    other: { bg: 'celestialNebula', style: { ...DEFAULT_STYLE } },
+  },
+  audioDevice: '',
+  recordFolder: '',
 };
 
 let pending = false;
@@ -41,7 +56,10 @@ export function pushPres() {
   queueMicrotask(() => {
     pending = false;
     emit('pres-state', pres);
-    saveData('look', { bg: pres.bg, style: pres.style, mode: pres.mode, stage: { ...pres.stage, message: '' } });
+    saveData('look', {
+      bg: pres.bg, style: pres.style, mode: pres.mode, logo: pres.logo, lowerThird: pres.lowerThird,
+      stage: { ...pres.stage, message: '' },
+    });
   });
 }
 
@@ -55,7 +73,35 @@ const listeners = new Set();
 export function onUpdate(fn) {
   listeners.add(fn);
 }
-/** Tell every workspace that something changed (e.g. a slide went live). */
+/** Tell every page that something changed (e.g. a slide went live). */
 export function notify(what) {
   for (const fn of listeners) fn(what);
+}
+
+// ------------------------------------------------------------------ appearance (Settings › General)
+
+export const appearance = { theme: 'sanctuary', size: 'large' };
+try {
+  Object.assign(appearance, JSON.parse(localStorage.getItem('aether.appearance') || '{}'));
+} catch { /* first run */ }
+
+export function setAppearance(patch) {
+  Object.assign(appearance, patch);
+  localStorage.setItem('aether.appearance', JSON.stringify(appearance));
+  document.documentElement.dataset.theme = appearance.theme;
+  document.documentElement.dataset.size = appearance.size;
+  notify('appearance');
+}
+
+// ------------------------------------------------------------------ status-bar notices
+
+let noticeTimer;
+/** A short note in the status bar ("Removed Camera 2 — Ctrl+Z to undo"). */
+export function notice(text, ms = 6000) {
+  const n = document.getElementById('sbNotice');
+  if (!n) return;
+  n.textContent = text;
+  n.hidden = !text;
+  clearTimeout(noticeTimer);
+  if (text) noticeTimer = setTimeout(() => { n.hidden = true; }, ms);
 }

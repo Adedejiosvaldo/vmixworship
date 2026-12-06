@@ -1,0 +1,424 @@
+// Settings page — the Mac SettingsView: a sidebar of grouped sections and a
+// page of titled groups with a line between rows. Remote Control keeps the
+// markup in index.html for link-ui.js.
+import { invoke } from './bridge.js';
+import { exportLibraryFile, importLibraryFile, openServiceFile, saveServiceFile } from './files.js';
+import { PLATFORMS } from './outputs.js';
+import { BACKGROUNDS, FONTS, bgName, drawSlide, normalizeStyle } from './render.js';
+import { appearance, notify, pres, pushPres, saveSettings, setAppearance, settings } from './store.js';
+import { chooseLibraryFolder, libraryFolder, onSyncStatus, stopSharing, syncNow, syncStatus } from './sync.js';
+import { el, icon, popMenu, segmented, toast } from './ui.js';
+import { imageToDataUrl, refreshSlides } from './present.js';
+
+const $ = (id) => document.getElementById(id);
+
+const SECTIONS = [
+  { group: null, items: [['check', 'Service Check', 'checkCircle'], ['general', 'General', 'gear']] },
+  { group: 'Sound and picture', items: [['audio', 'Audio', 'speaker'], ['video', 'Video Quality', 'hd'], ['ndi', 'NDI', 'network']] },
+  { group: 'Where it goes', items: [['displays', 'Screens', 'monitor'], ['streaming', 'Streaming', 'stream'], ['recording', 'Recording', 'record']] },
+  { group: 'Slides', items: [['themes', 'Slide Themes', 'palette'], ['library', 'Songs & Files', 'book']] },
+  { group: 'Other devices', items: [['remote', 'Remote Control', 'phone']] },
+];
+const SUMMARY = {
+  check: 'What’s ready for the service, and what still needs you.',
+  general: 'How AetherCast looks and behaves on this PC.',
+  audio: 'The sound that goes to your stream and recording.',
+  video: 'Picture size and quality for streaming and recording.',
+  ndi: 'Cameras and video over your network, including NDI|HX cameras.',
+  displays: 'The projector and the stage screen.',
+  streaming: 'Where your live stream goes.',
+  recording: 'Where recordings are saved.',
+  themes: 'The logo, and the normal look of your slides.',
+  library: 'Share songs between computers, and move services between them.',
+  remote: 'Control the service from a phone, Stream Deck or another computer.',
+};
+
+let ctx; // { sw, mixer, outputs, applyResolution, openOutput, openOutputs, ticker }
+let section = 'check';
+
+// ------------------------------------------------------------------ building blocks
+
+function group(title, rows, footnote) {
+  const g = el('div', 'sgroup', [el('h2', null, title), el('div', 'box', rows.filter(Boolean))]);
+  if (footnote) g.append(el('p', 'foot-note', footnote));
+  return g;
+}
+
+function row(label, detail, control) {
+  return el('div', 'srow', [el('div', 'lbl', [el('b', null, label), detail ? el('span', null, detail) : null]), control]);
+}
+
+function sw(checked, onChange) {
+  const s = el('input', 'switch');
+  s.type = 'checkbox';
+  s.checked = checked;
+  s.addEventListener('change', () => onChange(s.checked));
+  return s;
+}
+
+function select(options, value, onChange) {
+  const s = el('select');
+  for (const [v, label] of options) s.append(new Option(label, v));
+  s.value = String(value);
+  s.addEventListener('change', () => onChange(s.value));
+  return s;
+}
+
+function button(label, fn, cls = 'btn') {
+  const b = el('button', cls, label);
+  b.addEventListener('click', fn);
+  return b;
+}
+
+function checkRow(mark, label, detail, action) {
+  const sym = { ready: 'checkCircle', attention: 'warn', off: 'circle' }[mark];
+  const r = row(label, detail, action);
+  r.classList.add('check-row', mark);
+  r.prepend(el('span', 'ic', icon(sym)));
+  return r;
+}
+
+const open = (id, label) => button(label || `Open ${SECTIONS.flatMap((g) => g.items).find((i) => i[0] === id)[1]}`, () => show(id));
+
+// ------------------------------------------------------------------ sections
+
+const BUILD = {
+  async check() {
+    const { sw: switcher, mixer, outputs, openOutputs } = ctx;
+    const cams = switcher.inputs.filter((i) => ['camera', 'screen'].includes(i.type));
+    const lost = cams.find((i) => i.status && i.status !== '');
+    const outMuted = mixer.master.mute || mixer.master.vol < 0.01;
+    const broken = mixer.channels.find((c) => c.error);
+    const meter = el('div', 'meter h');
+    meter.style.width = '150px';
+    for (let i = 0; i < 24; i++) meter.append(el('i'));
+    meter.id = 'checkMeter';
+    const monitors = await invoke('list_monitors').catch(() => []);
+    const streamReady = Boolean(settings.server && (settings.key || settings.platform === 'custom'));
+    return [
+      group('Coming in', [
+        checkRow(broken || outMuted ? 'attention' : 'ready', 'Sound',
+          broken ? `${broken.name} isn’t sending sound.` : outMuted ? 'Main is muted or turned all the way down, so nothing goes out.'
+            : 'Speak or play something. This is the level going to your stream and recording.',
+          el('div', 'ctl', [meter, open('audio')])),
+        checkRow(lost ? 'attention' : cams.length ? 'ready' : 'off', 'Cameras and video',
+          lost ? `${lost.name}: ${lost.status}.` : cams.length ? cams.map((c) => c.name).join(', ') : 'No camera has been added.',
+          button('Open Switcher', () => document.querySelector('[data-tab=switcher]').click())),
+      ]),
+      group('Going out', [
+        checkRow(openOutputs.has('foh') ? 'ready' : monitors.length < 2 ? 'attention' : 'off', 'Projector',
+          openOutputs.has('foh') ? 'Projecting now.' : monitors.length < 2 ? 'Only one screen is connected. Plug in the projector.' : 'Not showing yet. Open it from Screens in the toolbar.',
+          open('displays')),
+        checkRow(outputs.live.running || streamReady ? 'ready' : 'off', 'Streaming',
+          outputs.live.running ? 'Streaming now.' : streamReady ? `The server and stream key for ${platformName()} are filled in.` : 'Add your stream key first.',
+          open('streaming')),
+        checkRow('ready', 'Recording', settings.recordFolder ? `Saves to ${settings.recordFolder}.` : 'Saves to Videos › AetherCast.', open('recording')),
+      ], 'Streaming isn’t tested until you start it. Try a private or unlisted stream before Sunday.'),
+    ];
+  },
+
+  general() {
+    const keys = [
+      ['Space', 'Cut Preview to Program'],
+      ['1 – 9', 'Put that input in Preview (Switcher)'],
+      ['Enter', 'Go live with the cued slide (Presentation)'],
+      ['← →', 'Previous / next live slide'],
+      ['Esc', 'Clear all overlays; back to the camera on Presentation'],
+      ['Ctrl+F', 'Run the transition (Auto)'],
+      ['Ctrl+Shift+B', 'Fade to black'],
+      ['Ctrl+Shift+C', 'Hide or show slide text'],
+      ['Ctrl+K', 'Blackout'],
+      ['Ctrl+Z', 'Undo removing an input or service item'],
+      ['Ctrl+Shift+L / Ctrl+Shift+R', 'Start or stop streaming / recording'],
+    ];
+    const table = el('table', 'keys-table');
+    for (const [k, a] of keys) table.append(el('tr', null, [el('td', null, el('kbd', null, k)), el('td', null, a)]));
+    return [
+      group('Appearance', [
+        row('Theme', 'Sanctuary is warm and easy on the eyes in a dark booth. Outputs never change.',
+          segmented([{ value: 'sanctuary', label: 'Sanctuary' }, { value: 'dark', label: 'Black' }, { value: 'light', label: 'Light' }], appearance.theme, (v) => setAppearance({ theme: v }))),
+        row('Text size', null,
+          segmented([{ value: 'standard', label: 'Standard' }, { value: 'large', label: 'Large' }, { value: 'extraLarge', label: 'Extra Large' }], appearance.size, (v) => setAppearance({ size: v }))),
+      ]),
+      group('Switcher', [
+        row('Double-click an input to take it live', 'Off: double-click does nothing, so a slip of the mouse never goes to air.',
+          sw(settings.doubleClickSendsToLive !== false, (v) => { settings.doubleClickSendsToLive = v; saveSettings(); notify('settings'); })),
+      ]),
+      group('Keyboard shortcuts', [table], 'Shortcuts are ignored while you’re typing in a text field.'),
+    ];
+  },
+
+  async audio() {
+    const { mixer } = ctx;
+    const devices = (await navigator.mediaDevices?.enumerateDevices?.().catch(() => []) || []).filter((d) => d.kind === 'audioinput');
+    const add = button('Add Microphone…', () => { document.querySelector('[data-tab=switcher]').click(); document.querySelector('#audioPane .sec-head .key')?.click(); });
+    const vol = el('input');
+    vol.type = 'range';
+    vol.min = '0';
+    vol.max = '125';
+    vol.value = String(Math.round(mixer.master.vol * 100));
+    const pct = el('span', 'hint', `${vol.value}%`);
+    vol.addEventListener('input', () => { mixer.master.vol = Number(vol.value) / 100; mixer.applyMaster(); pct.textContent = `${vol.value}%`; });
+    return [
+      group('Microphone or sound desk', [
+        row('Audio inputs', devices.length ? devices.map((d) => d.label || 'Microphone').join(', ') : 'Allow microphone access to see your devices.', add),
+        ...mixer.channels.map((c) => row(c.name, c.error ? 'Not sending sound. Check it is plugged in.' : c.kind === 'media' ? 'Sound from a video input' : 'Microphone', el('span', 'hint', `${Math.round(c.vol * 100)}%${c.mute ? ' · muted' : ''}`))),
+      ]),
+      group('What you send out', [
+        row('Main level', null, el('div', 'ctl', [vol, pct])),
+        row('Listen on this PC', 'Play Main through this computer’s speakers or headphones.',
+          sw(mixer.master.monitor, (v) => { mixer.ensure(); mixer.master.monitor = v; mixer.applyMaster(); })),
+      ]),
+    ];
+  },
+
+  video() {
+    return [
+      group('Output', [
+        row('Resolution', null, select([['1280x720', '720p'], ['1920x1080', '1080p']], settings.res, (v) => {
+          settings.res = v;
+          saveSettings();
+          ctx.applyResolution();
+          if (ctx.outputs.rec.running || ctx.outputs.live.running) toast('The new size applies to the next recording or stream.');
+        })),
+        row('Frame rate', null, select([['25', '25 fps'], ['30', '30 fps'], ['50', '50 fps'], ['60', '60 fps']], settings.fps, (v) => {
+          settings.fps = Number(v);
+          saveSettings();
+          ctx.ticker.postMessage(settings.fps);
+          ctx.applyResolution();
+        })),
+        row('Bitrate', 'Higher looks better but needs a faster upload. 4500 kbps suits 720p; 6000 suits 1080p.',
+          select([[2500, '2500 kbps'], [3500, '3500 kbps'], [4500, '4500 kbps'], [6000, '6000 kbps'], [8000, '8000 kbps']], settings.bitrate, (v) => { settings.bitrate = Number(v); saveSettings(); })),
+      ]),
+    ];
+  },
+
+  ndi() {
+    return [
+      group('NDI® on this PC', [
+        row('Not available on Windows yet', 'NDI cameras and sending Program as NDI need the Mac app for now. Use a capture card, a USB camera or OBS Virtual Camera as a camera input instead.', el('span')),
+      ], 'NDI® is a registered trademark of Vizrt NDI AB.'),
+    ];
+  },
+
+  async displays() {
+    const monitors = await invoke('list_monitors').catch(() => []);
+    const opts = [['', 'A window (for testing)'], ...monitors.map((m) => [String(m.index), `${m.name.replace(/^\\\\\.\\/, '')} — ${m.width}×${m.height}${m.primary ? ' (main)' : ''}`])];
+    const state = (k) => (ctx.openOutputs.has(k) ? 'Showing now' : 'Off');
+    return [
+      group('Projector', [
+        row('Screen', null, select(opts, settings.fohMonitor ?? '', (v) => { settings.fohMonitor = v; saveSettings(); })),
+        row('Show', null, select(SEND_MODES_LOCAL, pres.mode, (v) => { pres.mode = v; pushPres(); notify('pres'); })),
+        row(state('foh'), null, button(ctx.openOutputs.has('foh') ? 'Close' : 'Open', () => ctx.openOutput('foh').then(() => show('displays')))),
+      ]),
+      group('Stage display', [
+        row('Screen', 'Clock, timer, alerts and the words now and next, for the people up front.', select(opts, settings.stageMonitor ?? '', (v) => { settings.stageMonitor = v; saveSettings(); })),
+        row(state('stage'), null, button(ctx.openOutputs.has('stage') ? 'Close' : 'Open', () => ctx.openOutput('stage').then(() => show('displays')))),
+      ]),
+    ];
+  },
+
+  streaming() {
+    const server = el('input');
+    server.value = settings.server;
+    server.spellcheck = false;
+    server.addEventListener('change', () => { settings.server = server.value.trim(); saveSettings(); });
+    const key = el('input');
+    key.type = 'password';
+    key.value = settings.key;
+    key.placeholder = 'Paste from YouTube Studio, Facebook or your provider';
+    key.addEventListener('change', () => { settings.key = key.value.trim(); saveSettings(); });
+    const ff = el('input');
+    ff.value = settings.ffmpeg;
+    ff.placeholder = 'Built in';
+    ff.addEventListener('change', () => { settings.ffmpeg = ff.value.trim(); saveSettings(); });
+    const status = el('span', 'hint', '');
+    const check = button('Check', async () => {
+      try {
+        status.textContent = `Ready: ${await invoke('ffmpeg_check', { path: settings.ffmpeg || null })}`;
+      } catch (e) {
+        status.textContent = String(e);
+      }
+    });
+    return [
+      group('Destination', [
+        row('Platform', null, select([['youtube', 'YouTube'], ['facebook', 'Facebook'], ['twitch', 'Twitch'], ['custom', 'Custom RTMP / SRT']], settings.platform, (v) => {
+          settings.platform = v;
+          if (PLATFORMS[v]?.server) settings.server = PLATFORMS[v].server;
+          server.value = settings.server;
+          saveSettings();
+        })),
+        row('Server', null, server),
+        row('Stream key', 'Kept on this PC only.', key),
+      ]),
+      group('Encoder', [
+        row('FFmpeg', 'Sends the stream. Leave empty to use the copy that came with AetherCast.', el('div', 'ctl', [ff, check])),
+        status,
+      ]),
+    ];
+  },
+
+  recording() {
+    return [
+      group('Folder', [
+        row('Recordings', settings.recordFolder || 'Videos › AetherCast', button('Show Folder', () => invoke('open_recordings_folder').catch((e) => toast(String(e), true)))),
+      ], 'Recordings are WebM files of Program with Main’s sound.'),
+    ];
+  },
+
+  themes() {
+    const logoText = el('input');
+    logoText.value = pres.logo.text || '';
+    logoText.addEventListener('change', () => { pres.logo.text = logoText.value.trim(); pushPres(); });
+    const logoPick = button(pres.logo.image ? 'Change Picture…' : 'Choose Picture…', () => {
+      const pick = $('filePick');
+      pick.accept = 'image/*';
+      pick.onchange = async () => {
+        const f = pick.files[0];
+        pick.value = '';
+        if (!f) return;
+        pres.logo.image = await imageToDataUrl(f, 1600, 900, 'image/png');
+        pushPres();
+        show('themes');
+      };
+      pick.click();
+    });
+    const rows = [['song', 'Songs'], ['scripture', 'Scripture'], ['other', 'Everything else']].map(([k, label]) => themeRow(k, label));
+    return [
+      group('Logo', [
+        row('Church name', 'Shown by More › Show Logo on the Presentation page.', logoText),
+        row('Logo picture', pres.logo.image ? 'Used instead of the name.' : null, el('div', 'ctl', [logoPick, pres.logo.image ? button('Remove', () => { pres.logo.image = null; pushPres(); show('themes'); }, 'btn plain') : null])),
+      ]),
+      group('Normal look', rows, 'An item can have its own background and words: open it with Edit on the Presentation page.'),
+      group('Songs', [
+        row('Lines per slide', 'Long verses are split evenly.', select([[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], settings.lines, (v) => { settings.lines = Number(v); saveSettings(); refreshSlides(); })),
+      ]),
+    ];
+  },
+
+  library() {
+    const statusLine = el('span', null, syncStatus() || (libraryFolder() ? `Shared in ${libraryFolder()}` : 'Only on this PC.'));
+    onSyncStatus((t) => { statusLine.textContent = t; });
+    return [
+      group('Shared song library', [
+        row('Library folder', libraryFolder() || 'Choose a folder that OneDrive, Dropbox or a network share keeps in step. The Mac app reads the same file.',
+          el('div', 'ctl', [
+            button(libraryFolder() ? 'Change…' : 'Choose…', async () => { if (await chooseLibraryFolder()) toast('Song library is now shared'); show('library'); }),
+            libraryFolder() ? button('Sync Now', syncNow) : null,
+            libraryFolder() ? button('Stop Sharing', () => { stopSharing(); show('library'); }, 'btn danger') : null,
+          ])),
+        el('div', 'srow', [el('div', 'lbl', el('span', null, statusLine))]),
+      ]),
+      group('Files', [
+        el('div', 'srow', [el('div', 'ctl', [
+          button('Open Service File…', () => openServiceFile()),
+          button('Export Service File…', () => saveServiceFile()),
+          button('Import Song Library…', importLibraryFile),
+          button('Export Song Library…', exportLibraryFile),
+        ])]),
+      ], 'Service and library files open in AetherCast on Mac and Windows.'),
+    ];
+  },
+};
+
+const SEND_MODES_LOCAL = [['both', 'Projector + Stream'], ['foh', 'Projector Only'], ['stream', 'Stream Only']];
+
+function platformName() {
+  return { youtube: 'YouTube', facebook: 'Facebook', twitch: 'Twitch', custom: 'your server' }[settings.platform] || 'your server';
+}
+
+function themeRow(key, label) {
+  const theme = settings.themes[key] || {};
+  const st = normalizeStyle(theme.style);
+  const c = el('canvas');
+  c.width = 320;
+  c.height = 180;
+  c.style.cssText = 'width:160px;aspect-ratio:16/9;border-radius:5px;border:1px solid var(--line-1)';
+  const sample = key === 'scripture'
+    ? { header: 'John 3:16', text: 'For God so loved the world, that he gave his only begotten Son', footer: 'KJV' }
+    : key === 'song' ? { text: 'Amazing grace, how sweet the sound\nThat saved a wretch like me', footer: 'John Newton' } : { text: 'Welcome' };
+  drawSlide(c.getContext('2d'), 320, 180, sample, { bg: theme.bg, style: st, t: 8 });
+  const save = (patch) => {
+    settings.themes[key] = { ...settings.themes[key], ...patch };
+    saveSettings();
+    refreshSlides();
+    show('themes');
+  };
+  const bg = el('button', 'btn', [bgName(theme.bg), icon('chevDown', 'chev')]);
+  bg.addEventListener('click', () => popMenu(bg, [
+    ...BACKGROUNDS.map((b) => ({ label: b.name, hint: b.mood, checked: theme.bg === b.id, action: () => save({ bg: b.id }) })),
+    { label: 'Black', checked: theme.bg === 'black', action: () => save({ bg: 'black' }) },
+    '-',
+    { label: 'Picture…', action: () => {
+      const pick = $('filePick');
+      pick.accept = 'image/*';
+      pick.onchange = async () => {
+        const f = pick.files[0];
+        pick.value = '';
+        if (f) save({ bg: { image: await imageToDataUrl(f, 1920, 1080) } });
+      };
+      pick.click();
+    } },
+  ]));
+  const font = select(FONTS.map((f) => [f.id, f.name]), st.font || '', (v) => save({ style: { ...st, font: v } }));
+  const size = select([[0.7, '70%'], [0.85, '85%'], [1, '100%'], [1.15, '115%'], [1.3, '130%'], [1.6, '160%'], [2, '200%']], st.scale, (v) => save({ style: { ...st, scale: Number(v) } }));
+  const align = segmented([{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centre' }, { value: 'right', label: 'Right' }], st.align, (v) => save({ style: { ...st, align: v } }));
+  const bold = el('button', `key${st.bold ? ' lit-sel' : ''}`, 'B');
+  bold.style.cssText = 'font-weight:800;height:28px;min-width:30px';
+  bold.addEventListener('click', () => save({ style: { ...st, bold: !st.bold } }));
+  const ctl = el('div', null, [el('div', 'fmtbar', [bg, font, size, bold]), el('div', 'fmtbar', [align])]);
+  ctl.style.cssText = 'display:flex;flex-direction:column;gap:6px;align-items:flex-end';
+  const r = el('div', 'srow', [c, el('div', 'lbl', el('b', null, label)), ctl]);
+  return r;
+}
+
+// ------------------------------------------------------------------ navigation
+
+export async function show(id) {
+  section = id;
+  for (const b of $('setSide').querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.section === id));
+  const main = $('setMain');
+  const remote = main.querySelector('[data-section=remote]');
+  for (const n of [...main.children]) if (n !== remote) n.remove();
+  remote.hidden = id !== 'remote';
+  if (id === 'remote') {
+    if (!remote.querySelector('.sum-remote')) {
+      // The static markup carries its own heading; keep the summary consistent.
+    }
+    return;
+  }
+  const title = SECTIONS.flatMap((g) => g.items).find((i) => i[0] === id)[1];
+  const parts = await BUILD[id]();
+  if (section !== id) return;
+  main.insertBefore(el('h1', null, title), remote);
+  main.insertBefore(el('p', 'sum', SUMMARY[id]), remote);
+  for (const p of parts) main.insertBefore(p, remote);
+}
+
+/** Called every frame while Settings › Service Check is showing. */
+export function tickSettings(level) {
+  const meter = $('checkMeter');
+  if (!meter) return;
+  const n = Number.isFinite(level) ? Math.round(Math.max(0, Math.min(24, ((level + 60) / 60) * 24))) : 0;
+  [...meter.children].forEach((c, i) => { c.className = i < n ? (i >= 22 ? 'r' : i >= 17 ? 'a' : 'g') : ''; });
+}
+
+export function initSettingsUi(opts) {
+  ctx = opts;
+  const side = $('setSide');
+  side.replaceChildren();
+  for (const g of SECTIONS) {
+    if (g.group) side.append(el('div', 'grp-t', g.group));
+    for (const [id, label, ic] of g.items) {
+      const b = el('button', null, [icon(ic), label]);
+      b.dataset.section = id;
+      b.addEventListener('click', () => show(id));
+      side.append(b);
+    }
+  }
+  show(section);
+}
+
+export function currentSection() {
+  return section;
+}
