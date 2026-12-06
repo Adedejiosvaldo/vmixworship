@@ -88,7 +88,7 @@ Connecting them requires messy NDI networks, HDMI capture cards, two volunteer o
   - Quick-pick chips for instant 1-click popular church passages.
   - One-click **GO LIVE** to stream lower-third and FOH projector.
 - **Worship Song Database**:
-  - Pre-loaded with classic & contemporary worship songs: *Way Maker*, *10,000 Reasons*, *Goodness of God*, *Amazing Grace*, *What a Beautiful Name*.
+  - Pre-loaded with public-domain hymns: *Amazing Grace*, *It Is Well with My Soul*, *Holy, Holy, Holy*, *Come, Thou Fount of Every Blessing*, *Be Thou My Vision*.
   - Full-text search by title, author, or lyrics snippet.
   - Key, BPM, and CCLI license metadata tracking.
 - **Display & Projection Controls**:

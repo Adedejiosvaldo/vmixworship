@@ -533,7 +533,7 @@ private struct SongsPane: View {
                     .help(mode == .library ? "Searching your song library" : "Searching lyrics online")
 
                     LibraryField(
-                        placeholder: mode == .library ? "Find a song — title, author or a line" : "Song title and artist, e.g. Way Maker Sinach",
+                        placeholder: mode == .library ? "Find a song — title, author or a line" : "Song title and artist, e.g. It Is Well Spafford",
                         text: $query,
                         onSubmit: submitSearch
                     )

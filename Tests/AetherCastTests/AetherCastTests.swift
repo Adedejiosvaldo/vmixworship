@@ -158,11 +158,11 @@ struct AetherCastTests {
         let lib = SongLibrary.shared
         #expect(lib.defaultSongs.count >= 5)
         
-        let wayMaker = lib.defaultSongs.first { $0.title == "Way Maker" }
-        #expect(wayMaker != nil)
-        #expect(wayMaker?.sections.count ?? 0 >= 4)
+        let itIsWell = lib.defaultSongs.first { $0.title == "It Is Well with My Soul" }
+        #expect(itIsWell != nil)
+        #expect(itIsWell?.sections.count ?? 0 >= 4)
         
-        let hasChorus = wayMaker?.sections.contains { $0.type == .chorus } ?? false
+        let hasChorus = itIsWell?.sections.contains { $0.type == .chorus } ?? false
         #expect(hasChorus)
     }
     
@@ -837,7 +837,7 @@ struct AetherCastTests {
 
     @Test("Composer: blank line splits slides, [Label] and section names name them, round-trips")
     func testComposer() {
-        let text = "Verse 1\nAmazing grace\nhow sweet\n\n[Chorus]\nMy chains are gone\n\nBridge:\n\nThe earth shall soon\n\nplain block"
+        let text = "Verse 1\nAmazing grace\nhow sweet\n\n[Chorus]\nIt is well\n\nBridge:\n\nThe earth shall soon\n\nplain block"
         let parts = ScheduleItem.composedSections(from: text, prefix: "Slide")
         #expect(parts.map(\.label) == ["Verse 1", "Chorus", "Bridge", "Slide 1"])
         #expect(parts[0].body == "Amazing grace\nhow sweet")

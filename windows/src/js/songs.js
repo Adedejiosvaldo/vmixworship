@@ -2,10 +2,10 @@
 // A song stores its lyrics as plain text so it is easy to paste and edit:
 //
 //   Verse 1
-//   You are here, moving in our midst
+//   When peace like a river attendeth my way
 //
 //   Chorus
-//   Way Maker, Miracle Worker
+//   It is well, it is well with my soul
 //
 // Blank lines separate sections; an optional first line names the section.
 
@@ -75,111 +75,20 @@ function toLyrics(sections) {
   return sections.map((s) => `${s.type}${s.number > 1 || s.type === 'Verse' ? ' ' + s.number : ''}\n${s.lyrics}`).join('\n\n');
 }
 
+// Hymns in the public domain, so the app can be shared freely.
 const SEED = 
 [
   {
-    "title": "Way Maker",
-    "author": "Osinachi Kalu Okoro Egbu (Sinach)",
-    "key": "E",
-    "tempo": 68,
-    "ccli": "7115744",
-    "sections": [
-      {
-        "type": "Verse",
-        "number": 1,
-        "lyrics": "You are here, moving in our midst\nI worship You, I worship You\nYou are here, working in this place\nI worship You, I worship You"
-      },
-      {
-        "type": "Chorus",
-        "number": 1,
-        "lyrics": "(You are) Way Maker, Miracle Worker\nPromise Keeper, Light in the darkness\nMy God, that is who You are"
-      },
-      {
-        "type": "Verse",
-        "number": 2,
-        "lyrics": "You are here, touching every heart\nI worship You, I worship You\nYou are here, healing every heart\nI worship You, I worship You"
-      },
-      {
-        "type": "Bridge",
-        "number": 1,
-        "lyrics": "Even when I don't see it, You're working\nEven when I don't feel it, You're working\nYou never stop, You never stop working\nYou never stop, You never stop working"
-      },
-      {
-        "type": "Tag",
-        "number": 1,
-        "lyrics": "That is who You are\nThat is who You are\nThat is who You are\nMy God, that is who You are"
-      }
-    ]
-  },
-  {
-    "title": "10,000 Reasons (Bless The Lord)",
-    "author": "Matt Redman / Jonas Myrin",
+    "title": "Amazing Grace",
+    "author": "John Newton",
     "key": "G",
-    "tempo": 73,
-    "ccli": "6016351",
-    "sections": [
-      {
-        "type": "Chorus",
-        "number": 1,
-        "lyrics": "Bless the Lord, O my soul, O my soul\nWorship His holy name\nSing like never before, O my soul\nI'll worship Your holy name"
-      },
-      {
-        "type": "Verse",
-        "number": 1,
-        "lyrics": "The sun comes up, it's a new day dawning\nIt's time to sing Your song again\nWhatever may pass, and whatever lies before me\nLet me be singing when the evening comes"
-      },
-      {
-        "type": "Verse",
-        "number": 2,
-        "lyrics": "You're rich in love, and You're slow to anger\nYour name is great, and Your heart is kind\nFor all Your goodness I will keep on singing\nTen thousand reasons for my heart to find"
-      },
-      {
-        "type": "Verse",
-        "number": 3,
-        "lyrics": "And on that day when my strength is failing\nThe end draws near and my time has come\nStill my soul will sing Your praise unending\nTen thousand years and then forevermore"
-      }
-    ]
-  },
-  {
-    "title": "Goodness of God",
-    "author": "Jenn Johnson / Ed Cash / Jason Ingram",
-    "key": "Ab",
-    "tempo": 70,
-    "ccli": "7117726",
+    "tempo": 72,
+    "ccli": "",
     "sections": [
       {
         "type": "Verse",
         "number": 1,
-        "lyrics": "I love You Lord, for Your mercy never fails me\nAll my days I've been held in Your hands\nFrom the moment that I wake up until I lay my head\nOh, I will sing of the goodness of God"
-      },
-      {
-        "type": "Chorus",
-        "number": 1,
-        "lyrics": "'Cause all my life You have been faithful\nAnd all my life You have been so, so good\nWith every breath that I am able\nOh, I will sing of the goodness of God"
-      },
-      {
-        "type": "Verse",
-        "number": 2,
-        "lyrics": "I love Your voice, You have led me through the fire\nIn darkest night You are close like no other\nI've known You as a father, I've known You as a friend\nAnd I have lived in the goodness of God"
-      },
-      {
-        "type": "Bridge",
-        "number": 1,
-        "lyrics": "Your goodness is running after, it's running after me\nYour goodness is running after, it's running after me\nWith my life laid down, I'm surrendered now\nI give You everything\nYour goodness is running after, it's running after me"
-      }
-    ]
-  },
-  {
-    "title": "Amazing Grace (My Chains Are Gone)",
-    "author": "John Newton / Chris Tomlin / Louie Giglio",
-    "key": "E",
-    "tempo": 64,
-    "ccli": "4768151",
-    "sections": [
-      {
-        "type": "Verse",
-        "number": 1,
-        "lyrics": "Amazing grace, how sweet the sound\nThat saved a wretch like me\nI once was lost, but now I'm found\nWas blind, but now I see"
+        "lyrics": "Amazing grace, how sweet the sound\nThat saved a wretch like me\nI once was lost, but now am found\nWas blind, but now I see"
       },
       {
         "type": "Verse",
@@ -187,38 +96,135 @@ const SEED =
         "lyrics": "'Twas grace that taught my heart to fear\nAnd grace my fears relieved\nHow precious did that grace appear\nThe hour I first believed"
       },
       {
-        "type": "Chorus",
-        "number": 1,
-        "lyrics": "My chains are gone, I've been set free\nMy God, my Savior has ransomed me\nAnd like a flood His mercy reigns\nUnending love, amazing grace"
+        "type": "Verse",
+        "number": 3,
+        "lyrics": "Through many dangers, toils and snares\nI have already come\n'Tis grace hath brought me safe thus far\nAnd grace will lead me home"
       },
       {
         "type": "Verse",
-        "number": 3,
+        "number": 4,
         "lyrics": "The Lord has promised good to me\nHis word my hope secures\nHe will my shield and portion be\nAs long as life endures"
+      },
+      {
+        "type": "Verse",
+        "number": 5,
+        "lyrics": "When we've been there ten thousand years\nBright shining as the sun\nWe've no less days to sing God's praise\nThan when we'd first begun"
       }
     ]
   },
   {
-    "title": "What A Beautiful Name",
-    "author": "Ben Fielding / Brooke Ligertwood",
-    "key": "D",
-    "tempo": 68,
-    "ccli": "7068424",
+    "title": "It Is Well with My Soul",
+    "author": "Horatio G. Spafford / Philip P. Bliss",
+    "key": "C",
+    "tempo": 66,
+    "ccli": "",
     "sections": [
       {
         "type": "Verse",
         "number": 1,
-        "lyrics": "You were the Word at the beginning\nOne with God the Lord Most High\nYour hidden glory in creation\nNow revealed in You our Christ"
+        "lyrics": "When peace like a river attendeth my way\nWhen sorrows like sea billows roll\nWhatever my lot, Thou hast taught me to say\nIt is well, it is well with my soul"
       },
       {
         "type": "Chorus",
         "number": 1,
-        "lyrics": "What a beautiful Name it is, what a beautiful Name it is\nThe Name of Jesus Christ my King\nWhat a beautiful Name it is, nothing compares to this\nWhat a beautiful Name it is, the Name of Jesus"
+        "lyrics": "It is well (it is well)\nWith my soul (with my soul)\nIt is well, it is well with my soul"
       },
       {
-        "type": "Bridge",
+        "type": "Verse",
+        "number": 2,
+        "lyrics": "Though Satan should buffet, though trials should come\nLet this blest assurance control\nThat Christ has regarded my helpless estate\nAnd hath shed His own blood for my soul"
+      },
+      {
+        "type": "Verse",
+        "number": 3,
+        "lyrics": "My sin, oh, the bliss of this glorious thought\nMy sin, not in part but the whole\nIs nailed to the cross, and I bear it no more\nPraise the Lord, praise the Lord, O my soul"
+      },
+      {
+        "type": "Verse",
+        "number": 4,
+        "lyrics": "And Lord, haste the day when my faith shall be sight\nThe clouds be rolled back as a scroll\nThe trump shall resound, and the Lord shall descend\nEven so, it is well with my soul"
+      }
+    ]
+  },
+  {
+    "title": "Holy, Holy, Holy",
+    "author": "Reginald Heber / John B. Dykes",
+    "key": "D",
+    "tempo": 84,
+    "ccli": "",
+    "sections": [
+      {
+        "type": "Verse",
         "number": 1,
-        "lyrics": "Death could not hold You, the veil tore before You\nYou silence the boast of sin and grave\nThe heavens are roaring the praise of Your glory\nFor You are raised to life again"
+        "lyrics": "Holy, holy, holy! Lord God Almighty!\nEarly in the morning our song shall rise to Thee\nHoly, holy, holy! Merciful and mighty!\nGod in three Persons, blessed Trinity!"
+      },
+      {
+        "type": "Verse",
+        "number": 2,
+        "lyrics": "Holy, holy, holy! All the saints adore Thee\nCasting down their golden crowns around the glassy sea\nCherubim and seraphim falling down before Thee\nWhich wert, and art, and evermore shalt be"
+      },
+      {
+        "type": "Verse",
+        "number": 3,
+        "lyrics": "Holy, holy, holy! Though the darkness hide Thee\nThough the eye of sinful man Thy glory may not see\nOnly Thou art holy; there is none beside Thee\nPerfect in power, in love, and purity"
+      },
+      {
+        "type": "Verse",
+        "number": 4,
+        "lyrics": "Holy, holy, holy! Lord God Almighty!\nAll Thy works shall praise Thy name, in earth, and sky, and sea\nHoly, holy, holy! Merciful and mighty!\nGod in three Persons, blessed Trinity!"
+      }
+    ]
+  },
+  {
+    "title": "Come, Thou Fount of Every Blessing",
+    "author": "Robert Robinson",
+    "key": "D",
+    "tempo": 88,
+    "ccli": "",
+    "sections": [
+      {
+        "type": "Verse",
+        "number": 1,
+        "lyrics": "Come, Thou Fount of every blessing\nTune my heart to sing Thy grace\nStreams of mercy, never ceasing\nCall for songs of loudest praise\nTeach me some melodious sonnet\nSung by flaming tongues above\nPraise the mount, I'm fixed upon it\nMount of Thy redeeming love"
+      },
+      {
+        "type": "Verse",
+        "number": 2,
+        "lyrics": "Here I raise my Ebenezer\nHither by Thy help I'm come\nAnd I hope, by Thy good pleasure\nSafely to arrive at home\nJesus sought me when a stranger\nWandering from the fold of God\nHe, to rescue me from danger\nInterposed His precious blood"
+      },
+      {
+        "type": "Verse",
+        "number": 3,
+        "lyrics": "O to grace how great a debtor\nDaily I'm constrained to be\nLet Thy goodness, like a fetter\nBind my wandering heart to Thee\nProne to wander, Lord, I feel it\nProne to leave the God I love\nHere's my heart, O take and seal it\nSeal it for Thy courts above"
+      }
+    ]
+  },
+  {
+    "title": "Be Thou My Vision",
+    "author": "Irish hymn, tr. Mary E. Byrne / Eleanor H. Hull",
+    "key": "Eb",
+    "tempo": 76,
+    "ccli": "",
+    "sections": [
+      {
+        "type": "Verse",
+        "number": 1,
+        "lyrics": "Be Thou my Vision, O Lord of my heart\nNaught be all else to me, save that Thou art\nThou my best Thought, by day or by night\nWaking or sleeping, Thy presence my light"
+      },
+      {
+        "type": "Verse",
+        "number": 2,
+        "lyrics": "Be Thou my Wisdom, and Thou my true Word\nI ever with Thee and Thou with me, Lord\nThou my great Father, I Thy true son\nThou in me dwelling, and I with Thee one"
+      },
+      {
+        "type": "Verse",
+        "number": 3,
+        "lyrics": "Riches I heed not, nor man's empty praise\nThou mine inheritance, now and always\nThou and Thou only, first in my heart\nHigh King of Heaven, my Treasure Thou art"
+      },
+      {
+        "type": "Verse",
+        "number": 4,
+        "lyrics": "High King of Heaven, my victory won\nMay I reach Heaven's joys, O bright Heaven's Sun!\nHeart of my own heart, whatever befall\nStill be my Vision, O Ruler of all"
       }
     ]
   }

@@ -6,7 +6,7 @@ import {
 } from '../src/js/interchange.js';
 
 const song = { id: 's1', title: 'Amazing Grace', author: 'John Newton', key: 'G', tempo: 72, ccli: '22025',
-  lyrics: 'Verse 1\nAmazing grace\nhow sweet\n\nChorus\nMy chains are gone\n\nPre-Chorus\nup\n\nBridge 2\nb', updatedAt: '2026-01-01T00:00:00Z' };
+  lyrics: 'Verse 1\nAmazing grace\nhow sweet\n\nChorus\nIt is well\n\nPre-Chorus\nup\n\nBridge 2\nb', updatedAt: '2026-01-01T00:00:00Z' };
 
 test('section labels round-trip', () => {
   assert.deepEqual(labelToSection('Verse 2'), { type: 'Verse', number: 2 });
@@ -26,10 +26,10 @@ test('song converts to the shared format and back', () => {
 });
 
 test('reads a song written by the Mac app', () => {
-  const mac = { id: 'A1B2', title: 'Way Maker', author: 'Sinach', key: 'E', tempo: 68, ccli: '7115744',
-    sections: [{ type: 'Verse', number: 1, lyrics: 'You are here' }, { type: 'Chorus', number: 0, lyrics: 'Way Maker' }] };
+  const mac = { id: 'A1B2', title: 'Be Thou My Vision', author: 'Hull', key: 'Eb', tempo: 76, ccli: '12345',
+    sections: [{ type: 'Verse', number: 1, lyrics: 'Be Thou my Vision' }, { type: 'Chorus', number: 0, lyrics: 'High King of Heaven' }] };
   const s = songFromInterchange(mac);
-  assert.equal(s.lyrics, 'Verse 1\nYou are here\n\nChorus\nWay Maker');
+  assert.equal(s.lyrics, 'Verse 1\nBe Thou my Vision\n\nChorus\nHigh King of Heaven');
 });
 
 test('library merge keeps newer edits and honours deletions', () => {
