@@ -16,7 +16,7 @@
 # both are set; drafts are never copied:
 #   variable DOWNLOADS_REPO    OWNER/REPO, public, with at least one commit (a README)
 #   secret   DOWNLOADS_TOKEN   fine-grained token: that repository only, Contents: write
-# Remove the copyrighted song lyrics from both apps before turning this on.
+# The bundled songs are public-domain hymns, so the installers can be public.
 name: Release
 
 on:

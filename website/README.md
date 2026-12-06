@@ -33,8 +33,8 @@ version:
 - `https://github.com/OWNER/REPO/releases/latest/download/AetherCast-Mac.dmg`
 - `https://github.com/OWNER/REPO/releases/latest/download/AetherCast-Windows.exe`
 
-While they are `null`, the page says "Coming soon". **Remove the copyrighted song lyrics from
-both apps before making any installer public.**
+While they are `null`, the page says "Coming soon". The songs bundled with both apps are
+public-domain hymns, so the installers can be shared freely.
 
 ## Pictures
 
