@@ -9,6 +9,7 @@ import {
   setSchedule, takeCued, toggleBlack, toggleClear, undoScheduleRemoval,
 } from './present.js';
 import { formatDuration, setSlideVideoAudio } from './render.js';
+import { drawMultiview, isMultiviewOpen, openMultiview } from './multiview.js';
 import { initStage, tickStageUi } from './stage-ui.js';
 import {
   drawMeters, drawSwitcher, forgetUndo, initSwitcherUi, renderAudio, renderBusPanel, renderInputs, renderTally, saveLive, syncPgmStatus, undoRemoval,
@@ -70,6 +71,7 @@ function loop() {
   sw.renderProgram(outCtx, programOut.width, programOut.height, t, env);
   if (page === 'switcher') drawSwitcher(t, env, programOut);
   drawPresent(t, programOut, page === 'presentation');
+  if (isMultiviewOpen()) drawMultiview(t, env, programOut, resLabel);
 
   const onAir = new Set([sw.pgm, sw.active?.to].filter(Boolean));
   const pip = sw.overlays.find((o) => o.id === 'pip');
@@ -157,7 +159,7 @@ function screensMenu() {
   popMenu($('btnScreens'), [
     { label: 'Projector (Front of House)', checked: openOutputs.has('foh'), action: () => toggleOutput('foh') },
     { label: 'Stage Monitor', checked: openOutputs.has('stage'), action: () => toggleOutput('stage') },
-    { label: 'Multiview', disabled: true, hint: 'Mac only' },
+    { label: 'Multiview', checked: isMultiviewOpen(), action: () => openMultiview(sw) },
     '-',
     { label: 'Display Settings…', action: () => { showTab('settings'); showSettings('displays'); } },
   ]);

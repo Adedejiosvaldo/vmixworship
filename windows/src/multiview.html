@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AetherCast - Broadcast Multiviewer</title>
+  <link rel="stylesheet" href="css/multiview.css">
+</head>
+<body>
+  <!-- Drawn by the main window (js/multiview.js), which has every input's picture. -->
+  <main class="mv">
+    <div class="top">
+      <section class="mon pvw">
+        <header><i></i><span class="lbl">Preview</span><span class="fmt" id="pvwFmt"></span><span class="sp"></span><span class="nm" id="pvwName">Standby</span></header>
+        <div class="screen"><canvas id="pvw" width="960" height="540"></canvas></div>
+      </section>
+      <section class="mon pgm">
+        <header><i></i><span class="lbl">Program</span><span class="fmt" id="pgmFmt"></span><span class="sp"></span><span class="nm" id="pgmName">On Air</span></header>
+        <div class="screen"><canvas id="pgm" width="960" height="540"></canvas></div>
+      </section>
+    </div>
+    <div class="grid" id="grid"></div>
+  </main>
+  <div class="waiting" id="waiting">Open Multiview from the Screens menu in AetherCast.</div>
+</body>
+</html>
