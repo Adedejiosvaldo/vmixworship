@@ -7,6 +7,7 @@
 
 mod files;
 mod link;
+mod system;
 
 use std::{
     fs::{self, File},
@@ -515,6 +516,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Sinks::default())
+        .manage(system::Cpu::new())
         .setup(|app| {
             let conn = open_bible(app.handle());
             app.manage(Bible(Mutex::new(conn)));
@@ -556,6 +558,7 @@ pub fn run() {
             list_monitors,
             open_output,
             close_output,
+            system::cpu_usage,
             files::pick_open,
             files::pick_save,
             files::pick_folder,

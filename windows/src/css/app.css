@@ -674,3 +674,16 @@ kbd { font: 600 11px/1 var(--ui); padding: 3px 6px; border-radius: 4px; backgrou
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.err { border-color: var(--pgm); }
+
+/* Signature art */
+.thumb .cap .kind { margin-left: 6px; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.sig { display: grid; grid-template-columns: 400px 1fr; gap: 16px; padding: 12px 14px; align-items: start; }
+.sig canvas { width: 400px; aspect-ratio: 16/9; border-radius: 5px; display: block; }
+.sig .info { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.sig .info h3 { margin: 0; font: 600 18px/1.2 var(--ui); color: var(--text); }
+.sig-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 0 14px 14px; }
+.sig-grid button { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 5px; }
+.sig-grid canvas { width: 100%; aspect-ratio: 16/9; border-radius: 5px; border: 1px solid var(--line-2); box-sizing: border-box; }
+.sig-grid button[aria-selected=true] canvas { border: 3px solid var(--brass); }
+.sig-grid span { font: 400 13px/1.2 var(--ui); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sig-grid button[aria-selected=true] span { font-weight: 600; }

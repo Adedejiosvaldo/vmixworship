@@ -14,13 +14,13 @@ import {
   drawMeters, drawSwitcher, forgetUndo, initSwitcherUi, renderAudio, renderBusPanel, renderInputs, renderTally, saveLive, syncPgmStatus, undoRemoval,
 } from './switcher-ui.js';
 import { currentSection, initSettingsUi, show as showSettings, tickSettings } from './settings-ui.js';
-import { exportLibraryFile, fileName, importLibraryFile, openServiceFile, recentServices, saveServiceFile } from './files.js';
+import { exportLibraryFile, fileName, importLibraryFile, isEdited, openServiceFile, recentServices, saveServiceFile } from './files.js';
 import { initLink } from './link.js';
 import { initLinkUi } from './link-ui.js';
 import { initSync, libraryFolder, syncNow } from './sync.js';
 import { notice, onUpdate, pres, pushPres, saveSettings, settings } from './store.js';
 import { Switcher } from './switcher.js';
-import { closeMenus, confirmSheet, popMenu, promptSheet, sheetOpen, toast } from './ui.js';
+import { choose, closeMenus, confirmSheet, popMenu, promptSheet, sheetOpen, toast } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -95,12 +95,21 @@ function loop() {
   }
 }
 
+let cpuLabel = 'CPU —';
 function tickClocks() {
   $('sbClock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
-  $('sbFps').textContent = `${fps} fps · ${resLabel}`;
+  // Mac: "CPU n%" (100% = one core). In a plain browser there's no way to measure it.
+  if (isNative) {
+    invoke('cpu_usage').then((v) => { cpuLabel = `CPU ${Math.round(v)}%`; }).catch(() => {});
+    $('sbFps').textContent = cpuLabel;
+    $('sbFps').title = `AetherCast's processor use (100% = one core) · ${fps} fps · ${resLabel}`;
+  } else {
+    $('sbFps').textContent = `${fps} fps · ${resLabel}`;
+  }
   tickStageUi();
   syncAirButtons();
   syncPgmStatus(resLabel);
+  syncSetupTitle();
   if (outputs.rec.failed) {
     toast(`Recording problem: ${outputs.rec.failed}`, true);
     outputs.rec.failed = null;
@@ -220,20 +229,59 @@ function syncAirButtons() {
 // ------------------------------------------------------------------ setup title menu
 
 function syncSetupTitle() {
-  $('setupName').textContent = settings.serviceTitle || 'Untitled Setup';
+  const name = settings.serviceTitle || 'Untitled Setup';
+  $('setupName').textContent = name;
+  const edited = isEdited();
+  $('setupEdited').hidden = !edited;
+  $('setupTitle').title = `${name}: rename, save or open another setup`;
+  $('setupTitle').setAttribute('aria-label', `Setup: ${name}${edited ? ', edited' : ''}`);
+}
+
+/** True when it's fine to replace the open service (Mac mayReplaceSetup). */
+async function mayReplaceSetup() {
+  const edited = isEdited();
+  const isLive = outputs.live.running || outputs.rec.running || openOutputs.has('foh') || openOutputs.has('stage');
+  if (!edited && !isLive) return true;
+  const name = settings.serviceTitle || 'Untitled Setup';
+  const live = 'You’re live, so people will see the change straight away.';
+  // The first button is what Enter does. While live, that's always the safe one.
+  const buttons = [];
+  if (isLive) buttons.push({ label: 'Keep This Setup', value: 'cancel' });
+  if (edited) buttons.push({ label: isLive ? 'Save and Change' : 'Save', value: 'save', primary: !isLive });
+  if (!isLive) buttons.push({ label: 'Cancel', value: 'cancel' });
+  buttons.push({ label: edited ? 'Don’t Save' : 'Change Setup', value: 'replace', danger: true });
+  const answer = await choose({
+    title: edited ? `Save changes to “${name}”?` : 'Change setup while you’re live?',
+    message: edited ? `If you don’t save, your changes will be lost.${isLive ? `\n\n${live}` : ''}` : live,
+    buttons,
+  });
+  if (answer === 'replace') return true;
+  if (answer === 'save') return !!(await saveServiceFile());
+  return false;
+}
+
+async function openService(path) {
+  if (!(await mayReplaceSetup())) return;
+  await openServiceFile(path);
+  forgetUndo();
+  syncSetupTitle();
 }
 
 function setupMenu() {
   const recents = recentServices();
   popMenu($('setupTitle'), [
     { label: 'New Service', action: async () => {
-      if (!(await confirmSheet({ title: 'Start a new service?', message: 'The order of service is cleared. Songs stay in the library.', ok: 'New Service' }))) return;
+      if (!(await mayReplaceSetup())) return;
       forgetUndo();
       setSchedule([], { title: 'Untitled Setup' });
+      settings.savedService = '[]';
+      settings.serviceSavedOnce = false;
+      settings.serviceFile = null;
+      saveSettings();
       syncSetupTitle();
     } },
-    { label: 'Open…', hint: 'Ctrl+O', action: () => openServiceFile().then(() => { forgetUndo(); syncSetupTitle(); }) },
-    { label: 'Open Recent', disabled: !recents.length, sub: recents.map((p) => ({ label: fileName(p), action: () => openServiceFile(p).then(syncSetupTitle) })) },
+    { label: 'Open…', hint: 'Ctrl+O', action: () => openService() },
+    { label: 'Open Recent', disabled: !recents.length, sub: recents.map((p) => ({ label: fileName(p), action: () => openService(p) })) },
     '-',
     { label: 'Save…', hint: 'Ctrl+S', action: () => saveServiceFile().then(syncSetupTitle) },
     { label: 'Rename…', action: async () => {
@@ -263,7 +311,7 @@ function onKey(e) {
   const k = e.key.toLowerCase();
 
   // Always-on shortcuts
-  if (ctrl && !e.shiftKey && k === 'o') { e.preventDefault(); openServiceFile().then(syncSetupTitle); return; }
+  if (ctrl && !e.shiftKey && k === 'o') { e.preventDefault(); openService(); return; }
   if (ctrl && !e.shiftKey && k === 's') { e.preventDefault(); saveServiceFile().then(syncSetupTitle); return; }
   if (ctrl && e.shiftKey && k === 'r') { e.preventDefault(); toggleRecording(); return; }
   if (ctrl && e.shiftKey && k === 'l') { e.preventDefault(); toggleStreaming(); return; }

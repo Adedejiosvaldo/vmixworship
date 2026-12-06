@@ -71,3 +71,16 @@ test('service round-trips with songs, scripture, text and image slides', async (
   assert.throws(() => libraryFromInterchange({}), /not an AetherCast library/);
   await assert.rejects(serviceFromInterchange({ format: 'x' }, []), /not an AetherCast service/);
 });
+
+test('countdowns are saved in service files and read back', async () => {
+  const doc = await serviceToInterchange([{ id: 'c1', type: 'countdown', minutes: 5, text: 'Starting soon' }], []);
+  assert.deepEqual(doc.items[0], {
+    type: 'slides', title: '5 Minute Countdown',
+    slides: [{ label: 'Countdown', text: 'Starting soon', countdownSeconds: 300 }],
+  });
+  const back = await serviceFromInterchange(doc, []);
+  assert.equal(back.schedule[0].type, 'countdown');
+  assert.equal(back.schedule[0].minutes, 5);
+  assert.equal(back.schedule[0].text, 'Starting soon');
+  assert.equal(back.schedule[0].title, undefined);
+});

@@ -258,7 +258,7 @@ export async function choose({ title, message, buttons }) {
   const list = buttons.some((b) => b.value === 'cancel') ? buttons : [{ label: 'Cancel', value: 'cancel' }, ...buttons];
   const v = await sheet({
     title, message, cls: 'alert-sheet',
-    buttons: list.map((b) => ({ label: b.label, value: b.value, kind: b.primary ? 'prominent' : '' })),
+    buttons: list.map((b) => ({ label: b.label, value: b.value, kind: b.primary ? 'prominent' : b.danger ? 'danger' : '' })),
   });
   return v === 'cancel' ? null : v;
 }

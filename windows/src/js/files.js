@@ -5,7 +5,7 @@ import {
 } from './interchange.js';
 import { mediaToDataUrl, newMediaFolder, saveDataUrl } from './media.js';
 import {
-  getDeletedSongs, getSchedule, getServiceTitle, getSongs, replaceLibrary, setSchedule,
+  getDeletedSongs, getSchedule, getServiceTitle, getSongs, replaceLibrary, scheduleContents, setSchedule,
 } from './present.js';
 import { saveSettings, settings } from './store.js';
 import { servicesFolder } from './sync.js';
@@ -16,6 +16,21 @@ const LIBRARY_FILTERS = [{ name: 'AetherCast song library', extensions: ['json']
 
 const fileName = (path) => String(path).split(/[\\/]/).pop().replace(/^browser(-save)?:/, '');
 const safeName = (s) => String(s || 'Service').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Service';
+
+/** The service now matches its file. */
+export function markSaved(path) {
+  settings.savedService = scheduleContents();
+  settings.serviceSavedOnce = true;
+  if (path) settings.serviceFile = path;
+  saveSettings();
+}
+
+/** Mac "Edited": different from the saved file. An empty, never-saved service isn't edited. */
+export function isEdited() {
+  const contents = scheduleContents();
+  if (!settings.serviceSavedOnce && contents === '[]') return false;
+  return contents !== (settings.savedService ?? '[]');
+}
 
 export function recentServices() {
   return settings.recentServices || [];
@@ -49,6 +64,8 @@ export async function importServiceDoc(doc, { ask = true } = {}) {
   }
   replaceLibrary(result.songs, getDeletedSongs(), { notify: result.added > 0 });
   setSchedule(result.schedule, { append: mode === 'append', title: result.title });
+  // A service opened whole matches its file; one added to the end is an edit.
+  if (mode !== 'append') markSaved();
   saveSettings();
   return result;
 }
@@ -86,6 +103,7 @@ export async function saveServiceFile() {
     doc.title = fileName(path).replace(/\.(aetherservice|json)$/i, '');
     await invoke('file_write_text', { path, text: JSON.stringify(doc, null, 2) });
     settings.serviceTitle = doc.title;
+    markSaved(path);
     addRecent(path);
     toast(`Saved “${doc.title}”. It opens in AetherCast on Mac or Windows.`);
     return doc.title;

@@ -8,7 +8,8 @@ import { BACKGROUNDS, FONTS, bgName, drawSlide, normalizeStyle } from './render.
 import { appearance, notify, pres, pushPres, saveSettings, setAppearance, settings } from './store.js';
 import { chooseLibraryFolder, libraryFolder, onSyncStatus, stopSharing, syncNow, syncStatus } from './sync.js';
 import { el, icon, popMenu, segmented, toast } from './ui.js';
-import { imageToDataUrl, refreshSlides } from './present.js';
+import { artControls, artMenuItems, artworkStyle, imageToDataUrl, refreshSlides } from './present.js';
+import { ARTWORKS, artwork, artworkInfo, drawArtwork } from './artwork.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -289,6 +290,7 @@ const BUILD = {
         row('Church name', 'Shown by More › Show Logo on the Presentation page.', logoText),
         row('Logo picture', pres.logo.image ? 'Used instead of the name.' : null, el('div', 'ctl', [logoPick, pres.logo.image ? button('Remove', () => { pres.logo.image = null; pushPres(); show('themes'); }, 'btn plain') : null])),
       ]),
+      signatureThemes(),
       group('Normal look', rows, 'An item can have its own background and words: open it with Edit on the Presentation page.'),
       group('Songs', [
         row('Lines per slide', 'Long verses are split evenly.', select([[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], settings.lines, (v) => { settings.lines = Number(v); saveSettings(); refreshSlides(); })),
@@ -346,6 +348,8 @@ function themeRow(key, label) {
   };
   const bg = el('button', 'btn', [bgName(theme.bg), icon('chevDown', 'chev')]);
   bg.addEventListener('click', () => popMenu(bg, [
+    { label: 'Art', sub: artMenuItems(theme.bg, (a) => save({ bg: a })) },
+    '-',
     ...BACKGROUNDS.map((b) => ({ label: b.name, hint: b.mood, checked: theme.bg === b.id, action: () => save({ bg: b.id }) })),
     { label: 'Black', checked: theme.bg === 'black', action: () => save({ bg: 'black' }) },
     '-',
@@ -366,10 +370,74 @@ function themeRow(key, label) {
   const bold = el('button', `key${st.bold ? ' lit-sel' : ''}`, 'B');
   bold.style.cssText = 'font-weight:800;height:28px;min-width:30px';
   bold.addEventListener('click', () => save({ style: { ...st, bold: !st.bold } }));
-  const ctl = el('div', null, [el('div', 'fmtbar', [bg, font, size, bold]), el('div', 'fmtbar', [align])]);
+  const ctl = el('div', null, [el('div', 'fmtbar', [bg, font, size, bold]), theme.bg?.art ? artControls(theme.bg, (a) => save({ bg: a })) : null, el('div', 'fmtbar', [align])]);
   ctl.style.cssText = 'display:flex;flex-direction:column;gap:6px;align-items:flex-end';
   const r = el('div', 'srow', [c, el('div', 'lbl', el('b', null, label)), ctl]);
   return r;
+}
+
+// Ready-made looks: art with the font and text position made for it (Mac SignatureThemes).
+let sigChoice = null;      // the design being looked at, before a Use button
+let sigBefore = null;      // both themes before the last change, for Undo
+function signatureThemes() {
+  const themes = settings.themes;
+  const shown = sigChoice
+    || [themes.scripture?.bg, themes.song?.bg, themes.other?.bg].find((b) => b && typeof b === 'object' && b.art)
+    || artwork('mendedGold');
+  const info = artworkInfo(shown.art);
+  const look = { bg: shown, style: { ...normalizeStyle(null), ...artworkStyle(shown.art) } };
+  const same = (t) => JSON.stringify(t?.bg) === JSON.stringify(look.bg) && JSON.stringify(normalizeStyle(t?.style)) === JSON.stringify(normalizeStyle(look.style));
+  const sample = el('canvas');
+  sample.width = 800;
+  sample.height = 450;
+  drawSlide(sample.getContext('2d'), 800, 450, {
+    header: 'Psalm 46:10', footer: 'KJV',
+    text: 'Be still, and know that I am God: I will be exalted among the heathen, I will be exalted in the earth.',
+  }, { bg: look.bg, style: look.style, t: 40 });
+  const apply = (change) => {
+    sigBefore = JSON.parse(JSON.stringify({ scripture: themes.scripture, song: themes.song, other: themes.other }));
+    change();
+    saveSettings();
+    refreshSlides();
+    show('themes');
+  };
+  const useScripture = button('Use for Scripture', () => apply(() => { themes.scripture = { ...themes.scripture, ...look }; }));
+  useScripture.disabled = same(themes.scripture);
+  const useSlides = button('Use for Songs & Slides', () => apply(() => {
+    themes.song = { ...themes.song, ...look };
+    themes.other = { ...themes.other, ...look };
+  }));
+  useSlides.disabled = same(themes.song) && same(themes.other);
+  const undo = sigBefore ? button('Undo', () => {
+    Object.assign(themes, sigBefore);
+    sigBefore = null;
+    saveSettings();
+    refreshSlides();
+    show('themes');
+  }) : null;
+  if (undo) undo.title = 'Put the themes back as they were';
+  const pick = (a) => { sigChoice = a; show('themes'); };
+  const top = el('div', 'sig', [sample, el('div', 'info', [
+    el('h3', null, info.title),
+    el('span', 'hint', `Font: ${look.style.font || 'System'}`),
+    artControls(shown, pick),
+    el('div', 'fmtbar', [useScripture, useSlides]),
+    undo,
+  ])]);
+  const grid = el('div', 'sig-grid');
+  for (const a of ARTWORKS) {
+    const isSel = a.id === shown.art;
+    const art = isSel ? shown : artwork(a.id);
+    const c = el('canvas');
+    c.width = 320;
+    c.height = 180;
+    drawArtwork(c.getContext('2d'), 320, 180, art, 40);
+    const b = el('button', null, [c, el('span', null, a.title)]);
+    b.setAttribute('aria-selected', String(isSel));
+    b.addEventListener('click', () => pick(art));
+    grid.append(b);
+  }
+  return group('Signature themes', [top, grid], 'Each one is drawn by AetherCast, with its own font and layout. Nothing changes until you press a Use button. Slides already on screen change straight away.');
 }
 
 // ------------------------------------------------------------------ navigation

@@ -3,6 +3,9 @@
 // BroadcastLowerThirdView. Used by the projector window, the switcher's program
 // feed and every preview, so what the operator sees is exactly what goes out.
 import { bitmapNow } from './media.js';
+import { ARTWORKS, artworkInfo, drawArtwork, drawWordShade } from './artwork.js';
+
+export { ARTWORKS };
 
 // ------------------------------------------------------------------ catalogue
 
@@ -27,6 +30,7 @@ const LEGACY_BG = { ocean: 'deepOceanWaves', dawn: 'sunriseCross', ember: 'ember
 
 export function bgName(bg) {
   if (!bg) return 'Default';
+  if (typeof bg === 'object' && bg.art) return artworkInfo(bg.art)?.title || 'Art';
   if (typeof bg === 'object') return bg.image ? 'Your picture' : bg.color ? 'Solid colour' : 'Background';
   if (bg === 'black') return 'Black';
   return BACKGROUNDS.find((b) => b.id === (LEGACY_BG[bg] || bg))?.name || 'Background';
@@ -46,6 +50,10 @@ export const FONTS = [
   { id: 'Bahnschrift', name: 'Bahnschrift' },
   { id: 'Trebuchet MS', name: 'Trebuchet' },
   { id: 'Arial', name: 'Arial' },
+  { id: 'Constantia', name: 'Constantia' },
+  { id: 'Baskerville Old Face', name: 'Baskerville' },
+  { id: 'Candara', name: 'Candara' },
+  { id: 'Bodoni MT', name: 'Bodoni' },
 ];
 
 /** Mac SlideTextStyle: font, size 0.5–2.5, bold, horizontal and vertical position. */
@@ -64,10 +72,14 @@ export function normalizeStyle(s) {
   return out;
 }
 
+const ROUNDED = '"AetherCast Rounded", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif';
 function fontStack(font) {
-  return font
-    ? `"${font}", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif`
-    : '"Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif';
+  return font ? `"${font}", ${ROUNDED}` : ROUNDED;
+}
+
+// Canvas text only uses a web font once it has loaded, so ask for it up front.
+if (typeof document !== 'undefined' && document.fonts?.load) {
+  for (const w of [400, 700]) document.fonts.load(`${w} 40px "AetherCast Rounded"`).catch(() => {});
 }
 
 // ------------------------------------------------------------------ helpers
@@ -327,7 +339,11 @@ const PATTERNS = {
 };
 
 /** Draw `bg` (a background id, { image }, { color } or 'black') filling the w×h area. t = seconds. */
-export function drawBackground(ctx, w, h, bg, t) {
+export function drawBackground(ctx, w, h, bg, t, mirror = false) {
+  if (bg && typeof bg === 'object' && bg.art) {
+    drawArtwork(ctx, w, h, bg, t, mirror);
+    return;
+  }
   ctx.save();
   if (bg && typeof bg === 'object') {
     ctx.fillStyle = bg.color || '#000';
@@ -468,7 +484,9 @@ export function drawSlideText(ctx, w, h, slide, style = DEFAULT_STYLE, alpha = 1
   const stack = fontStack(st.font);
   const small = Math.min(st.scale, 1.6);
   const padX = w * 0.07;
-  const boxW = w - padX * 2;
+  // Beside art, the words keep to their own side.
+  const side = opts.art && st.align !== 'center' ? w * 0.24 : 0;
+  const boxW = w - padX * 2 - side;
   const x = st.align === 'left' ? padX : st.align === 'right' ? w - padX : w / 2;
   const position = countdown ? 'middle' : st.vertical;
   ctx.save();
@@ -562,10 +580,18 @@ export function drawLegibility(ctx, w, h) {
 
 /** One complete slide: background, vignette, media, words. */
 export function drawSlide(ctx, w, h, slide, { bg, style, t = 0, showText = true, alpha = 1, since } = {}) {
-  drawBackground(ctx, w, h, slide?.bg ?? bg, t);
+  const back = slide?.bg ?? bg;
+  const st = normalizeStyle(slide?.style ?? style);
+  const art = !!(back && typeof back === 'object' && back.art);
+  // The art sits on the right. Words on the right swap sides with it.
+  drawBackground(ctx, w, h, back, t, art && st.align === 'right');
   const hasMedia = drawSlideMedia(ctx, w, h, slide, alpha);
-  if (!hasMedia) drawLegibility(ctx, w, h);
-  if (showText && (!hasMedia || slide?.text)) drawSlideText(ctx, w, h, slide, slide?.style ?? style, alpha, { since });
+  const words = showText && (slide?.text || slide?.header || slide?.footer);
+  if (art) {
+    // Art is dimmed only behind the words.
+    if (words && !hasMedia) drawWordShade(ctx, w, h, st.align);
+  } else if (!hasMedia) drawLegibility(ctx, w, h);
+  if (showText && (!hasMedia || slide?.text)) drawSlideText(ctx, w, h, slide, st, alpha, { since, art });
 }
 
 // ------------------------------------------------------------------ lower third

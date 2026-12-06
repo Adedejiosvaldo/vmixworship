@@ -9,6 +9,7 @@ import {
 import { defaultSongs, isUuid, searchSongs, songId, songToSlides, uid } from './songs.js';
 import { nowIso } from './interchange.js';
 import { saveMedia } from './media.js';
+import { ARTWORKS, artwork, artworkInfo, artworkStyle, newVersion } from './artwork.js';
 import { notice, notify, pres, pushPres, saveSettings, settings } from './store.js';
 import { Input } from './switcher.js';
 import {
@@ -1113,15 +1114,16 @@ function mediaDock(body) {
   row.append(pic);
   bar.append(row);
   const grid = el('div', 'thumbs');
-  const all = [...BACKGROUNDS.map((b) => ({ id: b.id, name: b.name, bg: b.id })), ...mediaLibrary.map((m) => ({ id: m.id, name: m.name, bg: { image: m.image }, own: m }))];
+  const all = [...ARTWORKS.map((a) => ({ id: `art-${a.id}`, name: a.title, bg: currentArt(a.id), art: true })),
+    ...BACKGROUNDS.map((b) => ({ id: b.id, name: b.name, bg: b.id })), ...mediaLibrary.map((m) => ({ id: m.id, name: m.name, bg: { image: m.image }, own: m }))];
   for (const m of all) {
     const c = el('canvas');
     c.width = 320;
     c.height = 180;
-    drawBackground(c.getContext('2d'), 320, 180, m.bg, 6);
+    drawBackground(c.getContext('2d'), 320, 180, m.bg, m.art ? 40 : 6);
     if (m.own) setTimeout(() => drawBackground(c.getContext('2d'), 320, 180, m.bg, 6), 250);
     const sel = cued?.item.kind === 'media' && cued.item.key === `media:${m.id}`;
-    const cell = el('div', `thumb${sel ? ' sel' : ''}`, [c, el('div', 'cap', m.name)]);
+    const cell = el('div', `thumb${sel ? ' sel' : ''}`, [c, el('div', 'cap', m.art ? [m.name, el('span', 'kind', 'Art')] : m.name)]);
     const item = { key: `media:${m.id}`, kind: 'media', title: m.name, subtitle: '', bg: m.bg, slides: [{ label: m.name, title: m.name, text: '', type: 'media' }] };
     cell.addEventListener('click', () => { cue(item, 0); renderDock(); });
     cell.addEventListener('dblclick', () => { cue(item, 0); takeCued(); });
@@ -1139,6 +1141,48 @@ function mediaDock(body) {
   body.append(bar, grid);
 }
 let mediaLibrary = [];
+
+/** The version of a design already in use, so its tile shows that one. */
+function currentArt(id) {
+  for (const bg of [pres.slide?.bg, pres.bg, settings.themes?.scripture?.bg, settings.themes?.song?.bg, settings.themes?.other?.bg]) {
+    if (bg && typeof bg === 'object' && bg.art === id) return bg;
+  }
+  return artwork(id);
+}
+
+/** Menu items for the eight signature designs. */
+export function artMenuItems(current, choose) {
+  return ARTWORKS.map((a) => ({
+    label: a.title,
+    checked: current?.art === a.id,
+    action: () => choose(current?.art === a.id ? current : currentArt(a.id)),
+  }));
+}
+
+/** The version before the last "Draw a New One", per design, so a favourite isn't lost. */
+const previousArt = new Map();
+/** Colours for a piece of art, and a button that draws a new one (Mac ArtworkControls). */
+export function artControls(art, onChange) {
+  const info = artworkInfo(art.art);
+  const colours = el('select');
+  info.palettes.forEach((name, i) => colours.append(new Option(name, String(i))));
+  colours.value = String(Math.min(Math.max(0, art.palette || 0), info.palettes.length - 1));
+  colours.title = 'Colours';
+  colours.addEventListener('change', () => onChange({ ...art, palette: Number(colours.value) }));
+  const again = el('button', 'btn', 'Draw a New One');
+  again.title = 'Draw this design again, differently. It’s saved with your slides.';
+  again.addEventListener('click', () => { previousArt.set(art.art, art); onChange(newVersion(art)); });
+  const out = el('div', 'fmtbar', [colours, again]);
+  const prev = previousArt.get(art.art);
+  if (prev && prev.seed !== art.seed) {
+    const back = el('button', 'btn', 'Go Back');
+    back.title = 'Bring back the one before';
+    back.addEventListener('click', () => { previousArt.delete(art.art); onChange(prev); });
+    out.append(back);
+  }
+  return out;
+}
+export { artworkStyle };
 
 function setTheme(key, bg) {
   settings.themes[key] = { ...settings.themes[key], bg };
@@ -1567,6 +1611,8 @@ function itemEditor(opts) {
     bgBtn.addEventListener('click', () => popMenu(bgBtn, [
       { label: 'Use the Theme', checked: look.bg === undefined, action: () => { look.bg = undefined; renderLook(); refresh(); } },
       '-',
+      { label: 'Art', sub: artMenuItems(look.bg, (a) => { look.bg = a; renderLook(); refresh(); }) },
+      '-',
       ...BACKGROUNDS.map((b) => ({ label: b.name, hint: b.mood, checked: look.bg === b.id, action: () => { look.bg = b.id; renderLook(); refresh(); } })),
       { label: 'Black', checked: look.bg === 'black', action: () => { look.bg = 'black'; renderLook(); refresh(); } },
       '-',
@@ -1589,7 +1635,8 @@ function itemEditor(opts) {
     const reset = el('button', 'btn plain', 'Use Theme Words');
     reset.disabled = look.style === undefined;
     reset.addEventListener('click', () => { look.style = undefined; renderLook(); refresh(); });
-    lookBox.append(el('div', 'row', [bgBtn]), el('div', 'fmtbar', [font, minus, el('span', 'hint', `${Math.round(st.scale * 100)}%`), plus, bold]), el('div', 'fmtbar', [align, vert]), el('div', 'row', [reset]));
+    const artRow = look.bg?.art ? artControls(look.bg, (a) => { look.bg = a; renderLook(); refresh(); }) : null;
+    lookBox.append(el('div', 'row', [bgBtn]), artRow, el('div', 'fmtbar', [font, minus, el('span', 'hint', `${Math.round(st.scale * 100)}%`), plus, bold]), el('div', 'fmtbar', [align, vert]), el('div', 'row', [reset]));
   };
 
   let timer;
@@ -1656,6 +1703,11 @@ export function upsertSong(song) {
 
 export function getSchedule() {
   return schedule;
+}
+
+/** What a saved service file would hold, for "Edited" (ids and live state left out). */
+export function scheduleContents() {
+  return JSON.stringify(schedule.map(({ id, ...rest }) => rest));
 }
 
 export function getServiceTitle() {
