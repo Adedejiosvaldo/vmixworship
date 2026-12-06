@@ -9,6 +9,7 @@ import {
   setSchedule, takeCued, toggleBlack, toggleClear, undoScheduleRemoval,
 } from './present.js';
 import { formatDuration, setSlideVideoAudio } from './render.js';
+import { ndiInfo, ndiOut, setNdiAddresses } from './ndi.js';
 import { drawMultiview, isMultiviewOpen, openMultiview } from './multiview.js';
 import { GpuCompositor } from './gpu.js';
 import { initStage, tickStageUi } from './stage-ui.js';
@@ -21,7 +22,7 @@ import { initLink } from './link.js';
 import { initLinkUi } from './link-ui.js';
 import { initSync, libraryFolder, syncNow } from './sync.js';
 import { notice, onUpdate, pres, pushPres, saveSettings, settings } from './store.js';
-import { Switcher } from './switcher.js';
+import { Switcher, setNdiAudio } from './switcher.js';
 import { choose, closeMenus, confirmSheet, popMenu, promptSheet, sheetOpen, toast } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -97,10 +98,12 @@ function loop() {
   if (gpu && !gpu.ok) {
     // The graphics card reset (driver update, sleep): carry on without it.
     setupProgramCanvas(false);
+    ndiOut.resetGl();
     notice('Graphics card reset: Program is now drawn without it', 6000);
   }
   if (gpu) gpu.render(sw, t, env);
   else sw.renderProgram(outCtx, programOut.width, programOut.height, t, env);
+  if (ndiOut.on) ndiOut.frame(programOut, gpu?.gl);
   if (page === 'switcher') drawSwitcher(t, env, programOut);
   drawPresent(t, programOut, page === 'presentation');
   if (isMultiviewOpen()) drawMultiview(t, env, programOut, resLabel);
@@ -430,6 +433,13 @@ async function start() {
 
   // A video in the order of service is heard through the mixer (room, stream and recording).
   setSlideVideoAudio((el) => mixer.addSlideVideo(el));
+  // NDI: sound from network cameras goes through the mixer; Program can go out as NDI.
+  setNdiAudio((input) => mixer.ndiChannel(input));
+  const ndi = await ndiInfo();
+  if (ndi.available) {
+    if (settings.ndiAddresses) setNdiAddresses(settings.ndiAddresses);
+    if (settings.ndiSend) ndiOut.start(settings.ndiName || 'AetherCast-PGM', settings.fps, mixer).catch((e) => toast(`NDI: ${e}`, true));
+  }
   await initSwitcherUi({ sw, mixer, outputs, saved: await loadData('live', null) });
   await initPresent({ sw });
   initStage({ openStageWindow: () => toggleOutput('stage') });

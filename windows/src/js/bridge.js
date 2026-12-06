@@ -156,6 +156,19 @@ async function mock(cmd, args = {}) {
     }
     case 'cpu_usage':
       return 0;
+    // NDI needs the desktop app. localStorage 'mock-ndi' = '1' shows the installed screens.
+    case 'ndi_info':
+      return localStorage.getItem('mock-ndi') ? { available: true, version: 'preview', path: null } : { available: false, version: null, path: null };
+    case 'ndi_sources':
+      return localStorage.getItem('mock-ndi') ? ['STUDIO-PC (Camera 1)', 'FOH-LAPTOP (OBS)'] : [];
+    case 'ndi_set_addresses':
+    case 'ndi_send_stop':
+    case 'ndi_receive_stop':
+    case 'ndi_receive_status':
+      return null;
+    case 'ndi_send_start':
+    case 'ndi_receive_start':
+      throw new Error('NDI needs the desktop app');
     default:
       throw new Error(`no mock for ${cmd}`);
   }

@@ -151,6 +151,11 @@ export class GpuCompositor {
       const tx = this.upload(`in:${input.id}`, el, el.videoWidth, el.videoHeight);
       return { tex: tx.tex, fit: input.type === 'screen' ? 'contain' : 'cover', sw: el.videoWidth, sh: el.videoHeight };
     }
+    if (input.type === 'ndi' && el?.naturalWidth && input.ndiStatus?.connected !== false) {
+      // A network camera: the newest picture every frame.
+      const tx = this.upload(`in:${input.id}`, el, el.naturalWidth, el.naturalHeight);
+      return { tex: tx.tex, fit: 'cover', sw: el.naturalWidth, sh: el.naturalHeight };
+    }
     if (input.type === 'image' && el?.naturalWidth) {
       // A still: upload once.
       const key = `in:${input.id}`;

@@ -10,6 +10,7 @@ import { chooseLibraryFolder, libraryFolder, onSyncStatus, stopSharing, syncNow,
 import { el, icon, popMenu, segmented, toast } from './ui.js';
 import { artControls, artMenuItems, artworkStyle, imageToDataUrl, refreshSlides } from './present.js';
 import { ARTWORKS, artwork, artworkInfo, drawArtwork } from './artwork.js';
+import { NDI_TRADEMARK, ndiInfo, ndiOut, ndiSources, ndiStatusText, openNdiLink, setNdiAddresses, watchNdiSources } from './ndi.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -86,8 +87,9 @@ const open = (id, label) => button(label || `Open ${SECTIONS.flatMap((g) => g.it
 const BUILD = {
   async check() {
     const { sw: switcher, mixer, outputs, openOutputs } = ctx;
-    const cams = switcher.inputs.filter((i) => ['camera', 'screen'].includes(i.type));
+    const cams = switcher.inputs.filter((i) => ['camera', 'ndi', 'screen'].includes(i.type));
     const lost = cams.find((i) => i.status && i.status !== '');
+    const ndiMissing = cams.some((i) => i.type === 'ndi') && !(await ndiInfo()).available;
     const outMuted = mixer.master.mute || mixer.master.vol < 0.01;
     const broken = mixer.channels.find((c) => c.error);
     const meter = el('div', 'meter h');
@@ -102,8 +104,8 @@ const BUILD = {
           broken ? `${broken.name} isn’t sending sound.` : outMuted ? 'Main is muted or turned all the way down, so nothing goes out.'
             : 'Speak or play something. This is the level going to your stream and recording.',
           el('div', 'ctl', [meter, open('audio')])),
-        checkRow(lost ? 'attention' : cams.length ? 'ready' : 'off', 'Cameras and video',
-          lost ? `${lost.name}: ${lost.status}.` : cams.length ? cams.map((c) => c.name).join(', ') : 'No camera has been added.',
+        checkRow(lost || ndiMissing ? 'attention' : cams.length ? 'ready' : 'off', 'Cameras and video',
+          ndiMissing ? 'You have an NDI input, but NDI’s library isn’t installed. See Settings → NDI.' : lost ? `${lost.name}: ${lost.status}.` : cams.length ? cams.map((c) => c.name).join(', ') : 'No camera has been added.',
           button('Open Switcher', () => document.querySelector('[data-tab=switcher]').click())),
       ]),
       group('Going out', [
@@ -163,7 +165,7 @@ const BUILD = {
     return [
       group('Microphone or sound desk', [
         row('Audio inputs', devices.length ? devices.map((d) => d.label || 'Microphone').join(', ') : 'Allow microphone access to see your devices.', add),
-        ...mixer.channels.map((c) => row(c.name, c.error ? 'Not sending sound. Check it is plugged in.' : c.kind === 'media' ? 'Sound from a video input' : 'Microphone', el('span', 'hint', `${Math.round(c.vol * 100)}%${c.mute ? ' · muted' : ''}`))),
+        ...mixer.channels.map((c) => row(c.name, c.error ? 'Not sending sound. Check it is plugged in.' : c.ndi ? 'Sound from an NDI source' : c.kind === 'media' ? 'Sound from a video input' : 'Microphone', el('span', 'hint', `${Math.round(c.vol * 100)}%${c.mute ? ' · muted' : ''}`))),
       ]),
       group('What you send out', [
         row('Main level', null, el('div', 'ctl', [vol, pct])),
@@ -186,6 +188,7 @@ const BUILD = {
           settings.fps = Number(v);
           saveSettings();
           ctx.ticker.postMessage(settings.fps);
+          if (ndiOut.on) ndiOut.start(settings.ndiName || 'AetherCast-PGM', settings.fps, ctx.mixer).catch(() => {});
           ctx.applyResolution();
         })),
         row('Bitrate', 'Higher looks better but needs a faster upload. 4500 kbps suits 720p; 6000 suits 1080p.',
@@ -204,11 +207,84 @@ const BUILD = {
     ];
   },
 
-  ndi() {
+  async ndi() {
+    const info = await ndiInfo(true);
+    const installed = info.available;
+    const link = (label, which, cls = 'btn') => button(label, () => openNdiLink(which), cls);
+    const { sw: switcher, mixer } = ctx;
+
+    // Cameras and video coming in: the sources found, with the status of those added.
+    const list = el('div');
+    const sourceRows = (sources) => {
+      const rows = sources.map((source) => {
+        const input = switcher.inputs.find((i) => i.type === 'ndi' && i.config.deviceId === source);
+        return row(source, input ? ndiStatusText(input.ndiStatus) : 'Found. Add it from the Switcher → Add Input.', el('span'));
+      });
+      if (!sources.length) {
+        rows.push(Object.assign(el('p', 'hint', installed ? 'Nothing found yet. Check that the camera is on, uses the same network, and has NDI turned on.'
+          : 'Cameras will appear here once NDI’s library is installed.'), { style: 'margin: 10px 14px' }));
+      }
+      list.replaceChildren(...rows);
+    };
+    sourceRows(ndiSources);
+    if (installed) {
+      const stop = watchNdiSources(sourceRows);
+      const timer = setInterval(() => {
+        if (!list.isConnected) { clearInterval(timer); stop(); return; }
+        sourceRows(ndiSources);
+      }, 1000);
+    }
+
+    const addresses = el('input');
+    addresses.placeholder = '192.168.1.50';
+    addresses.spellcheck = false;
+    addresses.style.width = '280px';
+    addresses.value = settings.ndiAddresses || '';
+    addresses.disabled = !installed;
+    addresses.setAttribute('aria-label', 'Camera addresses');
+    addresses.addEventListener('change', () => {
+      settings.ndiAddresses = addresses.value.trim();
+      saveSettings();
+      setNdiAddresses(settings.ndiAddresses);
+    });
+
+    const name = el('input');
+    name.placeholder = 'AetherCast-PGM';
+    name.spellcheck = false;
+    name.style.width = '280px';
+    name.value = settings.ndiName || 'AetherCast-PGM';
+    name.disabled = !installed;
+    name.setAttribute('aria-label', 'NDI name');
+    const restart = () => ndiOut.start(settings.ndiName || 'AetherCast-PGM', settings.fps, mixer).catch((e) => toast(`NDI: ${e}`, true));
+    name.addEventListener('change', async () => {
+      settings.ndiName = name.value.trim() || 'AetherCast-PGM';
+      saveSettings();
+      if (ndiOut.on) { await ndiOut.stop(); restart(); }
+    });
+    const send = sw(Boolean(settings.ndiSend && ndiOut.on), async (on) => {
+      settings.ndiSend = on;
+      saveSettings();
+      if (on) await restart();
+      else await ndiOut.stop();
+    });
+    send.disabled = !installed;
+
     return [
-      group('NDI® on this PC', [
-        row('Not available on Windows yet', 'NDI cameras and sending Program as NDI need the Mac app for now. Use a capture card, a USB camera or OBS Virtual Camera as a camera input instead.', el('span')),
-      ], 'NDI® is a registered trademark of Vizrt NDI AB.'),
+      group('NDI® on this PC', installed ? [
+        row('Installed', `Version ${info.version || 'unknown'}`, link('ndi.video', 'website', 'btn plain')),
+      ] : [
+        row('NDI’s free library isn’t installed',
+          'NDI Tools doesn’t include the copy other apps can use. Download it from NDI, run the installer, then reopen AetherCast.',
+          el('div', 'ctl', [link('Download from NDI', 'download', 'btn prominent'), link('ndi.video', 'website', 'btn plain')])),
+      ], NDI_TRADEMARK),
+      group('Cameras and video coming in', [
+        list,
+        row('Camera addresses', 'Only if a camera doesn’t appear. Type its IP address. Separate several with commas.', addresses),
+      ], 'NDI|HX cameras appear in this list with full NDI ones. An NDI input’s sound starts muted, so a camera’s own microphone can’t join your mix by accident. Unmute it on the Switcher.'),
+      group('Send Program to other apps', [
+        row('Send Program as NDI', null, send),
+        row('Name', 'What other apps will see.', name),
+      ], 'Sends your live picture and sound as full NDI. Sending NDI|HX needs a paid licence from NDI, so AetherCast doesn’t offer it.'),
     ];
   },
 

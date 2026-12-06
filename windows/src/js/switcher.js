@@ -6,9 +6,11 @@ import {
   roundRect, timerValue, BACKGROUNDS,
 } from './render.js';
 import { uid } from './songs.js';
+import { ndiReceive, ndiStatus, ndiStopReceive } from './ndi.js';
 
 export const INPUT_TYPES = [
   { type: 'camera', name: 'Camera', desc: 'USB, capture card or virtual camera', group: 'Cameras', icon: 'camera' },
+  { type: 'ndi', name: 'NDI Source', desc: 'A camera or app on the network', group: 'Cameras', icon: 'network' },
   { type: 'screen', name: 'Screen', desc: 'Share a display or an app window', group: 'Other', icon: 'monitor' },
   { type: 'video', name: 'Video File', desc: 'MP4 or WebM, plays with sound', group: 'Media', icon: 'video' },
   { type: 'image', name: 'Picture', desc: 'A still graphic or announcement', group: 'Media', icon: 'photo' },
@@ -37,6 +39,12 @@ export const RATES = [250, 500, 750, 1000, 1500, 2000];
 const LEGACY_TRANS = { dip: 'fade', wipe: 'wipeRight', slide: 'slideLeft' };
 
 // ------------------------------------------------------------------ inputs
+
+/** Where an NDI input's sound goes (the mixer, set by app.js): returns a push function. */
+let ndiAudio = () => null;
+export function setNdiAudio(fn) {
+  ndiAudio = fn;
+}
 
 export class Input {
   constructor(desc) {
@@ -72,6 +80,22 @@ export class Input {
         this.attachStream(await navigator.mediaDevices.getUserMedia({ video, audio: false }));
       } else if (this.type === 'screen') {
         this.attachStream(await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false }));
+      } else if (this.type === 'ndi') {
+        this.stopMedia();
+        if (!this.config.deviceId) throw new Error('No NDI source chosen');
+        const push = ndiAudio(this);
+        const r = await ndiReceive(this.config.deviceId, (data) => push?.(data));
+        this.ndiId = r.id;
+        const img = new Image();
+        img.crossOrigin = 'anonymous'; // drawn into Program, which is recorded
+        img.decoding = 'async';
+        img.src = r.url;
+        this.el = img;
+        this.ndiStatus = null;
+        this.ndiPoll = setInterval(async () => {
+          this.ndiStatus = await ndiStatus(r.id);
+          this.status = this.ndiStatus?.connected ? '' : 'No signal';
+        }, 1000);
       } else if (this.type === 'image' && this.config.src) {
         const img = new Image();
         img.src = this.config.src;
@@ -114,6 +138,12 @@ export class Input {
   }
 
   stopMedia() {
+    if (this.ndiId) {
+      clearInterval(this.ndiPoll);
+      ndiStopReceive(this.ndiId);
+      if (this.el) this.el.src = ''; // closes the picture connection
+      this.ndiId = null;
+    }
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     if (this.el?.src?.startsWith('blob:')) URL.revokeObjectURL(this.el.src);
@@ -139,6 +169,12 @@ export class Input {
             drawContain(ctx, v, 0, 0, w, h, v.videoWidth, v.videoHeight);
           } else drawCover(ctx, v, 0, 0, w, h, v.videoWidth, v.videoHeight);
         } else this.drawNoSignal(ctx, w, h);
+        break;
+      }
+      case 'ndi': {
+        const img = this.el;
+        if (img?.naturalWidth && this.ndiStatus?.connected !== false) drawCover(ctx, img, 0, 0, w, h, img.naturalWidth, img.naturalHeight);
+        else this.drawNoSignal(ctx, w, h);
         break;
       }
       case 'image': {

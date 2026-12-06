@@ -7,6 +7,7 @@ import { INPUT_FILTERS, INPUT_TYPES, Input, RATES, TRANSITIONS, inputGroup } fro
 import { pres, settings, notice } from './store.js';
 import { confirmSheet, el, icon, popMenu, promptSheet, sheet, toast } from './ui.js';
 import { imageToDataUrl, setSendMode, toggleBlack, toggleClear, SEND_MODES } from './present.js';
+import { NDI_TRADEMARK, ndiAvailable, ndiInfo, ndiShortName, ndiSources, openNdiLink, watchNdiSources } from './ndi.js';
 
 let sw;
 let mixer;
@@ -539,6 +540,15 @@ async function inputSettings(input) {
     extra.device = sel;
     body.append(el('div', 'field', [el('label', null, 'Camera'), sel]));
   }
+  if (input.type === 'ndi') {
+    const sel = el('select', 'tf');
+    const sources = [...new Set([...ndiSources, input.config.deviceId].filter(Boolean))];
+    if (!input.config.deviceId) sel.append(new Option('Choose a source', ''));
+    sel.append(...sources.map((s) => new Option(s, s)));
+    sel.value = input.config.deviceId || '';
+    extra.device = sel;
+    body.append(el('div', 'field', [el('label', null, 'Device'), sel]));
+  }
   if (input.type === 'background') {
     const sel = el('select', 'tf');
     sel.append(...BACKGROUNDS.map((b) => new Option(`${b.name} (${b.mood})`, b.id)));
@@ -572,7 +582,7 @@ async function inputSettings(input) {
     body.append(el('div', 'srow', [el('div', 'lbl', el('b', null, 'Loop')), loop]));
   }
   const buttons = [{ label: 'Cancel', value: false }, { label: 'Done', value: true, kind: 'prominent' }];
-  if (['camera', 'screen'].includes(input.type)) buttons.unshift({ label: 'Reconnect', value: 'reconnect', left: true });
+  if (['camera', 'screen', 'ndi'].includes(input.type)) buttons.unshift({ label: 'Reconnect', value: 'reconnect', left: true });
   const v = await sheet({ title: 'Input Settings', body, buttons, width: 420 });
   if (v === 'reconnect') { await input.start(); return; }
   if (!v) return;
@@ -633,7 +643,47 @@ function pickFile(accept, fn) {
   pick.click();
 }
 
+/** Add NDI Source: the sources on the network, as on the Mac's Add Input sheet. */
+async function addNdiSource() {
+  await ndiInfo(true);
+  const list = el('div', null);
+  let close;
+  const link = (label, which, cls = 'btn') => Object.assign(el('button', cls, label), { onclick: () => openNdiLink(which) });
+  const note = (text) => el('p', 'hint', text);
+  const render = (sources) => {
+    list.replaceChildren();
+    for (const source of sources) {
+      const added = sw.inputs.some((i) => i.type === 'ndi' && i.config.deviceId === source);
+      const b = el('button', 'choice', [el('span', 'ic', icon('network')),
+        el('div', null, [el('div', 'tt', ndiShortName(source)), el('div', 'dt', added ? `NDI · ${source} · Added` : `NDI · ${source}`)])]);
+      b.addEventListener('click', async () => {
+        close(null);
+        const input = sw.add(new Input({ type: 'ndi', name: ndiShortName(source).slice(0, 32), config: { deviceId: source } }));
+        renderInputs();
+        await input.start();
+        renderAudio();
+        saveLive();
+      });
+      list.append(b);
+    }
+    if (!ndiAvailable()) {
+      list.append(note(`For NDI® and NDI|HX network cameras, install NDI’s free library. ${NDI_TRADEMARK}`),
+        el('div', 'row', [link('Download from NDI', 'download', 'btn prominent'), link('ndi.video', 'website', 'btn plain')]));
+    } else if (!sources.length) {
+      list.append(note('NDI and NDI|HX cameras on your network appear here. If one doesn’t, add its address in Settings → NDI.'));
+    }
+  };
+  render(ndiSources);
+  const stop = ndiAvailable() ? watchNdiSources(render) : () => {};
+  await sheet({ title: 'Add NDI Source', body: list, width: 460, buttons: [{ label: 'Cancel', value: null }], onOpen: (_, c) => { close = c; } });
+  stop();
+}
+
 async function addInputOfType(type) {
+  if (type === 'ndi') {
+    addNdiSource();
+    return;
+  }
   if (type === 'camera') {
     try {
       const s = await navigator.mediaDevices.getUserMedia({ video: true });

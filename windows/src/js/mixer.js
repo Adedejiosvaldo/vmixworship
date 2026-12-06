@@ -104,11 +104,62 @@ export class Mixer {
     return ch;
   }
 
+  /** Loads the NDI audio worklets once. */
+  worklet() {
+    this.ensure();
+    this.workletReady ??= this.ctx.audioWorklet.addModule(new URL('./ndi-audio-worklet.js', import.meta.url).href);
+    return this.workletReady;
+  }
+
+  /**
+   * Sound of an NDI input. Like the Mac, it starts muted so a camera's own microphone
+   * can't join the mix by accident, and it follows video. Returns where to push sound.
+   */
+  ndiChannel(input) {
+    this.ensure();
+    let ch = this.channels.find((c) => c.ndi && c.inputId === input.id);
+    if (!ch) {
+      ch = { id: uid(), kind: 'media', ndi: true, name: input.name, inputId: input.id, vol: 1, mute: true, afv: true, level: -Infinity, peak: -Infinity };
+      ch.push = (data) => ch.node?.port.postMessage(data, [data.buffer]);
+      this.channels.push(ch);
+      this.worklet().then(() => {
+        if (!this.channels.includes(ch)) return;
+        ch.node = new AudioWorkletNode(this.ctx, 'ndi-in', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+        this.wire(ch, ch.node);
+        this.onChange();
+      }).catch((e) => {
+        ch.error = 'Not available';
+        console.warn('NDI audio', e);
+        this.onChange();
+      });
+      this.onChange();
+    }
+    return ch.push;
+  }
+
+  /** A copy of Main in blocks of interleaved stereo (for sending Program as NDI). */
+  async tap() {
+    await this.worklet();
+    const node = new AudioWorkletNode(this.ctx, 'ndi-tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+    const silent = this.ctx.createGain();
+    silent.gain.value = 0;
+    this.masterGain.connect(node);
+    node.connect(silent).connect(this.ctx.destination); // keeps the worklet running
+    const tap = { onData: null };
+    node.port.onmessage = (e) => tap.onData?.(e.data);
+    tap.stop = () => {
+      node.port.onmessage = null;
+      try { this.masterGain.disconnect(node); node.disconnect(); silent.disconnect(); } catch { /* gone */ }
+    };
+    return tap;
+  }
+
   remove(id) {
     const ch = this.channels.find((c) => c.id === id);
     if (!ch) return;
     ch.stream?.getTracks().forEach((t) => t.stop());
-    try { ch.gain?.disconnect(); } catch { /* already gone */ }
+    try { ch.gain?.disconnect(); ch.node?.disconnect(); } catch { /* already gone */ }
+    if (ch.node) ch.node.port.close();
     this.channels = this.channels.filter((c) => c !== ch);
     this.onChange();
   }

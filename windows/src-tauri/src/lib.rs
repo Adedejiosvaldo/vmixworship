@@ -7,6 +7,7 @@
 
 mod files;
 mod link;
+mod ndi;
 mod system;
 
 use std::{
@@ -555,6 +556,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Sinks::default())
         .manage(system::Cpu::new())
+        .manage(ndi::Ndi::default())
         .setup(|app| {
             let conn = open_bible(app.handle());
             app.manage(Bible(Mutex::new(conn)));
@@ -598,6 +600,17 @@ pub fn run() {
             open_output,
             close_output,
             system::cpu_usage,
+            ndi::ndi_info,
+            ndi::ndi_sources,
+            ndi::ndi_set_addresses,
+            ndi::ndi_receive_start,
+            ndi::ndi_receive_stop,
+            ndi::ndi_receive_status,
+            ndi::ndi_send_start,
+            ndi::ndi_send_stop,
+            ndi::ndi_send_video,
+            ndi::ndi_send_audio,
+            ndi::ndi_open_link,
             files::pick_open,
             files::pick_save,
             files::pick_folder,
@@ -627,6 +640,7 @@ pub fn run() {
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
             handle.state::<link::Link>().shutdown();
+            handle.state::<ndi::Ndi>().shutdown();
             stop_stream(&handle.state::<Sinks>());
             if let Some((mut f, _)) = handle.state::<Sinks>().recording.lock().unwrap().take() {
                 let _ = f.flush();
