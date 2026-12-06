@@ -317,7 +317,7 @@ public struct OutputSettingsSheet: View {
                         .foregroundColor(BroadcastColors.textMuted)
                     
                     Button(action: {
-                        appState.broadcast.toggleStreaming()
+                        appState.broadcast.toggleStreamingFromUI()
                     }) {
                         HStack(spacing: 4) {
                             Circle()
@@ -358,7 +358,7 @@ public struct OutputSettingsSheet: View {
                         .foregroundColor(BroadcastColors.textMuted)
                     
                     Button(action: {
-                        appState.broadcast.toggleRecording()
+                        appState.broadcast.toggleRecordingFromUI()
                     }) {
                         HStack(spacing: 4) {
                             Circle()

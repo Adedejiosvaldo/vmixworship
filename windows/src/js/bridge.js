@@ -31,6 +31,11 @@ export function listen(event, handler) {
   return Promise.resolve(() => {});
 }
 
+/** A URL the page can stream a file on disk from (Tauri asset protocol). */
+export function fileSrc(path) {
+  return T.core.convertFileSrc(path);
+}
+
 let versionPromise;
 /** The app's version (from tauri.conf.json). */
 export function appVersion() {
@@ -142,6 +147,28 @@ async function mock(cmd, args = {}) {
     }
     case 'file_mtime':
       return null;
+    case 'media_import': {
+      const f = picked.get(args.path);
+      if (!f) throw new Error('File not found');
+      const cache = await caches.open('aethercast-media');
+      await cache.put(`/media/${args.name}`, new Response(f, { headers: { 'content-type': f.type || 'video/mp4' } }));
+      return null;
+    }
+    case 'cpu_usage':
+      return 0;
+    // NDI needs the desktop app. localStorage 'mock-ndi' = '1' shows the installed screens.
+    case 'ndi_info':
+      return localStorage.getItem('mock-ndi') ? { available: true, version: 'preview', path: null } : { available: false, version: null, path: null };
+    case 'ndi_sources':
+      return localStorage.getItem('mock-ndi') ? ['STUDIO-PC (Camera 1)', 'FOH-LAPTOP (OBS)'] : [];
+    case 'ndi_set_addresses':
+    case 'ndi_send_stop':
+    case 'ndi_receive_stop':
+    case 'ndi_receive_status':
+      return null;
+    case 'ndi_send_start':
+    case 'ndi_receive_start':
+      throw new Error('NDI needs the desktop app');
     default:
       throw new Error(`no mock for ${cmd}`);
   }

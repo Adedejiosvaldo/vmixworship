@@ -54,7 +54,7 @@ Explicitly undecided: localization beyond English; VoiceOver accessibility floor
 
 - Name: AetherCast (AetherCast Studio for the suite).
 - Voice: plain, operator-respecting, never marketing-speak inside the UI ("Camera access is off. Allow it in System Settings…").
-- Binding visual constraint volunteered by the owner: the operator UI moves **away from skeuomorphic hardware chrome (milled-metal T-bar, bezel HUD strips, fake format tags) toward a flat pro Mac tool aesthetic** (Final Cut/Xcode register). No expansion decided here; the replacement world is established separately.
+- Binding visual constraint from the owner (2026-11-28, replaces the same day's earlier "flat pro Mac tool" direction): the **Switcher returns to its original ATEM-style matte look** ("TOO GLOSSY. WE NEED ARTEM LOOK. THE OLD LOOK"; reference: commit 5ffbc88): keycaps and a machined T-bar, without gloss, glow or invented readouts. Since 2026-11-29 it uses the **app theme's own surfaces** like every other page ("make the switcher use the dark black we have on other pages or the theme overall"), not slate. Inputs follow the product's own earlier vMix-style format, with a red or green line under the picture and an X to remove. Presentation keeps its own layout.
 - The README's performance claims exceed the implementation (zero-copy Metal, glyph atlas, SRT); marketing must be corrected to match reality before distribution.
 
 ## Evidence on Hand

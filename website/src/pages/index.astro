@@ -1,33 +1,32 @@
 ---
 import Base from '../layouts/Base.astro';
-import Closing from '../components/Closing.astro';
-import Facts from '../components/Facts.astro';
+import Bible from '../components/Bible.astro';
+import Details from '../components/Details.astro';
+import Download from '../components/Download.astro';
 import Faq from '../components/Faq.astro';
 import Hero from '../components/Hero.astro';
-import How from '../components/How.astro';
-import Keys from '../components/Keys.astro';
-import Marquee from '../components/Marquee.astro';
-import Nav from '../components/Nav.astro';
-import Platforms from '../components/Platforms.astro';
-import Rundown from '../components/Rundown.astro';
+import Safeguards from '../components/Safeguards.astro';
+import Screens from '../components/Screens.astro';
+import Switcher from '../components/Switcher.astro';
+import Themes from '../components/Themes.astro';
 ---
 <Base
-  title="AetherCast Studio"
-  description="Run the whole Sunday service from one desk: lyrics, scripture, projector, stage display, camera switching, recording and livestream. For Windows and Mac."
+  title="AetherCast: be in the service, even while you run it"
+  description="Lyrics, scripture, cameras and your church livestream on one desk, so one volunteer can run Sunday and still be part of it."
 >
-  <Nav />
-  <main>
-    <Hero />
-    <Facts />
-    <How />
-    <Marquee />
-    <Rundown />
-    <Keys />
-    <Platforms />
+  <Hero />
+  <main id="main" tabindex="-1">
+    <Screens />
+    <Bible />
+    <Themes />
+    <Switcher />
+    <Safeguards />
+    <Details />
     <Faq />
+    <Download />
   </main>
-  <Closing />
   <script>
-    import '../scripts/parallax';
+    import '../scripts/pickers';
+    import '../scripts/motion';
   </script>
 </Base>

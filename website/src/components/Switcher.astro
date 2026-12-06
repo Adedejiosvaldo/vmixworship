@@ -1,0 +1,33 @@
+---
+import { Image } from 'astro:assets';
+import app from '../assets/app-switcher.jpg';
+---
+<section class="block switcher">
+  <div class="words">
+    <h2>Give people at home a front-row seat.</h2>
+    <p class="lede">Show the preacher leaning in, then the whole room on its feet. You see each shot before you show it, so the scramble stays off screen.</p>
+  </div>
+  <div class="picture">
+    <Image
+      class="shot" src={app} widths={[720, 1280, 1920, 2640]} sizes="(min-width: 1001px) 68vw, 170vw" quality={84}
+      alt="The AetherCast Switcher: Preview and Program side by side, with the transition controls between them"
+      data-rise="left"
+    />
+  </div>
+</section>
+
+<style>
+  .switcher { display: grid; grid-template-columns: minmax(0, 66fr) minmax(0, 34fr); gap: clamp(36px, 4.5vw, 80px); align-items: center; padding-right: max(var(--gutter), calc((100vw - var(--w)) / 2)); }
+  .picture { grid-row: 1; grid-column: 1; overflow: clip; }
+  .words { grid-column: 2; }
+  h2 { font-size: clamp(36px, 4vw, 62px); }
+  /* Runs off the left edge, with Program kept in view. */
+  .picture :global(img) { width: 100%; border-radius: 0 var(--radius) var(--radius) 0; }
+  @media (max-width: 1000px) {
+    .switcher { grid-template-columns: minmax(0, 1fr); padding-right: 0; }
+    .words, .picture { grid-column: 1; grid-row: auto; }
+    .words { padding-inline: var(--gutter); }
+    .picture { margin-right: var(--gutter); }
+    .picture :global(img) { height: min(86vw, 560px); object-fit: cover; object-position: 100% 0; }
+  }
+</style>

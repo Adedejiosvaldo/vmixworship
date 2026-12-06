@@ -1,587 +1,337 @@
 import SwiftUI
 import AVFoundation
+import AppKit
 
+/// Everything that can become an input, on one page. One click adds it, and the
+/// window stays open so a whole setup can be added in one go.
 public struct AddInputSheet: View {
     @ObservedObject public var appState: AppState
-    @Environment(\.dismiss) private var dismiss
-    
-    @State private var selectedTab: Int = 0
-    
-    // Tab 1: Video File
-    @State private var selectedVideoURL: URL?
-    @State private var videoName: String = ""
-    @State private var isVideoLooping: Bool = true
-    
-    // Tab 2: Camera / USB
     @ObservedObject private var hub = LiveSourceHub.shared
-    @State private var selectedCameraId: String = ""
-    @State private var selectedDisplayId: String = ""
-    @State private var selectedResolution: String = "1920x1080 @ 60 FPS"
-    
-    // Tab 3: Screen Capture
-    
-    // Tab 4: Web Stream / YouTube
-    @State private var streamURL: String = ""
-    @State private var streamName: String = "YouTube Stream"
-    
-    // Tab 5: Color & Generator
-    @State private var selectedMotionSeed: Int = 0
-    @State private var solidColor: Color = Color.black
-    @State private var generatorType: Int = 0 // 0: Motion Loop, 1: Countdown, 2: SMPTE, 3: Solid Color
-    
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var webLink = ""
+    @State private var addedCount = 0
+    @State private var lastAdded = ""
+
     public init(appState: AppState) {
         self.appState = appState
     }
-    
+
     public var body: some View {
         VStack(spacing: 0) {
-            // Header
-            HStack {
-                HStack(spacing: 6) {
-                    Image(systemName: "plus.square.fill")
-                        .foregroundColor(BroadcastColors.textSecondary)
-                    Text("ADD INPUT")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.white)
-                }
-                
-                Spacer()
-                
-                Button("Cancel") {
-                    dismiss()
-                }
-                .font(.system(size: 12, weight: .bold))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(BroadcastColors.cardBg)
-                .foregroundColor(BroadcastColors.textPrimary)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-                .buttonStyle(.plain)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Add Inputs")
+                    .font(AetherType.content(22, .semibold))
+                    .foregroundColor(BroadcastColors.textPrimary)
+                Text(appState.inputs.isEmpty
+                     ? "Click Add on everything you need, then Done. The first one goes straight to Program."
+                     : "Click Add on everything you need, then Done. What's live now won't change.")
+                    .font(AetherType.ui(13))
+                    .foregroundColor(BroadcastColors.textSecondary)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(BroadcastColors.surfaceBg)
-            
-            Divider().background(BroadcastColors.borderMedium)
-            
-            // Tab sidebar + Detail layout
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 18)
+
+            Divider()
+
             HStack(spacing: 0) {
-                // Sidebar tabs
-                VStack(spacing: 2) {
-                    SidebarTabItem(title: "Video File", icon: "film.fill", isSelected: selectedTab == 0) { selectedTab = 0 }
-                    SidebarTabItem(title: "Camera / USB Capture", icon: "video.fill", isSelected: selectedTab == 1) { selectedTab = 1 }
-                    SidebarTabItem(title: "Screen Capture", icon: "display", isSelected: selectedTab == 2) { selectedTab = 2 }
-                    SidebarTabItem(title: "Presentation", icon: "book.closed.fill", isSelected: selectedTab == 3) { selectedTab = 3 }
-                    SidebarTabItem(title: "YouTube / Web Stream", icon: "play.tv.fill", isSelected: selectedTab == 4) { selectedTab = 4 }
-                    SidebarTabItem(title: "Color / Background", icon: "sparkles", isSelected: selectedTab == 5) { selectedTab = 5 }
-                    Spacer()
-                }
-                .frame(width: 180)
-                .padding(8)
-                .background(BroadcastColors.panelBg)
-                
-                Divider().background(BroadcastColors.borderSubtle)
-                
-                // Content Pane
-                VStack(alignment: .leading, spacing: 14) {
-                    Group {
-                        switch selectedTab {
-                        case 0:
-                            videoFileTabContent
-                        case 1:
-                            cameraUSBTabContent
-                        case 2:
-                            screenCaptureTabContent
-                        case 3:
-                            presentationTabContent
-                        case 4:
-                            streamTabContent
-                        case 5:
-                            colorGeneratorTabContent
-                        default:
-                            EmptyView()
-                        }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 26) {
+                        cameras
+                        screens
+                        webVideo
                     }
-                    
-                    Spacer()
-                    
-                    Divider().background(BroadcastColors.borderSubtle)
-                    
-                    // Action Footer
-                    HStack {
-                        Spacer()
-                        
-                        Button("Cancel") {
-                            dismiss()
-                        }
-                        .font(.system(size: 12, weight: .semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(BroadcastColors.cardBg)
-                        .foregroundColor(BroadcastColors.textSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                        .buttonStyle(.plain)
-                        
-                        Button(action: {
-                            commitAddInput()
-                        }) {
-                            HStack(spacing: 5) {
-                                Image(systemName: "plus.circle.fill")
-                                Text("OK: Add Input")
-                            }
-                            .font(.system(size: 12, weight: .bold))
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 6)
-                            .background(BroadcastColors.programRed)
-                            .foregroundColor(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.top, 6)
+                    .padding(22)
                 }
-                .padding(16)
-                .background(BroadcastColors.canvasBg)
+                .frame(maxWidth: .infinity)
+
+                Divider()
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 26) {
+                        slidesAndFiles
+                        motionBackgrounds
+                    }
+                    .padding(22)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .background(BroadcastColors.canvasBg)
+
+            Divider()
+
+            HStack {
+                Text(addedCount == 0 ? "Nothing added yet"
+                     : "Added \(lastAdded)" + (addedCount > 1 ? " · \(addedCount) inputs so far" : ""))
+                    .font(AetherType.ui(13))
+                    .foregroundColor(addedCount == 0 ? BroadcastColors.textMuted : BroadcastColors.textPrimary)
+                    .lineLimit(1)
+                Spacer()
+                Button("Done") { dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.cancelAction)
+                    .controlSize(.large)
+            }
+            .padding(.horizontal, 22)
+            .frame(height: 58)
+        }
+        .frame(width: 920, height: 660)
+        .background(BroadcastColors.panelBg)
+        .onAppear { hub.refreshDevices() }
+    }
+
+    // MARK: Cameras
+
+    private var cameras: some View {
+        section("Cameras", trailing: {
+            Button("Refresh") { hub.refreshDevices() }
+                .buttonStyle(.themed)
+                .controlSize(.small)
+                .help("Look again for cameras and screens")
+        }) {
+            if hub.cameraAccess == .denied || hub.cameraAccess == .restricted {
+                note("AetherCast isn't allowed to use cameras.", isWarning: true)
+                Button("Open Privacy Settings") { openPrivacySettings("Privacy_Camera") }
+                    .buttonStyle(.themed)
+            }
+            if hub.cameras.isEmpty && hub.ndiSources.isEmpty {
+                note("No cameras found. Plug one in, then click Refresh.")
+            }
+            ForEach(hub.cameras) { camera in
+                row("video", camera.localizedName,
+                    detail: camera.isDefault ? "This Mac's default camera" : nil,
+                    isAdded: isAdded(.camera, camera.id)) {
+                    add(camera.localizedName, .camera, deviceID: camera.id)
+                }
+            }
+            ForEach(hub.ndiSources, id: \.self) { source in
+                row("network", ndiName(source), detail: "NDI · \(source)", isAdded: isAdded(.ndi, source)) {
+                    add(ndiName(source), .ndi, deviceID: source)
+                }
+            }
+            if !hub.isNDIAvailable {
+                note("For NDI® and NDI|HX network cameras, install NDI's free library. \(NDIRuntime.trademark)")
+                HStack(spacing: 12) {
+                    Button("Download from NDI") { NSWorkspace.shared.open(NDIRuntime.downloadURL) }
+                        .buttonStyle(.themed)
+                    Link("ndi.video", destination: NDIRuntime.websiteURL)
+                }
+            } else if hub.ndiSources.isEmpty {
+                note("NDI and NDI|HX cameras on your network appear here. If one doesn't, add its address in Settings → NDI.")
             }
         }
-        .frame(width: 660, height: 440)
-        .onAppear {
-            hub.refreshDevices()
-            selectedCameraId = hub.cameras.first(where: \.isDefault)?.id ?? hub.cameras.first?.id ?? ""
+    }
+
+    /// "STUDIO-MAC (Camera 1)" → "Camera 1"
+    private func ndiName(_ source: String) -> String {
+        guard source.hasSuffix(")"), let short = source.split(separator: "(").last else { return source }
+        return String(short.dropLast())
+    }
+
+    // MARK: Screens
+
+    private var screens: some View {
+        section("Screens") {
+            if let error = hub.screenCaptureError {
+                note(error, isWarning: true)
+                Button("Open Privacy Settings") { openPrivacySettings("Privacy_ScreenCapture") }
+                    .buttonStyle(.themed)
+            } else if hub.displays.isEmpty {
+                note("No screens found.")
+            }
+            ForEach(hub.displays) { display in
+                row("display", display.name, detail: "\(display.width) × \(display.height)",
+                    isAdded: isAdded(.screen, display.id)) {
+                    add(display.name, .screen, deviceID: display.id)
+                }
+            }
+            if !hub.displays.isEmpty { note("AetherCast's own windows are left out of the picture.") }
         }
     }
-    
-    // TAB 0: VIDEO FILE
-    private var videoFileTabContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Select a video (MP4, MOV, ProRes) or image (JPG, PNG, HEIC)")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(BroadcastColors.textPrimary)
-            
+
+    // MARK: Web video
+
+    private var webVideo: some View {
+        section("YouTube or web video") {
             HStack(spacing: 8) {
-                Button(action: {
-                    if let url = VideoPlayerEngine.shared.pickVideoFile() {
-                        self.selectedVideoURL = url
-                        self.videoName = url.deletingPathExtension().lastPathComponent
-                    }
-                }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "folder.fill")
-                        Text("Browse File...")
-                    }
-                    .font(.system(size: 12, weight: .semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(BroadcastColors.cardBg)
-                    .foregroundColor(BroadcastColors.textPrimary)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-                    )
-                }
-                .buttonStyle(.plain)
-                
-                if let url = selectedVideoURL {
-                    Text(url.lastPathComponent)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(BroadcastColors.textPrimary)
-                        .lineLimit(1)
-                } else {
-                    Text("No file chosen")
-                        .font(.system(size: 12))
-                        .foregroundColor(BroadcastColors.textMuted)
-                }
+                TextField("Paste a link", text: $webLink)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.large)
+                    .onSubmit(addWebLink)
+                Button("Add", action: addWebLink)
+                    .buttonStyle(.themed)
+                    .disabled(WebInputLink.normalized(webLink) == nil)
             }
-            
-            if selectedVideoURL != nil {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Input Title")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textSecondary)
-                    TextField("Title", text: $videoName)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12))
-                        .padding(6)
-                        .background(BroadcastColors.surfaceBg)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4)
-                                .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-                        )
-                }
+            if !webLink.isEmpty && WebInputLink.normalized(webLink) == nil {
+                note("That doesn't look like a web link. It should start with https://")
             }
-            
-            Toggle(isOn: $isVideoLooping) {
-                Text("Automatically Loop Video Playback")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(BroadcastColors.textPrimary)
-            }
-            .toggleStyle(.checkbox)
+            note(WebInputLink.outputWarning, isWarning: true)
         }
     }
-    
-    // TAB 1: CAMERA / USB CAPTURE
-    private var cameraUSBTabContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Connected Hardware Cameras & USB Capture Devices")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(BroadcastColors.textPrimary)
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Capture Device:")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(BroadcastColors.textSecondary)
-                
-                Picker("Device", selection: $selectedCameraId) {
-                    if hub.cameras.isEmpty {
-                        Text("No cameras found").tag("")
-                    } else {
-                        ForEach(hub.cameras) { cam in
-                            Text(cam.localizedName + (cam.isDefault ? " [Default]" : "")).tag(cam.id)
-                        }
-                    }
-                    if !hub.ndiSources.isEmpty {
-                        Section("NDI on your network") {
-                            ForEach(hub.ndiSources, id: \.self) { Text($0).tag("ndi:" + $0) }
-                        }
-                    }
-                }
-                .pickerStyle(.menu)
+
+    private func addWebLink() {
+        guard let link = WebInputLink.normalized(webLink) else { return }
+        let isYouTube = YouTubeURLParser.extractVideoId(from: link) != nil
+        add(isYouTube ? "YouTube" : (URL(string: link)?.host ?? "Web Video"), .webUrl, webLink: link)
+        webLink = ""
+    }
+
+    // MARK: Slides, files and tools
+
+    private var slidesAndFiles: some View {
+        section("Slides, files and tools") {
+            row("rectangle.on.rectangle", "Slides", detail: "Your live songs and verses",
+                isAdded: appState.inputs.contains { $0.type == .presentation }) {
+                add("Slides", .presentation)
             }
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Resolution & Frame Rate:")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(BroadcastColors.textSecondary)
-                
-                Picker("Resolution", selection: $selectedResolution) {
-                    Text("1920x1080 @ 60 FPS (FHD Broadcast)").tag("1920x1080 @ 60 FPS")
-                    Text("1920x1080 @ 30 FPS").tag("1920x1080 @ 30 FPS")
-                    Text("1280x720 @ 60 FPS (HD)").tag("1280x720 @ 60 FPS")
-                    Text("3840x2160 @ 30 FPS (4K UHD)").tag("3840x2160 @ 30 FPS")
-                }
-                .pickerStyle(.menu)
+            row("film", "Videos or pictures", detail: "Videos start when they go live.",
+                buttonTitle: "Choose…") { chooseFiles() }
+            row("timer", "Countdown", detail: "Repeating 5-minute countdown") {
+                add("Countdown", .countdown, motionSeed: SyntheticPatternType.digitalCountdown.rawValue)
             }
-            
-            Text(hub.isNDIAvailable
-                 ? "USB cameras and capture cards, iPhone (Continuity Camera), and NDI sources on your network."
-                 : "USB cameras and capture cards, and iPhone (Continuity Camera). Install the free NDI Tools from ndi.video to add NDI cameras and apps.")
-                .font(.system(size: 12))
-                .foregroundColor(BroadcastColors.textMuted)
+            row("rectangle.fill", "Black", detail: "A plain black screen") { add("Black", .solidColor) }
+            row("tv", "Colour bars", detail: "For checking screens and the stream") { add("Colour Bars", .colorBars) }
         }
     }
-    
-    // TAB 2: SCREEN CAPTURE
-    private var screenCaptureTabContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Desktop & Window Capture (ScreenCaptureKit)")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(BroadcastColors.textPrimary)
-            
-            Picker("Display", selection: $selectedDisplayId) {
-                if hub.displays.isEmpty {
-                    Text("No displays available").tag("")
-                }
-                ForEach(hub.displays) { display in
-                    Text("\(display.name) (\(display.width)×\(display.height))").tag(display.id)
-                }
-            }
-            .onAppear { if selectedDisplayId.isEmpty { selectedDisplayId = hub.displays.first?.id ?? "" } }
-            .onChange(of: hub.displays) { _, displays in
-                if selectedDisplayId.isEmpty { selectedDisplayId = displays.first?.id ?? "" }
-            }
-            .pickerStyle(.menu)
-            
-            Text(hub.screenCaptureError ?? "AetherCast's own windows are hidden from the capture. macOS asks for Screen Recording permission the first time.")
-                .font(.system(size: 12))
-                .foregroundColor(hub.screenCaptureError == nil ? BroadcastColors.textSecondary : BroadcastColors.overlayAmber)
+
+    private func chooseFiles() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.movie, .image]
+        panel.prompt = "Add"
+        panel.message = "Choose videos or pictures to add as inputs"
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls {
+            guard let kind = MediaLibrary.kind(of: url) else { continue }
+            add(url.deletingPathExtension().lastPathComponent, kind == .image ? .image : .videoFile, file: url)
         }
     }
-    
-    // TAB 3: PRESENTATION
-    private var presentationTabContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Presentation Slides")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(BroadcastColors.textPrimary)
-            
-            Text("Adds the live slides from the Presentation tab (songs, scripture, announcements) as an input you can cut to.")
-                .font(.system(size: 12))
-                .foregroundColor(BroadcastColors.textSecondary)
-        }
-    }
-    
-    // TAB 4: YOUTUBE & WEB STREAM
-    private var streamTabContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("YouTube & Web Video Stream (Sanctuary TV Ready)")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(BroadcastColors.textPrimary)
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Video / Stream Link (YouTube, Vimeo, MP4, HLS)")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(BroadcastColors.textSecondary)
-                
-                HStack(spacing: 6) {
-                    TextField("https://www.youtube.com/watch?v=... or https://youtu.be/...", text: $streamURL)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12))
-                        .padding(6)
-                        .background(BroadcastColors.surfaceBg)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4)
-                                .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-                        )
-                    
+
+    // MARK: Motion backgrounds
+
+    private var motionBackgrounds: some View {
+        section("Motion backgrounds") {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 14) {
+                ForEach(SyntheticPatternType.backgrounds) { pattern in
                     Button {
-                        if let paste = NSPasteboard.general.string(forType: .string) {
-                            streamURL = paste.trimmingCharacters(in: .whitespacesAndNewlines)
-                            if let videoId = YouTubeURLParser.extractVideoId(from: streamURL) {
-                                if streamName.isEmpty || streamName == "YouTube Stream" {
-                                    streamName = "YouTube (\(videoId.prefix(6))...)"
-                                }
-                            }
-                        }
+                        add(pattern.shortTitle, .motionLoop, motionSeed: pattern.rawValue)
                     } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: "doc.on.clipboard")
-                            Text("Paste")
+                        VStack(alignment: .leading, spacing: 5) {
+                            MotionBackgroundView(pattern: pattern, animated: false)
+                                .aspectRatio(16/9, contentMode: .fit)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(BroadcastColors.borderMedium, lineWidth: 1))
+                            Text(pattern.shortTitle)
+                                .font(AetherType.ui(12))
+                                .foregroundColor(BroadcastColors.textSecondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                         }
-                        .font(.system(size: 12, weight: .semibold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .background(BroadcastColors.cardBg)
-                        .foregroundColor(BroadcastColors.textPrimary)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4)
-                                .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-                        )
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.broadcastPress)
+                    .help("Add \(pattern.shortTitle)")
                 }
-            }
-            
-            // Detection & Status Pill
-            if let videoId = YouTubeURLParser.extractVideoId(from: streamURL) {
-                HStack(spacing: 6) {
-                    Circle().fill(Color.red).frame(width: 6, height: 6)
-                    Text("YouTube Video Detected: ")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textPrimary)
-                    Text("ID: \(videoId)")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(BroadcastColors.textSecondary)
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Color.red.opacity(0.12))
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 4)
-                        .stroke(Color.red.opacity(0.3), lineWidth: 1)
-                )
-            } else if !streamURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                HStack(spacing: 6) {
-                    Circle().fill(BroadcastColors.previewGreen).frame(width: 6, height: 6)
-                    Text("Direct Web URL Stream")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(BroadcastColors.textPrimary)
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(BroadcastColors.previewGreen.opacity(0.12))
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-            }
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Input Name / Label")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(BroadcastColors.textSecondary)
-                TextField("Label", text: $streamName)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12))
-                    .padding(6)
-                    .background(BroadcastColors.surfaceBg)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(BroadcastColors.borderMedium, lineWidth: 1)
-                    )
             }
         }
     }
-    
-    // TAB 5: COLOR & GENERATORS
-    private var colorGeneratorTabContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Motion Background Generators & Color Mattes")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(BroadcastColors.textPrimary)
-            
-            Picker("Generator Type", selection: $generatorType) {
-                Text("Motion Loop").tag(0)
-                Text("Service Countdown").tag(1)
-                Text("SMPTE Color Bars").tag(2)
-                Text("Solid Matte").tag(3)
+
+    // MARK: Building blocks
+
+    private func section<Trailing: View, Content: View>(
+        _ title: String,
+        @ViewBuilder trailing: () -> Trailing = { EmptyView() },
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(title)
+                    .font(AetherType.ui(13, .semibold))
+                    .foregroundColor(BroadcastColors.textPrimary)
+                Spacer()
+                trailing()
             }
-            .pickerStyle(.segmented)
-            
-            if generatorType == 0 {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Select Theme:")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BroadcastColors.textSecondary)
-                    
-                    Picker("Theme", selection: $selectedMotionSeed) {
-                        Text("Celestial Nebula").tag(0)
-                        Text("Aurora Borealis").tag(1)
-                        Text("Deep Ocean Waves").tag(2)
-                        Text("Royal Purple Aura").tag(3)
-                        Text("Golden Particles").tag(4)
-                        Text("Starlight Cascade").tag(6)
-                    }
-                    .pickerStyle(.menu)
-                }
-            } else if generatorType == 3 {
-                ColorPicker("Matte Color", selection: $solidColor)
-            }
+            content()
         }
     }
-    
-    // COMMIT LOGIC
-    private func commitAddInput() {
-        let newIndex = appState.inputs.count + 1
-        var newInput: VideoInput
-        
-        switch selectedTab {
-        case 0:
-            // Video File
-            let name = videoName.isEmpty ? "Video \(newIndex)" : videoName
-            let isImage = selectedVideoURL.flatMap(MediaLibrary.kind(of:)) == .image
-            newInput = VideoInput(
-                channelIndex: newIndex,
-                name: name,
-                type: isImage ? .image : .videoFile,
-                isLooping: isVideoLooping,
-                fileURL: selectedVideoURL
-            )
-            
-        case 1:
-            // Camera / USB
-            if selectedCameraId.hasPrefix("ndi:") {
-                let source = String(selectedCameraId.dropFirst(4))
-                // NDI names look like "MACHINE (Source)"; show the source part.
-                let short = source.split(separator: "(").last.map { String($0.dropLast()) } ?? source
-                newInput = VideoInput(channelIndex: newIndex, name: short, type: .ndi, deviceID: source)
-            } else {
-                let chosenCam = hub.cameras.first(where: { $0.id == selectedCameraId })
-                let name = chosenCam?.localizedName ?? "Camera \(newIndex)"
-                newInput = VideoInput(
-                    channelIndex: newIndex,
-                    name: name,
-                    type: .camera,
-                    deviceID: selectedCameraId.isEmpty ? nil : selectedCameraId
-                )
+
+    private func note(_ text: String, isWarning: Bool = false) -> some View {
+        Text(text)
+            .font(AetherType.ui(12))
+            .foregroundColor(isWarning ? BroadcastColors.overlayAmber : BroadcastColors.textMuted)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func row(_ symbol: String, _ title: String, detail: String? = nil,
+                     isAdded: Bool = false, buttonTitle: String = "Add",
+                     action: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 16))
+                .foregroundColor(BroadcastColors.textSecondary)
+                .frame(width: 26)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(AetherType.ui(13, .medium))
+                    .foregroundColor(BroadcastColors.textPrimary)
+                    .lineLimit(1)
+                    .help(title)
+                if let detail {
+                    Text(detail)
+                        .font(AetherType.ui(11))
+                        .foregroundColor(BroadcastColors.textMuted)
+                        .lineLimit(1)
+                        .help(detail)
+                }
             }
-            
-        case 2:
-            // Screen Capture
-            let display = hub.displays.first(where: { $0.id == selectedDisplayId })
-            newInput = VideoInput(
-                channelIndex: newIndex,
-                name: display?.name ?? "Screen",
-                type: .screen,
-                deviceID: display?.id
-            )
-            
-        case 3:
-            // Presentation
-            newInput = VideoInput(
-                channelIndex: newIndex,
-                name: "Slides",
-                type: .presentation
-            )
-            
-        case 4:
-            // YouTube / Web Stream
-            let name = streamName.isEmpty ? "YouTube Stream" : streamName
-            newInput = VideoInput(
-                channelIndex: newIndex,
-                name: name,
-                type: .webUrl,
-                webURLString: streamURL.trimmingCharacters(in: .whitespacesAndNewlines)
-            )
-            
-        case 5:
-            // Color & Generator
-            if generatorType == 0 {
-                newInput = VideoInput(
-                    channelIndex: newIndex,
-                    name: "Motion Loop",
-                    type: .motionLoop,
-                    motionSeed: selectedMotionSeed
-                )
-            } else if generatorType == 1 {
-                newInput = VideoInput(
-                    channelIndex: newIndex,
-                    name: "Countdown Timer",
-                    type: .countdown,
-                    motionSeed: 5
-                )
-            } else if generatorType == 2 {
-                newInput = VideoInput(
-                    channelIndex: newIndex,
-                    name: "SMPTE Bars",
-                    type: .colorBars
-                )
-            } else {
-                newInput = VideoInput(
-                    channelIndex: newIndex,
-                    name: "Solid Matte",
-                    type: .solidColor
-                )
-            }
-            
-        default:
-            return
+            Spacer(minLength: 6)
+            // The same camera can be added twice, e.g. once wide and once zoomed in.
+            Button(isAdded ? "Add Again" : buttonTitle, action: action)
+                .buttonStyle(.themed)
+                .controlSize(.regular)
+                .fixedSize()
+                .accessibilityLabel("\(isAdded ? "Add again" : buttonTitle): \(title)")
         }
-        
-        appState.addInput(newInput)
-        dismiss()
+        .padding(.vertical, 3)
+    }
+
+    private func isAdded(_ type: InputType, _ deviceID: String) -> Bool {
+        appState.inputs.contains { $0.type == type && $0.deviceID == deviceID }
+    }
+
+    private func add(_ name: String, _ type: InputType, deviceID: String? = nil,
+                     file: URL? = nil, webLink: String? = nil, motionSeed: Int = 0) {
+        let unique = appState.uniqueInputName(name)
+        appState.addInput(VideoInput(
+            channelIndex: appState.inputs.count + 1,
+            name: unique, type: type, motionSeed: motionSeed,
+            fileURL: file, webURLString: webLink, deviceID: deviceID
+        ), preservePreview: true)
+        addedCount += 1
+        lastAdded = unique
+    }
+
+    private func openPrivacySettings(_ pane: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
+            NSWorkspace.shared.open(url)
+        }
     }
 }
 
-// Sidebar Tab Item for Add Input Sheet
-public struct SidebarTabItem: View {
-    public var title: String
-    public var icon: String
-    public var isSelected: Bool
-    public var action: () -> Void
-    
-    public var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.system(size: 12))
-                    .frame(width: 16)
-                Text(title)
-                    .font(.system(size: 12, weight: isSelected ? .bold : .medium))
-                Spacer()
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(isSelected ? BroadcastColors.surfaceBg : Color.clear)
-            .foregroundColor(isSelected ? .white : BroadcastColors.textSecondary)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
-            .overlay(
-                RoundedRectangle(cornerRadius: 4)
-                    .stroke(isSelected ? BroadcastColors.borderMedium : Color.clear, lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
+/// Checks links for YouTube / web inputs.
+enum WebInputLink {
+    static let outputWarning = "Web videos don't reach your stream or recording, which show black instead. To stream or record a video, add it as a file."
+
+    /// A usable link, adding https:// when it was left off. Nil if it isn't a web address.
+    static func normalized(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains(" ") else { return nil }
+        let full = trimmed.contains("://") ? trimmed : "https://" + trimmed
+        guard let url = URL(string: full), let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme),
+              let host = url.host, host.contains(".") || host == "localhost" else { return nil }
+        return full
     }
 }

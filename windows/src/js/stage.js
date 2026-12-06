@@ -1,6 +1,6 @@
-// Stage display / confidence monitor for singers and the preacher.
+// Stage display / confidence monitor (Mac StageDisplayView layout).
 import { emit, listen } from './bridge.js';
-import { formatClock, formatDuration, timerValue } from './render.js';
+import { formatDuration, timerValue } from './render.js';
 
 const $ = (id) => document.getElementById(id);
 let pres = null;
@@ -19,41 +19,39 @@ function render() {
   if (!pres) return;
   const s = pres.stage || {};
   const cur = $('curText');
-  $('item').textContent = pres.itemTitle || '';
-  $('curLabel').textContent = pres.slide?.label || 'Current';
+  $('curLabel').textContent = pres.slide?.label || '';
   if (pres.black) {
     cur.textContent = 'Screens are blacked out';
     cur.className = 'text cleared';
-  } else if (pres.clear || !pres.slide) {
-    cur.textContent = pres.slide ? 'Text cleared' : 'Nothing on screen';
+  } else if (!pres.slide) {
+    cur.textContent = 'No presentation slide currently live';
     cur.className = 'text cleared';
   } else {
-    cur.textContent = (pres.slide.text || (pres.slide.media ? `[${pres.slide.label} — image slide]` : ''))
-      + (pres.slide.ref ? `\n— ${pres.slide.ref}` : '');
+    cur.textContent = pres.slide.text || (pres.slide.media ? 'Picture on screen' : pres.slide.countdown ? 'Countdown' : '');
     cur.className = 'text';
   }
   fitText(cur, 7.4);
   $('nextBox').hidden = s.showNext === false;
-  $('nextLabel').textContent = pres.next ? `Next · ${pres.next.label}` : 'Next';
-  $('nextText').textContent = pres.next?.text || '—';
+  $('nextLabel').textContent = pres.next?.label || '';
+  $('nextText').textContent = pres.next?.text || '(End of current item)';
+  fitText($('nextText'), 4.2);
   const msg = $('message');
   msg.hidden = !s.message;
   msg.textContent = s.message || '';
 }
 
 function tick() {
-  $('clock').textContent = formatClock();
-  $('clock').style.visibility = pres?.stage?.showClock === false ? 'hidden' : 'visible';
+  $('clock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  $('clockBox').style.visibility = pres?.stage?.showClock === false ? 'hidden' : 'visible';
   const timer = pres?.stage?.timer;
   const box = $('timer');
-  if (timer && (timer.running || timer.accumulated > 0)) {
+  if (timer) {
     const v = timerValue(timer);
     $('timerTitle').textContent = timer.title || 'Timer';
     $('timerVal').textContent = formatDuration(v);
     box.classList.toggle('over', timer.countDown && v < 0);
-    box.classList.toggle('warn', timer.countDown && v >= 0 && v < 60000);
-    box.style.visibility = 'visible';
-  } else box.style.visibility = 'hidden';
+    box.classList.toggle('warn', timer.countDown && v >= 0 && v < 5 * 60000);
+  }
 }
 
 listen('pres-state', (state) => {
@@ -65,3 +63,4 @@ emit('pres-request');
 const retry = setInterval(() => (pres ? clearInterval(retry) : emit('pres-request')), 1000);
 setInterval(tick, 250);
 addEventListener('resize', render);
+if (location.search.includes('embedded')) document.body.style.cursor = 'auto';

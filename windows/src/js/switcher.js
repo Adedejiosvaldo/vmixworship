@@ -2,24 +2,49 @@
 // Everything is drawn with Canvas 2D (GPU-accelerated in WebView2), which is
 // plenty for a 720p/1080p church stream and keeps the app tiny.
 import {
-  drawBackground, drawContain, drawCover, drawLowerThird, drawSlideMedia, drawSlideText,
-  formatDuration, roundRect, timerValue, BACKGROUNDS,
+  drawBackground, drawContain, drawCover, drawLowerThird, drawProjector, drawServiceCountdown,
+  roundRect, timerValue, BACKGROUNDS,
 } from './render.js';
 import { uid } from './songs.js';
+import { ndiReceive, ndiStatus, ndiStopReceive } from './ndi.js';
 
 export const INPUT_TYPES = [
-  { type: 'camera', name: 'Camera', desc: 'Webcam, capture card or virtual camera' },
-  { type: 'screen', name: 'Screen', desc: 'Share a display or app window' },
-  { type: 'video', name: 'Video file', desc: 'MP4 / WebM, loops with audio' },
-  { type: 'image', name: 'Image', desc: 'Still graphic or announcement' },
-  { type: 'slides', name: 'Slides', desc: 'Full-screen lyrics & scripture' },
-  { type: 'background', name: 'Motion background', desc: 'Animated backdrop' },
-  { type: 'countdown', name: 'Countdown', desc: 'Big service countdown' },
-  { type: 'bars', name: 'Colour bars', desc: 'Test pattern' },
-  { type: 'color', name: 'Solid colour', desc: 'Black or brand colour' },
+  { type: 'camera', name: 'Camera', desc: 'USB, capture card or virtual camera', group: 'Cameras', icon: 'camera' },
+  { type: 'ndi', name: 'NDI Source', desc: 'A camera or app on the network', group: 'Cameras', icon: 'network' },
+  { type: 'screen', name: 'Screen', desc: 'Share a display or an app window', group: 'Other', icon: 'monitor' },
+  { type: 'video', name: 'Video File', desc: 'MP4 or WebM, plays with sound', group: 'Media', icon: 'video' },
+  { type: 'image', name: 'Picture', desc: 'A still graphic or announcement', group: 'Media', icon: 'photo' },
+  { type: 'slides', name: 'Slides', desc: 'Words from the Presentation page', group: 'Slides', icon: 'slides' },
+  { type: 'background', name: 'Motion Background', desc: 'A moving backdrop', group: 'Other', icon: 'sun' },
+  { type: 'countdown', name: 'Countdown', desc: 'Service begins countdown', group: 'Other', icon: 'timer' },
+  { type: 'bars', name: 'Colour Bars', desc: 'Test pattern', group: 'Other', icon: 'grid' },
+  { type: 'color', name: 'Solid Colour', desc: 'Black or a brand colour', group: 'Other', icon: 'rect' },
 ];
 
+/** Filter chips over the inputs (Mac InputFilter). */
+export const INPUT_FILTERS = ['All', 'Cameras', 'Media', 'Slides', 'Other'];
+export function inputGroup(input) {
+  return INPUT_TYPES.find((t) => t.type === input.type)?.group || 'Other';
+}
+
+/** Transitions and rates, as on the Mac's transition column. */
+export const TRANSITIONS = [
+  { id: 'fade', label: 'MIX' },
+  { id: 'slideLeft', label: 'SLIDE' },
+  { id: 'wipeLeft', label: 'WIPE L' },
+  { id: 'wipeRight', label: 'WIPE R' },
+  { id: 'zoom', label: 'ZOOM' },
+];
+export const RATES = [250, 500, 750, 1000, 1500, 2000];
+const LEGACY_TRANS = { dip: 'fade', wipe: 'wipeRight', slide: 'slideLeft' };
+
 // ------------------------------------------------------------------ inputs
+
+/** Where an NDI input's sound goes (the mixer, set by app.js): returns a push function. */
+let ndiAudio = () => null;
+export function setNdiAudio(fn) {
+  ndiAudio = fn;
+}
 
 export class Input {
   constructor(desc) {
@@ -30,6 +55,11 @@ export class Input {
     this.el = null; // <video> or <img>
     this.stream = null;
     this.status = '';
+    this.file = null; // a video's File, so undo can bring it back
+  }
+
+  get isVideo() {
+    return this.type === 'video';
   }
 
   toJSON() {
@@ -50,6 +80,22 @@ export class Input {
         this.attachStream(await navigator.mediaDevices.getUserMedia({ video, audio: false }));
       } else if (this.type === 'screen') {
         this.attachStream(await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false }));
+      } else if (this.type === 'ndi') {
+        this.stopMedia();
+        if (!this.config.deviceId) throw new Error('No NDI source chosen');
+        const push = ndiAudio(this);
+        const r = await ndiReceive(this.config.deviceId, (data) => push?.(data));
+        this.ndiId = r.id;
+        const img = new Image();
+        img.crossOrigin = 'anonymous'; // drawn into Program, which is recorded
+        img.decoding = 'async';
+        img.src = r.url;
+        this.el = img;
+        this.ndiStatus = null;
+        this.ndiPoll = setInterval(async () => {
+          this.ndiStatus = await ndiStatus(r.id);
+          this.status = this.ndiStatus?.connected ? '' : 'No signal';
+        }, 1000);
       } else if (this.type === 'image' && this.config.src) {
         const img = new Image();
         img.src = this.config.src;
@@ -81,6 +127,7 @@ export class Input {
   attachFile(file) {
     this.stopMedia();
     const v = document.createElement('video');
+    this.file = file;
     v.src = URL.createObjectURL(file);
     v.loop = this.config.loop !== false;
     v.playsInline = true;
@@ -91,6 +138,12 @@ export class Input {
   }
 
   stopMedia() {
+    if (this.ndiId) {
+      clearInterval(this.ndiPoll);
+      ndiStopReceive(this.ndiId);
+      if (this.el) this.el.src = ''; // closes the picture connection
+      this.ndiId = null;
+    }
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     if (this.el?.src?.startsWith('blob:')) URL.revokeObjectURL(this.el.src);
@@ -118,6 +171,12 @@ export class Input {
         } else this.drawNoSignal(ctx, w, h);
         break;
       }
+      case 'ndi': {
+        const img = this.el;
+        if (img?.naturalWidth && this.ndiStatus?.connected !== false) drawCover(ctx, img, 0, 0, w, h, img.naturalWidth, img.naturalHeight);
+        else this.drawNoSignal(ctx, w, h);
+        break;
+      }
       case 'image': {
         ctx.fillStyle = '#000';
         ctx.fillRect(0, 0, w, h);
@@ -126,22 +185,11 @@ export class Input {
         else this.drawNoSignal(ctx, w, h);
         break;
       }
-      case 'slides': {
-        const pres = env.pres;
-        if (pres.black) {
-          ctx.fillStyle = '#000';
-          ctx.fillRect(0, 0, w, h);
-        } else {
-          drawBackground(ctx, w, h, pres.bg, t);
-          if (!pres.clear) {
-            drawSlideMedia(ctx, w, h, pres.slide);
-            drawSlideText(ctx, w, h, pres.slide, pres.style);
-          }
-        }
+      case 'slides':
+        drawProjector(ctx, w, h, env.pres, t, 1, undefined, 'stream');
         break;
-      }
       case 'background':
-        drawBackground(ctx, w, h, this.config.bg || 'aurora', t);
+        drawBackground(ctx, w, h, this.config.bg || 'celestialNebula', t);
         break;
       case 'countdown':
         drawCountdown(ctx, w, h, t, env, this.config);
@@ -159,9 +207,9 @@ export class Input {
   }
 
   drawNoSignal(ctx, w, h) {
-    ctx.fillStyle = '#0d0e10';
+    ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#5c6068';
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
     ctx.font = `600 ${Math.round(h * 0.07)}px "Segoe UI", system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -188,7 +236,6 @@ function drawBars(ctx, w, h) {
 }
 
 function drawCountdown(ctx, w, h, t, env, config) {
-  drawBackground(ctx, w, h, config.bg || 'aurora', t);
   const timer = env.pres.stage?.timer;
   let value;
   if (config.targetTime) {
@@ -197,15 +244,10 @@ function drawCountdown(ctx, w, h, t, env, config) {
     const target = new Date();
     target.setHours(hh, mm, 0, 0);
     value = Math.max(0, target - Date.now());
+  } else if (config.minutes) {
+    value = config.minutes * 60000 - ((Date.now() - (config.startedAt || Date.now())) % (config.minutes * 60000));
   } else value = Math.max(0, timerValue(timer));
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(255,255,255,0.8)';
-  ctx.font = `600 ${Math.round(h * 0.05)}px "Segoe UI Variable Display", "Segoe UI", sans-serif`;
-  ctx.fillText(config.title || 'Service starts in', w / 2, h * 0.36);
-  ctx.fillStyle = '#fff';
-  ctx.font = `700 ${Math.round(h * 0.2)}px "Segoe UI Variable Display", "Segoe UI", sans-serif`;
-  ctx.fillText(formatDuration(value), w / 2, h * 0.55);
+  drawServiceCountdown(ctx, w, h, value, (config.title || 'Service begins').toUpperCase());
 }
 
 // ------------------------------------------------------------------ switcher
@@ -213,10 +255,10 @@ function drawCountdown(ctx, w, h, t, env, config) {
 const EASE = (p) => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
 
 export const DEFAULT_OVERLAYS = () => [
-  { id: 'lyrics', n: 1, name: 'Lyrics', on: true },
+  { id: 'lyrics', n: 1, name: 'Lower Third', on: false },
   { id: 'logo', n: 2, name: 'Logo', on: false, text: 'Grace Church', image: null },
   { id: 'ticker', n: 3, name: 'Ticker', on: false, text: 'Welcome! Connect with us at the welcome desk after the service.' },
-  { id: 'pip', n: 4, name: 'Picture-in-picture', on: false, inputId: null },
+  { id: 'pip', n: 4, name: 'PiP', on: false, inputId: null },
 ];
 
 export class Switcher {
@@ -246,15 +288,60 @@ export class Switcher {
     return input;
   }
 
+  /** Remove an input; it is kept aside so Ctrl+Z can bring it back. */
   remove(id) {
     const input = this.get(id);
     if (!input) return;
-    input.destroy();
+    if (this.active && (this.active.from === id || this.active.to === id)) this.finish();
+    this.forgetRemoved();
+    const index = this.inputs.indexOf(input);
+    const pip = this.overlays.find((o) => o.id === 'pip');
+    this.removed = {
+      input, index, wasPgm: this.pgm === id, wasPvw: this.pvw === id, wasPip: pip?.inputId === id,
+      paused: input.el instanceof HTMLVideoElement ? input.el.paused : true,
+    };
+    if (input.el instanceof HTMLVideoElement) input.el.pause();
+    if (input.stream) input.stream.getTracks().forEach((tr) => { tr.enabled = false; });
     this.inputs = this.inputs.filter((i) => i.id !== id);
     if (this.pvw === id) this.pvw = null;
     if (this.pgm === id) this.pgm = null;
     for (const o of this.overlays) if (o.inputId === id) o.inputId = null;
     this.onChange('inputs');
+  }
+
+  /** Ctrl+Z after a removal. Returns the input, or null when there is nothing to undo. */
+  restoreRemoved() {
+    const r = this.removed;
+    if (!r) return null;
+    this.removed = null;
+    const at = Math.min(r.index, this.inputs.length);
+    this.inputs.splice(at, 0, r.input);
+    if (r.input.stream) r.input.stream.getTracks().forEach((tr) => { tr.enabled = true; });
+    if (r.input.el instanceof HTMLVideoElement && !r.paused) r.input.el.play().catch(() => {});
+    if (r.wasPgm) this.pgm = r.input.id;
+    if (r.wasPvw) this.pvw = r.input.id;
+    if (r.wasPip) this.overlays.find((o) => o.id === 'pip').inputId = r.input.id;
+    this.onChange('inputs');
+    return r.input;
+  }
+
+  /** Drop the undo copy for good (another removal, or a new setup was opened). */
+  forgetRemoved() {
+    this.removed?.input.destroy();
+    this.removed = null;
+  }
+
+  /** True when this input is what the audience sees (Program, PiP, or mid-transition). */
+  isOnAir(id) {
+    if (!id) return false;
+    if (id === this.pgm || id === this.active?.to || id === this.active?.from) return true;
+    const pip = this.overlays.find((o) => o.id === 'pip');
+    return Boolean(pip?.on && pip.inputId === id);
+  }
+
+  setTransition(type) {
+    this.transType = LEGACY_TRANS[type] || (TRANSITIONS.some((x) => x.id === type) ? type : 'fade');
+    this.onChange('trans');
   }
 
   move(id, delta) {
@@ -281,7 +368,16 @@ export class Switcher {
     this.onChange('bus');
   }
 
+  /** AUTO: run the transition; from a half-pulled T-bar it continues from there. */
   auto() {
+    if (this.active?.manual) {
+      const p = this.active.p;
+      this.active.manual = false;
+      this.active.start = performance.now() - p * this.transDur;
+      this.active.dur = this.transDur;
+      this.onChange('trans');
+      return;
+    }
     if (this.active || !this.pvw || this.pvw === this.pgm) return;
     this.active = { from: this.pgm, to: this.pvw, start: performance.now(), dur: this.transDur, manual: false, p: 0 };
     this.onChange('trans');
@@ -369,26 +465,20 @@ export class Switcher {
   }
 
   drawTransition(ctx, w, h, t, env, a, p) {
-    const type = a.manual && this.transType === 'zoom' ? 'fade' : this.transType;
-    switch (type) {
-      case 'dip':
-        if (p < 0.5) this.drawInput(a.from, ctx, w, h, t, env);
-        else this.drawInput(a.to, ctx, w, h, t, env);
-        ctx.fillStyle = `rgba(0,0,0,${1 - Math.abs(p - 0.5) * 2})`;
-        ctx.fillRect(0, 0, w, h);
-        break;
-      case 'wipe':
+    switch (this.transType) {
+      case 'wipeLeft': // the new picture grows from the right edge
+      case 'wipeRight': { // … or from the left edge
         this.drawInput(a.from, ctx, w, h, t, env);
         ctx.save();
         ctx.beginPath();
-        ctx.rect(0, 0, w * p, h);
+        if (this.transType === 'wipeLeft') ctx.rect(w * (1 - p), 0, w * p, h);
+        else ctx.rect(0, 0, w * p, h);
         ctx.clip();
         this.drawInput(a.to, ctx, w, h, t, env);
         ctx.restore();
-        ctx.fillStyle = 'rgba(255,255,255,0.6)';
-        ctx.fillRect(w * p - 1, 0, 2, h);
         break;
-      case 'slide':
+      }
+      case 'slideLeft':
         ctx.save();
         ctx.translate(-w * p, 0);
         this.drawInput(a.from, ctx, w, h, t, env);
@@ -421,10 +511,10 @@ export class Switcher {
     const A = this.alpha;
     // 4: picture-in-picture
     if (A.pip > 0 && o.pip.inputId && o.pip.inputId !== this.pgm) {
-      const pw = w * 0.3;
+      const pw = w * 0.26;
       const ph = pw * 9 / 16;
       const x = w - pw - w * 0.03;
-      const y = h * 0.05;
+      const y = h * 0.04;
       ctx.save();
       ctx.globalAlpha = A.pip;
       ctx.shadowColor = 'rgba(0,0,0,.5)';
@@ -467,12 +557,12 @@ export class Switcher {
       }
       ctx.restore();
     }
-    // 1: lyrics / scripture lower third
+    // 1: lower third (hidden while Program already shows the slides)
     const pres = env.pres;
     const pgmInput = this.get(this.pgm);
-    const showLyrics = pres.slide?.text && !pres.clear && pres.mode !== 'foh' && pgmInput?.type !== 'slides';
+    const showLyrics = pres.slide?.text && !pres.clear && !pres.black && pres.mode !== 'foh' && pgmInput?.type !== 'slides';
     if (A.lyrics > 0 && showLyrics) {
-      drawLowerThird(ctx, w, h, pres.slide, pres.style, A.lyrics, A.ticker > 0 ? tickerH * A.ticker : 0);
+      drawLowerThird(ctx, w, h, pres, A.lyrics, A.ticker > 0 ? tickerH * A.ticker : 0);
     }
     // 2: logo bug (top-left so it never collides with PiP)
     if (A.logo > 0 && (o.logo.text || o.logo.image)) {
@@ -514,3 +604,4 @@ function logoImage(src) {
 }
 
 export { BACKGROUNDS };
+

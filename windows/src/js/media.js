@@ -1,7 +1,7 @@
 // Stored slide images (imported PDF / PowerPoint pages, images from service
 // files). The desktop app keeps them in the app-data folder via Rust; the
 // browser preview uses Cache Storage, which every window of the page shares.
-import { invoke, isNative } from './bridge.js';
+import { fileSrc, invoke, isNative } from './bridge.js';
 
 const CACHE = 'aethercast-media';
 const bitmaps = new Map(); // name -> ImageBitmap
@@ -57,6 +57,29 @@ export async function mediaUrl(name) {
   const blob = await loadMediaBlob(name);
   if (!blob) return '';
   const url = URL.createObjectURL(blob);
+  urls.set(name, url);
+  return url;
+}
+
+export const VIDEO_EXTENSIONS = ['mp4', 'm4v', 'mov', 'webm', 'mkv'];
+export const isVideoName = (name) => VIDEO_EXTENSIONS.includes(String(name).split('.').pop().toLowerCase());
+
+/** Asks for a video file and copies it into the media store. Returns { name, title } or null. */
+export async function importVideo(title = 'Choose a video') {
+  const path = await invoke('pick_open', { title, filters: [{ name: 'Video', extensions: VIDEO_EXTENSIONS }] });
+  if (!path) return null;
+  const base = String(path).split(/[\\/]/).pop().replace(/^browser:/, '').replace(/:\d+$/, '');
+  const ext = (base.split('.').pop() || 'mp4').toLowerCase();
+  const name = `videos/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}.${VIDEO_EXTENSIONS.includes(ext) ? ext : 'mp4'}`;
+  await invoke('media_import', { path, name });
+  return { name, title: base.replace(/\.[^.]+$/, '') };
+}
+
+/** A URL a <video> can play a stored video from: streamed from disk in the app. */
+export async function videoUrl(name) {
+  if (urls.has(name)) return urls.get(name);
+  if (!isNative) return mediaUrl(name);
+  const url = fileSrc(await invoke('media_file', { name }));
   urls.set(name, url);
   return url;
 }

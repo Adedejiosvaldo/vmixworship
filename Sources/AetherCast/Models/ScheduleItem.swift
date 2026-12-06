@@ -47,6 +47,8 @@ public enum SlideBackground: Codable, Hashable, Sendable {
     case document(URL)
     /// A video that plays once with sound when the slide goes live (announcement videos).
     case feature(URL)
+    /// Drawn art. The seed is saved with it, so it looks the same everywhere.
+    case artwork(Artwork)
 
     public var label: String {
         switch self {
@@ -54,6 +56,29 @@ public enum SlideBackground: Codable, Hashable, Sendable {
         case .image(let url), .video(let url), .document(let url), .feature(let url):
             return url.deletingPathExtension().lastPathComponent
         case .color(let hex): return hex
+        case .artwork(let art): return art.design.title
+        }
+    }
+}
+
+public enum SlideTextAlignment: String, Codable, CaseIterable, Sendable {
+    case left, center, right
+
+    var title: String { self == .left ? "Left" : (self == .right ? "Right" : "Centre") }
+    var symbol: String { self == .left ? "text.alignleft" : (self == .right ? "text.alignright" : "text.aligncenter") }
+    var text: TextAlignment { self == .left ? .leading : (self == .right ? .trailing : .center) }
+    var frame: Alignment { self == .left ? .leading : (self == .right ? .trailing : .center) }
+}
+
+public enum SlideTextPosition: String, Codable, CaseIterable, Sendable {
+    case top, middle, bottom
+
+    var title: String { rawValue.capitalized }
+    var symbol: String {
+        switch self {
+        case .top: return "align.vertical.top"
+        case .middle: return "align.vertical.center"
+        case .bottom: return "align.vertical.bottom"
         }
     }
 }
@@ -65,11 +90,35 @@ public struct SlideTextStyle: Codable, Hashable, Sendable {
     /// Multiplier on the automatic text size (1 = default).
     public var sizeScale: Double
     public var isBold: Bool
+    /// nil = centred. Optional so files saved before these existed still open.
+    private var alignment: SlideTextAlignment?
+    private var position: SlideTextPosition?
 
-    public init(fontName: String? = nil, sizeScale: Double = 1, isBold: Bool = true) {
+    /// Stored only when it isn't the default, so an untouched style still equals an older one.
+    public var horizontal: SlideTextAlignment {
+        get { alignment ?? .center }
+        set { alignment = newValue == .center ? nil : newValue }
+    }
+    public var vertical: SlideTextPosition {
+        get { position ?? .middle }
+        set { position = newValue == .middle ? nil : newValue }
+    }
+
+    public static let sizeRange = 0.5...2.5
+
+    public init(fontName: String? = nil, sizeScale: Double = 1, isBold: Bool = true,
+                horizontal: SlideTextAlignment = .center, vertical: SlideTextPosition = .middle) {
         self.fontName = fontName
         self.sizeScale = sizeScale
         self.isBold = isBold
+        self.horizontal = horizontal
+        self.vertical = vertical
+    }
+
+    /// Moves to the next 10% step, within `sizeRange`.
+    public mutating func changeSize(by steps: Int) {
+        let next = ((sizeScale * 10).rounded() + Double(steps)) / 10
+        sizeScale = min(Self.sizeRange.upperBound, max(Self.sizeRange.lowerBound, next))
     }
 
     public static let standard = SlideTextStyle()
@@ -88,6 +137,11 @@ public struct PresentationSlide: Identifiable, Hashable, Sendable, Codable {
     /// When set, the slide shows a countdown of this many seconds from when it goes live.
     public var countdownSeconds: Int?
     
+    /// Anything that needs a readable background behind it.
+    public var hasWords: Bool {
+        countdownSeconds != nil || [bodyText, headerText ?? "", footerText ?? ""].contains { !$0.isEmpty }
+    }
+
     /// Imported pages and videos carry their content in the background, so they need no text.
     public var hasContent: Bool {
         if !bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || countdownSeconds != nil { return true }
@@ -177,6 +231,63 @@ public struct ScheduleItem: Identifiable, Hashable, Sendable, Codable {
     }
 
     /// Splits text into slides: a blank line starts a new slide.
+    /// Text-first composing: blank line = new slide. A block whose first line is
+    /// "[Chorus]" (or a bare section name like "Verse 2" / "Bridge:") names that slide;
+    /// unnamed slides are numbered "<prefix> n". Returns (label, body) pairs.
+    public static func composedSections(from text: String, prefix: String) -> [(label: String, body: String)] {
+        let blocks = text
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: "\n\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        var result: [(String, String)] = []
+        var pendingLabel: String?
+        var unnamed = 0
+        for block in blocks {
+            var lines = block.components(separatedBy: "\n")
+            var label: String? = pendingLabel
+            pendingLabel = nil
+            if let first = lines.first.map({ $0.trimmingCharacters(in: .whitespaces) }), let name = sectionLabel(first) {
+                label = name
+                lines.removeFirst()
+            }
+            let body = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            if body.isEmpty {
+                pendingLabel = label      // a label on its own names the next block
+                continue
+            }
+            if label == nil {
+                unnamed += 1
+                label = "\(prefix) \(unnamed)"
+            }
+            result.append((label!, body))
+        }
+        return result
+    }
+
+    /// The inverse of `composedSections`: default-numbered slides are written without a label.
+    public static func composedText(from slides: [PresentationSlide], prefix: String) -> String {
+        var unnamed = 0
+        return slides.map { slide in
+            let body = slide.bodyText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if slide.title == "\(prefix) \(unnamed + 1)" {
+                unnamed += 1
+                return body
+            }
+            return "[\(slide.title)]\n\(body)"
+        }.joined(separator: "\n\n")
+    }
+
+    /// "[Anything]" or a bare common section name, alone on its line.
+    static func sectionLabel(_ line: String) -> String? {
+        if line.hasPrefix("["), line.hasSuffix("]"), line.count > 2 {
+            return String(line.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
+        }
+        let pattern = #"^(Verse|Chorus|Pre-Chorus|Prechorus|Bridge|Intro|Outro|Tag|Ending|Refrain|Interlude|Vamp)(\s*\d+)?:?$"#
+        guard line.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil else { return nil }
+        return line.hasSuffix(":") ? String(line.dropLast()) : line
+    }
+
     public static func slides(fromText text: String, titlePrefix: String) -> [PresentationSlide] {
         let blocks = text
             .replacingOccurrences(of: "\r\n", with: "\n")
@@ -208,12 +319,9 @@ public extension ScheduleItem {
     
     /// One slide per verse.
     static func scripture(_ verses: [ScriptureVerse]) -> ScheduleItem? {
-        guard let first = verses.first, let last = verses.last else { return nil }
-        let citation = verses.count == 1
-            ? "\(first.book) \(first.chapter):\(first.verse)"
-            : "\(first.book) \(first.chapter):\(first.verse)-\(last.verse)"
+        guard let first = verses.first else { return nil }
         return ScheduleItem(
-            title: citation,
+            title: ScriptureVerse.citation(verses),
             subtitle: "\(verses.count) verse\(verses.count == 1 ? "" : "s") (\(first.translation.code))",
             type: .scripture,
             slides: verses.map { v in

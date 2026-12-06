@@ -21,7 +21,7 @@ public struct StageDisplayView: View {
                         // Digital Clock
                         HStack(spacing: 6) {
                             Image(systemName: "clock")
-                                .foregroundColor(BroadcastColors.textMuted)
+                                .foregroundColor(OutputColors.textMuted)
                             Text(appState.liveClock)
                                 .monospacedDigit()
                                 .font(.system(size: 26, weight: .bold))
@@ -41,7 +41,7 @@ public struct StageDisplayView: View {
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 5)
-                            .background(BroadcastColors.programRed)
+                            .background(OutputColors.red)
                             .clipShape(RoundedRectangle(cornerRadius: 4))
                         }
                         
@@ -51,15 +51,15 @@ public struct StageDisplayView: View {
                         HStack(spacing: 8) {
                             Text(appState.stageTimer.title.uppercased())
                                 .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(BroadcastColors.textMuted)
+                                .foregroundColor(OutputColors.textMuted)
                             
                             Text(appState.stageTimer.formattedTime)
                                 .monospacedDigit()
                                 .font(.system(size: 26, weight: .bold))
                                 .foregroundColor(
-                                    appState.stageTimer.isOvertime ? BroadcastColors.programRed :
-                                    appState.stageTimer.remainingSeconds < appState.stageTimer.warningThresholdSeconds ? BroadcastColors.overlayAmber :
-                                    BroadcastColors.previewGreen
+                                    appState.stageTimer.isOvertime ? OutputColors.red :
+                                    appState.stageTimer.remainingSeconds < appState.stageTimer.warningThresholdSeconds ? OutputColors.amber :
+                                    OutputColors.green
                                 )
                         }
                     }
@@ -77,12 +77,12 @@ public struct StageDisplayView: View {
                                 HStack {
                                     Text("NOW")
                                         .font(.system(size: 12, weight: .bold))
-                                        .foregroundColor(BroadcastColors.textMuted)
+                                        .foregroundColor(OutputColors.textMuted)
                                     Spacer()
                                     if let badge = appState.fusion.activeSlide?.title {
                                         Text(badge.uppercased())
                                             .font(.system(size: 12, weight: .bold))
-                                            .foregroundColor(BroadcastColors.textSecondary)
+                                            .foregroundColor(OutputColors.textSecondary)
                                     }
                                 }
                                 .padding(.horizontal, 20)
@@ -108,12 +108,12 @@ public struct StageDisplayView: View {
                                 HStack {
                                     Text("NEXT")
                                         .font(.system(size: 12, weight: .bold))
-                                        .foregroundColor(BroadcastColors.textMuted)
+                                        .foregroundColor(OutputColors.textMuted)
                                     Spacer()
                                     if let nextSlide = appState.fusion.activeItem?.nextSlide {
                                         Text(nextSlide.title.uppercased())
                                             .font(.system(size: 12, weight: .semibold))
-                                            .foregroundColor(BroadcastColors.textMuted)
+                                            .foregroundColor(OutputColors.textMuted)
                                     }
                                 }
                                 .padding(.horizontal, 20)
@@ -124,7 +124,7 @@ public struct StageDisplayView: View {
                                 Text(appState.fusion.activeItem?.nextSlide?.bodyText ?? "(End of current item)")
                                     .font(.system(size: min(18, geo.size.height * 0.07), weight: .medium))
                                     .multilineTextAlignment(.center)
-                                    .foregroundColor(BroadcastColors.textSecondary)
+                                    .foregroundColor(OutputColors.textSecondary)
                                     .padding(.horizontal, 24)
                                 
                                 Spacer()
@@ -139,7 +139,7 @@ public struct StageDisplayView: View {
             .clipShape(RoundedRectangle(cornerRadius: 4))
             .overlay(
                 RoundedRectangle(cornerRadius: 4)
-                    .stroke(BroadcastColors.borderMedium, lineWidth: 1)
+                    .stroke(OutputColors.border, lineWidth: 1)
             )
             
             // STAGE CONTROLS TOOLBAR

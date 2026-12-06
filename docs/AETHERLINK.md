@@ -37,7 +37,7 @@ HTTP request.
   "name": "Booth PC",
   "presentation": {
     "item": { "index": 2, "title": "Amazing Grace", "kind": "song" },
-    "slide": { "index": 1, "count": 4, "label": "Chorus", "text": "My chains are gone…", "ref": "", "image": false, "imageId": "" },
+    "slide": { "index": 1, "count": 4, "label": "Chorus", "text": "It is well with my soul…", "ref": "", "image": false, "imageId": "" },
     "next": { "label": "Verse 2", "text": "…" },
     "clear": false,
     "black": false,

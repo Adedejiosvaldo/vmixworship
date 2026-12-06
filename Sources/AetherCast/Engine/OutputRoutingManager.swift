@@ -51,25 +51,37 @@ public final class OutputRoutingManager: ObservableObject {
     // FOH Projector Settings
     @Published public var fohSource: FOHSourceType = .cleanSlides
     @Published public var selectedFOHScreenIndex: Int = 0
-    @Published public var isFOHFullscreenActive: Bool = false
+    @Published public internal(set) var fohOutput: ScreenOutputState = .off
+    public var isFOHFullscreenActive: Bool { fohOutput != .off }
     
     // Stage Foldback Monitor Settings
     @Published public var selectedStageScreenIndex: Int = 0
-    @Published public var isStageFullscreenActive: Bool = false
+    @Published public private(set) var stageOutput: ScreenOutputState = .off
+    public var isStageFullscreenActive: Bool { stageOutput != .off }
     
     // Virtual Camera & NDI
     @Published public var isVirtualCameraActive: Bool = false
     @Published public var isNDIOutputActive: Bool = false
     @Published public var ndiChannelName: String = "AetherCast-PGM"
     
-    // Fullscreen window references
-    private var fohWindow: NSWindow?
-    private var stageWindow: NSWindow?
-    
+    private var foh: FullscreenOutput?
+    private var stage: FullscreenOutput?
+    private var screenObserver: NSObjectProtocol?
+
     public init() {
         refreshScreens()
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.refreshScreens()
+                if let foh = self.foh { self.fohOutput = foh.followScreen() }
+                if let stage = self.stage { self.stageOutput = stage.followScreen() }
+            }
+        }
     }
-    
+
     public func refreshScreens() {
         let nsScreens = NSScreen.screens
         self.screens = nsScreens.enumerated().map { index, screen in
@@ -92,60 +104,99 @@ public final class OutputRoutingManager: ObservableObject {
     }
     
     public func toggleFOHFullscreen(appState: AppState) {
-        if isFOHFullscreenActive {
-            fohWindow?.close()
-            fohWindow = nil
-            isFOHFullscreenActive = false
-        } else {
-            let nsScreens = NSScreen.screens
-            let targetScreen = (selectedFOHScreenIndex < nsScreens.count) ? nsScreens[selectedFOHScreenIndex] : NSScreen.main
-            
-            guard let screen = targetScreen else { return }
-            
-            let hosting = NSHostingController(rootView: FOHProjectorView(appState: appState))
-            let window = NSWindow(contentViewController: hosting)
-            window.styleMask = [.borderless]
-            window.setFrame(screen.frame, display: true)
-            window.level = .screenSaver
-            window.isOpaque = true
-            window.backgroundColor = .black
-            window.makeKeyAndOrderFront(nil)
-            
-            self.fohWindow = window
-            self.isFOHFullscreenActive = true
+        if let output = foh {
+            output.close()
+            foh = nil
+            fohOutput = .off
+        } else if let screen = screen(at: selectedFOHScreenIndex) {
+            let output = FullscreenOutput(screen: screen, content: FOHProjectorView(appState: appState))
+            foh = output
+            fohOutput = output.followScreen()
         }
     }
-    
+
     public func toggleStageFullscreen(appState: AppState) {
-        if isStageFullscreenActive {
-            stageWindow?.close()
-            stageWindow = nil
-            isStageFullscreenActive = false
-        } else {
-            let nsScreens = NSScreen.screens
-            let targetScreen = (selectedStageScreenIndex < nsScreens.count) ? nsScreens[selectedStageScreenIndex] : NSScreen.main
-            
-            guard let screen = targetScreen else { return }
-            
-            let hosting = NSHostingController(rootView: StageDisplayView(appState: appState).background(BroadcastColors.canvasBg))
-            let window = NSWindow(contentViewController: hosting)
-            window.styleMask = [.borderless]
-            window.setFrame(screen.frame, display: true)
-            window.level = .screenSaver
-            window.isOpaque = true
-            window.backgroundColor = .black
-            window.makeKeyAndOrderFront(nil)
-            
-            self.stageWindow = window
-            self.isStageFullscreenActive = true
+        if let output = stage {
+            output.close()
+            stage = nil
+            stageOutput = .off
+        } else if let screen = screen(at: selectedStageScreenIndex) {
+            let output = FullscreenOutput(screen: screen,
+                                          content: StageDisplayView(appState: appState).background(OutputColors.background))
+            stage = output
+            stageOutput = output.followScreen()
         }
     }
-    
+
+    private func screen(at index: Int) -> NSScreen? {
+        NSScreen.screens.indices.contains(index) ? NSScreen.screens[index] : NSScreen.main
+    }
+
     public func toggleVirtualCamera() {
         isVirtualCameraActive.toggle()
     }
     
     public func toggleNDI() {
         isNDIOutputActive.toggle()
+    }
+}
+
+/// What a full-screen output is really doing.
+public enum ScreenOutputState: Equatable, Sendable {
+    case off
+    /// On this screen now.
+    case showing(String)
+    /// Turned on, but this screen is unplugged. It comes back when the screen does.
+    case disconnected(String)
+
+    public var isShowing: Bool { if case .showing = self { return true } else { return false } }
+}
+
+/// A full-screen window tied to one screen. Left alone, macOS moves a window whose screen
+/// was unplugged onto the operator's screen, where it would cover every control.
+@MainActor
+private final class FullscreenOutput {
+    private let window: NSWindow
+    private let screenID: CGDirectDisplayID?
+    private let screenName: String
+
+    init(screen: NSScreen, content: some View) {
+        screenID = Self.id(of: screen)
+        screenName = screen.localizedName
+        window = NSWindow(contentViewController: NSHostingController(rootView: content))
+        window.isReleasedWhenClosed = false // this class owns it
+        window.styleMask = [.borderless]
+        window.level = .screenSaver
+        window.isOpaque = true
+        window.backgroundColor = .black
+    }
+
+    /// Shows on its own screen, or hides if that screen is gone.
+    func followScreen() -> ScreenOutputState {
+        let screens = NSScreen.screens
+        let connected = screens.map { (id: Self.id(of: $0), name: $0.localizedName) }
+        guard let index = ScreenMatch.index(id: screenID, name: screenName, in: connected) else {
+            window.orderOut(nil)
+            return .disconnected(screenName)
+        }
+        window.setFrame(screens[index].frame, display: true)
+        window.orderFrontRegardless()
+        return .showing(screenName)
+    }
+
+    func close() { window.close() }
+
+    private static func id(of screen: NSScreen) -> CGDirectDisplayID? {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+    }
+}
+
+enum ScreenMatch {
+    /// The same screen by its number, or by name if macOS gave it a new number when it was
+    /// plugged back in. Two screens with that name are never guessed between.
+    static func index(id: CGDirectDisplayID?, name: String, in screens: [(id: CGDirectDisplayID?, name: String)]) -> Int? {
+        if let id, let same = screens.firstIndex(where: { $0.id == id && $0.name == name }) { return same }
+        let named = screens.indices.filter { screens[$0].name == name }
+        return named.count == 1 ? named[0] : nil
     }
 }

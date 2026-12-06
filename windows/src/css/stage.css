@@ -1,22 +1,34 @@
-/* Confidence monitor: maximum legibility from across a stage. */
-:root { color-scheme: dark; --fg: #f4f4f2; --muted: #8a8d94; --amber: #f2b54a; --red: #ff4a3d; }
-* { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: #000; color: var(--fg); font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
-.stage { height: 100vh; display: grid; grid-template-rows: auto auto 1fr auto; padding: 2.2vh 3vw; gap: 1.6vh; }
-.top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
-.clock { font-size: 6.2vh; font-weight: 600; font-variant-numeric: tabular-nums; }
-.item { font-size: 2.8vh; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.timer { justify-self: end; text-align: right; display: flex; flex-direction: column; }
-.t-title { font-size: 2vh; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
-.t-val { font-size: 6.2vh; font-weight: 700; font-variant-numeric: tabular-nums; }
-.timer.over .t-val { color: var(--red); }
-.timer.warn .t-val { color: var(--amber); }
-.message { background: var(--amber); color: #111; font-size: 4.4vh; font-weight: 700; padding: 1.2vh 2vw; border-radius: 1vh; text-align: center; animation: pulse 1.6s ease-in-out infinite; }
-@keyframes pulse { 50% { opacity: .78; } }
-.label { font-size: 2.2vh; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; margin-bottom: .8vh; }
-.current { display: flex; flex-direction: column; min-height: 0; border-top: 2px solid #222; padding-top: 1.4vh; }
-.current .text { flex: 1; font-size: 7.4vh; line-height: 1.18; font-weight: 600; white-space: pre-line; overflow: hidden; }
-.current .text.cleared { color: var(--muted); font-style: italic; font-size: 4vh; }
-.next { border-top: 2px solid #222; padding-top: 1.2vh; max-height: 26vh; overflow: hidden; }
-.next .text { font-size: 4.2vh; line-height: 1.2; color: #c9cbcf; white-space: pre-line; }
-.next[hidden] { display: none; }
+/* Stage display — the Mac StageDisplayView: clock, alert and timer on top,
+   NOW (65%) over NEXT (35%). Sizes follow the window, so it reads the same on any screen. */
+html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: hidden; cursor: none; }
+body { font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif; }
+.stage { height: 100vh; display: flex; flex-direction: column; }
+.top {
+  flex: none; display: flex; align-items: center; gap: 2vh; padding: 1.4vh 2.8vh;
+  background: rgb(20, 23, 28); border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+.clock { display: flex; align-items: center; gap: 1vh; font-weight: 700; font-size: 4.6vh; font-variant-numeric: tabular-nums; flex: 1; }
+.clock svg { width: 3vh; height: 3vh; fill: none; stroke: #8a8f99; stroke-width: 1.7; stroke-linecap: round; }
+.alert {
+  display: flex; align-items: center; gap: 1vh; padding: 0.9vh 2.2vh; border-radius: 0.7vh; background: #d23a32;
+  font-weight: 700; font-size: 2.4vh; text-transform: uppercase; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.alert::before { content: '⚠'; }
+.timer { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 1.4vh; }
+.t-title { font-weight: 700; font-size: 2.1vh; color: #8a8f99; text-transform: uppercase; }
+.t-val { font-weight: 700; font-size: 4.6vh; font-variant-numeric: tabular-nums; color: #35b765; }
+.timer.warn .t-val { color: #f0a03c; }
+.timer.over .t-val { color: #f0524f; }
+.current { flex: 65 1 0; min-height: 0; display: flex; flex-direction: column; border-bottom: 1px solid rgba(255, 255, 255, 0.15); }
+.next { flex: 35 1 0; min-height: 0; display: flex; flex-direction: column; background: rgb(13, 15, 20); }
+.head { display: flex; justify-content: space-between; padding: 1.8vh 3.5vh 0; font-weight: 700; font-size: 2.1vh; color: #8a8f99; }
+.head .badge { color: #b9bec7; text-transform: uppercase; }
+.next .head .badge { color: #8a8f99; font-weight: 600; }
+.text {
+  flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: 1vh 4.2vh; white-space: pre-line; overflow: hidden; line-height: 1.25;
+}
+.current .text { font-weight: 700; font-size: 7.4vh; }
+.current .text.cleared { color: #8a8f99; font-size: 4vh; }
+.next .text { font-weight: 500; font-size: 4.2vh; color: #b9bec7; }
+.alert[hidden] { display: none; }

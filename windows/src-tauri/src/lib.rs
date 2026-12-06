@@ -7,6 +7,8 @@
 
 mod files;
 mod link;
+mod ndi;
+mod system;
 
 use std::{
     fs::{self, File},
@@ -20,6 +22,7 @@ use rusqlite::{params, Connection, OpenFlags};
 use serde::Serialize;
 use tauri::{
     ipc::{InvokeBody, Request},
+    webview::NewWindowResponse,
     AppHandle, Emitter, Manager, PhysicalPosition, RunEvent, State, WebviewUrl,
     WebviewWindowBuilder, WindowEvent,
 };
@@ -511,14 +514,54 @@ fn close_output(app: AppHandle, kind: String) {
 // ---------------------------------------------------------------- app
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The control window. It may open one other window itself: Multiview, which it draws
+/// into directly (window.open keeps the two pages linked, and the camera pictures are
+/// only in this window).
+fn main_window(app: &AppHandle) -> tauri::Result<()> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == "main")
+        .cloned()
+        .expect("main window in tauri.conf.json");
+    let handle = app.clone();
+    WebviewWindowBuilder::from_config(app, &config)?
+        .on_new_window(move |url, features| {
+            if !url.path().ends_with("/multiview.html") {
+                return NewWindowResponse::Deny;
+            }
+            if let Some(existing) = handle.get_webview_window("multiview") {
+                let _ = existing.set_focus();
+                return NewWindowResponse::Deny;
+            }
+            let built = WebviewWindowBuilder::new(&handle, "multiview", WebviewUrl::External("about:blank".parse().unwrap()))
+                .window_features(features)
+                .title("AetherCast - Broadcast Multiviewer")
+                .min_inner_size(640.0, 400.0)
+                .background_color(tauri::window::Color(10, 13, 15, 255))
+                .build();
+            match built {
+                Ok(window) => NewWindowResponse::Create { window },
+                Err(_) => NewWindowResponse::Deny,
+            }
+        })
+        .build()?;
+    Ok(())
+}
+
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Sinks::default())
+        .manage(system::Cpu::new())
+        .manage(ndi::Ndi::default())
         .setup(|app| {
             let conn = open_bible(app.handle());
             app.manage(Bible(Mutex::new(conn)));
             app.manage(link::Link::new(app.handle().clone()));
+            main_window(app.handle())?;
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -556,6 +599,18 @@ pub fn run() {
             list_monitors,
             open_output,
             close_output,
+            system::cpu_usage,
+            ndi::ndi_info,
+            ndi::ndi_sources,
+            ndi::ndi_set_addresses,
+            ndi::ndi_receive_start,
+            ndi::ndi_receive_stop,
+            ndi::ndi_receive_status,
+            ndi::ndi_send_start,
+            ndi::ndi_send_stop,
+            ndi::ndi_send_video,
+            ndi::ndi_send_audio,
+            ndi::ndi_open_link,
             files::pick_open,
             files::pick_save,
             files::pick_folder,
@@ -565,6 +620,8 @@ pub fn run() {
             files::file_mtime,
             files::media_save,
             files::media_load,
+            files::media_import,
+            files::media_file,
             link::link_configure,
             link::link_publish_state,
             link::link_publish_image,
@@ -583,6 +640,7 @@ pub fn run() {
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
             handle.state::<link::Link>().shutdown();
+            handle.state::<ndi::Ndi>().shutdown();
             stop_stream(&handle.state::<Sinks>());
             if let Some((mut f, _)) = handle.state::<Sinks>().recording.lock().unwrap().take() {
                 let _ = f.flush();

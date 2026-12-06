@@ -1,18 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#23252b"/><stop offset="1" stop-color="#121316"/>
-    </linearGradient>
-    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fff4dc"/><stop offset="1" stop-color="#f2b54a"/>
-    </linearGradient>
-  </defs>
-  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
-  <rect x="64.5" y="64.5" width="895" height="895" rx="200" fill="none" stroke="#ffffff" stroke-opacity=".1" stroke-width="3"/>
-  <!-- A: two strokes meeting at a light point -->
-  <path d="M512 232 L292 772 M512 232 L732 772" stroke="url(#beam)" stroke-width="92" stroke-linecap="round" fill="none"/>
-  <rect x="372" y="560" width="280" height="64" rx="32" fill="#f2b54a"/>
-  <!-- tally dots: preview / program -->
-  <circle cx="292" cy="852" r="36" fill="#22a454"/>
-  <circle cx="732" cy="852" r="36" fill="#e5322d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 824 824">
+  <rect width="824" height="824" rx="185" fill="#060606"/>
+  <rect x="2" y="2" width="820" height="820" rx="183" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="4"/>
+  <path d="M412 172V376L276 634H160Z" fill="#fff"/>
+  <path d="M412 172L664 634H548L412 376Z" fill="#8e8e8e"/>
 </svg>

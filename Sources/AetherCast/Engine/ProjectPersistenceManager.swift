@@ -35,6 +35,8 @@ public struct StudioPreset: Codable, Sendable {
     public var schedule: [ScheduleItem]?
     /// Optional for older setup files.
     public var graphics: [Graphic]?
+    /// Only in the automatic backup: the file this session was opened from or saved to.
+    public var filePath: String?
     
     public init(
         id: UUID = UUID(),
@@ -90,23 +92,21 @@ public final class ProjectPersistenceManager: ObservableObject {
     public static let shared = ProjectPersistenceManager()
     
     @Published public private(set) var recentProjects: [URL] = []
+    /// Setups in the AetherCast Setups folder, newest first.
+    @Published public private(set) var savedSetups: [URL] = []
+    private var activeObserver: NSObjectProtocol?
     @Published public private(set) var lastSavedTime: Date?
     @Published public private(set) var autoSaveStatus: String = "Ready"
     
     private let fileManager = FileManager.default
     
-    private var appSupportDirectory: URL {
-        let paths = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)
-        let dir = paths[0].appendingPathComponent("AetherCast", isDirectory: true)
-        if !fileManager.fileExists(atPath: dir.path) {
-            try? fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
-        }
-        return dir
-    }
+    private var appSupportDirectory: URL { AppStorageLocation.directory }
     
     public var defaultSetupsDirectory: URL {
-        let paths = fileManager.urls(for: .documentDirectory, in: .userDomainMask)
-        let dir = paths[0].appendingPathComponent("AetherCast Setups", isDirectory: true)
+        // Tests use a throwaway folder, never the operator's own setups.
+        let parent = AppStorageLocation.isRunningTests
+            ? appSupportDirectory : fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = parent.appendingPathComponent("AetherCast Setups", isDirectory: true)
         if !fileManager.fileExists(atPath: dir.path) {
             try? fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
         }
@@ -125,6 +125,49 @@ public final class ProjectPersistenceManager: ObservableObject {
     
     public init() {
         loadRecents()
+        refreshSavedSetups()
+        // Files may have been added, renamed or deleted in Finder.
+        activeObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.refreshSavedSetups() } }
+    }
+
+    public func refreshSavedSetups() {
+        let files = (try? fileManager.contentsOfDirectory(
+            at: defaultSetupsDirectory, includingPropertiesForKeys: [.contentModificationDateKey], options: .skipsHiddenFiles)) ?? []
+        func modified(_ url: URL) -> Date {
+            (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+        }
+        let found = files.filter { $0.pathExtension == "aethercast" }
+            .map { (url: $0, date: modified($0)) }
+            .sorted { $0.date > $1.date }
+            .map(\.url)
+        if found != savedSetups { savedSetups = found }
+        let recent = recentProjects.filter { fileManager.fileExists(atPath: $0.path) }
+        if recent != recentProjects { recentProjects = recent }
+    }
+
+    /// The file's name, plus its folder when another setup has the same name.
+    func menuTitle(for url: URL) -> String {
+        let name = url.deletingPathExtension().lastPathComponent
+        let all = Set((savedSetups + recentProjects).map(\.standardizedFileURL))
+        let isShared = all.filter { $0.lastPathComponent == url.lastPathComponent }.count > 1
+        return isShared ? "\(name) (\(url.deletingLastPathComponent().lastPathComponent))" : name
+    }
+
+    /// Reads a setup without changing anything.
+    func readSetup(at url: URL) throws -> StudioPreset {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(StudioPreset.self, from: Data(contentsOf: url))
+    }
+
+    func noteOpened(_ url: URL) { addRecent(url: url) }
+
+    func noteRenamed(from old: URL, to new: URL) {
+        recentProjects.removeAll { $0.path == old.path }
+        addRecent(url: new)
+        refreshSavedSetups()
     }
     
     // Check if auto-save session exists
@@ -175,6 +218,7 @@ public final class ProjectPersistenceManager: ObservableObject {
         self.lastSavedTime = Date()
         self.autoSaveStatus = "Saved to File"
         addRecent(url: url)
+        refreshSavedSetups()
     }
     
     // Load from explicit file
@@ -187,44 +231,6 @@ public final class ProjectPersistenceManager: ObservableObject {
         self.autoSaveStatus = "Loaded \(preset.name)"
         addRecent(url: url)
         return preset
-    }
-    
-    // Present Save As modal panel
-    public func showSaveAsPanel(defaultName: String) -> URL? {
-        let panel = NSSavePanel()
-        panel.title = "Save AetherCast Studio Setup"
-        panel.prompt = "Save Setup"
-        panel.directoryURL = defaultSetupsDirectory
-        panel.allowedContentTypes = [Self.aethercastType]
-        
-        var filename = defaultName
-        if !filename.hasSuffix(".aethercast") {
-            filename += ".aethercast"
-        }
-        panel.nameFieldStringValue = filename
-        panel.canCreateDirectories = true
-        
-        if panel.runModal() == .OK {
-            return panel.url
-        }
-        return nil
-    }
-    
-    // Present Open modal panel
-    public func showOpenPanel() -> URL? {
-        let panel = NSOpenPanel()
-        panel.title = "Open AetherCast Studio Setup"
-        panel.prompt = "Open Setup"
-        panel.directoryURL = defaultSetupsDirectory
-        panel.allowedContentTypes = [Self.aethercastType]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        
-        if panel.runModal() == .OK {
-            return panel.url
-        }
-        return nil
     }
     
     // Recents Management
@@ -240,6 +246,7 @@ public final class ProjectPersistenceManager: ObservableObject {
                       path.hasSuffix(".aethercast"),
                       !path.contains("/autosave.aethercast"),
                       !path.contains("/tmp/"),
+                      !path.contains("/var/folders/"), // macOS's temporary files
                       !path.contains("/.build/"),
                       !path.contains("/DerivedData/") else {
                     return nil
@@ -255,6 +262,7 @@ public final class ProjectPersistenceManager: ObservableObject {
         guard url.pathExtension == "aethercast",
               !url.path.contains("autosave.aethercast"),
               !url.path.contains("/tmp/"),
+              !url.path.contains("/var/folders/"),
               !url.path.contains("/.build/") else {
             return
         }

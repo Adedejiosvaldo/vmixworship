@@ -14,9 +14,7 @@ public final class FlyerStore: ObservableObject {
     public static let itemID = UUID(uuidString: "F1E70000-0000-4000-8000-000000000001")!
     
     private var fileURL: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("AetherCast", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = AppStorageLocation.directory
         return dir.appendingPathComponent("flyers.json")
     }
     

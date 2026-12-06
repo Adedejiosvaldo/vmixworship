@@ -1,63 +1,105 @@
 ---
-import { DOWNLOAD_URL } from '../content';
-import Demo from './Demo.astro';
----
-<section class="hero" id="top">
-  <!-- Parallax sky: projector beams and glows drift at different depths -->
-  <div class="sky" aria-hidden="true">
-    <div class="beam b1" data-speed="0.35"></div>
-    <div class="beam b2" data-speed="0.55"></div>
-    <div class="glow g1" data-speed="0.2"></div>
-    <div class="glow g2" data-speed="0.7"></div>
-    <div class="dust" data-speed="0.45"></div>
-  </div>
+import { getImage, Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import { themes } from '../content';
+import app from '../assets/app-presentation.jpg';
+import Nav from './Nav.astro';
 
-  <div class="wrap copy">
-    <span class="eyebrow" data-speed="0.12">For church media teams</span>
-    <h1 class="headline">
-      <span class="ln" data-speed="0.18">Run the whole</span>
-      <span class="ln" data-speed="0.1">service from</span>
-      <span class="ln" data-speed="0.03">one desk.</span>
-    </h1>
-    <p class="lede">Lyrics, scripture, the sanctuary projector, the stage monitor, camera switching, recording and the livestream, in one app that a single volunteer can drive.</p>
-    <div class="ctas">
-      <a class="btn solid" href={DOWNLOAD_URL}>Download for Windows <small>10 / 11</small></a>
-      <a class="btn" href={DOWNLOAD_URL}>Mac <small>Apple silicon</small></a>
-      <span class="fine">Bible works offline · 11 translations</span>
+const files = import.meta.glob<{ default: ImageMetadata }>('../assets/art-*.jpg', { eager: true });
+const art = await Promise.all(themes.map(async (t) => {
+  const src = files[`../assets/art-${t.id}.jpg`].default;
+  return {
+    ...t,
+    thumb: await getImage({ src, width: 176, format: 'webp' }),
+    large: await getImage({ src, widths: [960, 1600, 2400], width: 1600, format: 'webp', quality: 78 }),
+  };
+}));
+---
+<header class="hero" id="top">
+  <!-- Real art from the app. The words sit where a slide's words sit. -->
+  <div class="art" data-art aria-hidden="true">
+    <img
+      class="on" src={art[0].large.src} srcset={art[0].large.srcSet.attribute} sizes="max(100vw, 160vh)"
+      width="2400" height="1350" alt="" fetchpriority="high" decoding="async"
+    />
+  </div>
+  <div class="shade" aria-hidden="true"></div>
+
+  <Nav />
+
+  <div class="opening">
+    <div class="copy">
+      <h1>Be in the service, even while you run it.</h1>
+      <p class="lede">AetherCast puts lyrics, scripture, cameras and your livestream on one desk, so one volunteer can run Sunday.</p>
+      <a class="btn" href="#screens">Watch one click work</a>
+    </div>
+    <div class="window">
+      <Image
+        class="shot" src={app} widths={[720, 1280, 1920, 2640]} sizes="(min-width: 1001px) 58vw, 180vw" quality={84} loading="eager"
+        alt="AetherCast on a Mac: the order of service, the Bible, the live slide and the preview"
+      />
     </div>
   </div>
 
-  <div class="wrap stage-wrap">
-    <Demo />
-  </div>
-</section>
+  <fieldset class="wrap picker needs-js" data-art-picker>
+    <legend>Every background comes with AetherCast for Mac. Try one on:</legend>
+    <div class="options">
+      {art.map((a, i) => (
+        <label title={a.name}>
+          <input
+            type="radio" name="art" value={a.id} checked={i === 0}
+            data-src={a.large.src} data-srcset={a.large.srcSet.attribute}
+          />
+          <img src={a.thumb.src} width="88" height="50" alt="" />
+          <span class="sr">{a.name}</span>
+        </label>
+      ))}
+    </div>
+  </fieldset>
+</header>
 
 <style>
-  .hero { position: relative; padding-block: 40px 28px; isolation: isolate; }
-  .copy { display: grid; gap: 26px; position: relative; }
-  .headline { display: flex; flex-direction: column; }
-  .ln { display: block; }
-  .ctas { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-  .fine { font: 400 13px var(--mono); color: var(--ink-2); }
-  .stage-wrap { margin-top: 44px; perspective: 1400px; }
-
-  .sky { position: absolute; inset: -80px 0 30% 0; z-index: -1; overflow: hidden; pointer-events: none; }
-  .beam {
-    position: absolute; top: -10%; width: 46vw; height: 130%;
-    background: linear-gradient(180deg, var(--beam), transparent 75%);
-    clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%);
-    filter: blur(6px);
+  .hero { position: relative; isolation: isolate; overflow: clip; display: flex; flex-direction: column; min-height: min(100svh, 1080px); padding-bottom: 32px; }
+  .art, .shade { position: absolute; inset: 0; z-index: -2; }
+  .art :global(img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 78% 50%; opacity: 0; transition: opacity 500ms var(--ease-out); }
+  .art :global(img.on) { opacity: 1; }
+  .shade {
+    z-index: -1;
+    background:
+      linear-gradient(0deg, var(--bg), rgb(6 6 6 / .5) 24%, transparent 48%),
+      linear-gradient(90deg, rgb(6 6 6 / .88), rgb(6 6 6 / .72) 42%, rgb(6 6 6 / .1) 78%, transparent),
+      linear-gradient(180deg, rgb(6 6 6 / .72), transparent 130px);
   }
-  .b1 { right: -6vw; transform-origin: top; rotate: 14deg; }
-  .b2 { right: 22vw; width: 30vw; rotate: -10deg; opacity: .7; background: linear-gradient(180deg, var(--beam-2), transparent 70%); }
-  .glow { position: absolute; border-radius: 50%; filter: blur(60px); }
-  .g1 { width: 520px; height: 520px; right: 4%; top: 6%; background: var(--beam); }
-  .g2 { width: 340px; height: 340px; right: 36%; top: 48%; background: var(--beam-2); }
-  .dust {
-    position: absolute; inset: 0;
-    background-image: radial-gradient(var(--line) 1px, transparent 1.4px);
-    background-size: 34px 34px;
-    mask-image: linear-gradient(180deg, #000, transparent 80%);
-    opacity: .7;
+  .opening {
+    margin-block: auto; padding-block: 28px 36px; padding-left: max(var(--gutter), calc((100vw - var(--w)) / 2));
+    display: grid; padding-right: 24px; grid-template-columns: minmax(0, 42fr) minmax(0, 58fr); gap: clamp(24px, 3vw, 56px); align-items: center;
+  }
+  h1 { max-width: 8.6em; font-size: clamp(44px, 5.1vw, 88px); }
+  .lede { max-width: 25em; margin-bottom: 32px; color: #e6e6e6; }
+  .window :global(img) { width: 100%; box-shadow: 0 40px 90px rgb(0 0 0 / .55); outline: 0; }
+
+  .picker { border: 0; min-width: 0; margin-block: 0; padding-block: 0; }
+  legend { padding: 0; margin-bottom: 12px; font-size: 16px; color: #dcdcdc; }
+  .options { display: grid; grid-template-columns: repeat(8, minmax(0, 88px)); gap: 10px; }
+  label { position: relative; cursor: pointer; border-radius: 8px; transition: transform 160ms var(--ease-out); }
+  label:active { transform: scale(.97); }
+  label img { width: 100%; height: auto; aspect-ratio: 88 / 50; object-fit: cover; border-radius: 8px; outline: 1px solid rgb(255 255 255 / .35); outline-offset: -1px; }
+  input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  input:checked + img { outline: 3px solid #fff; outline-offset: 0; }
+  input:focus-visible + img { outline: 3px solid #fff; outline-offset: 4px; }
+  @media (hover: hover) { label:hover img { outline-color: #fff; } }
+
+  @media (max-width: 1000px) {
+    .opening { grid-template-columns: minmax(0, 1fr); padding-top: 48px; padding-right: 0; }
+    .copy { padding-right: var(--gutter); }
+    .window :global(img) { width: calc(100vw - var(--gutter)); height: min(78vw, 520px); object-fit: cover; object-position: 100% 0; border-radius: var(--radius) 0 0 var(--radius); }
+  }
+  @media (max-width: 760px) {
+    .hero { min-height: 0; }
+    .shade {
+      background:
+        linear-gradient(0deg, var(--bg), rgb(6 6 6 / .6) 34%, rgb(6 6 6 / .62) 70%, rgb(6 6 6 / .74));
+    }
+    .options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
 </style>

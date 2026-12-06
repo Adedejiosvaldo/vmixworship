@@ -139,6 +139,13 @@ export async function serviceToInterchange(schedule, songs, { title, date, creat
         title: entry.title,
         slides: entry.slides.map((text, i) => ({ label: `Slide ${i + 1}`, text })),
       });
+    } else if (entry.type === 'countdown') {
+      const seconds = Math.round((Number(entry.minutes) || 5) * 60);
+      items.push({
+        type: 'slides',
+        title: entry.title || `${entry.minutes || 5} Minute Countdown`,
+        slides: [{ label: 'Countdown', text: entry.text ?? 'We’ll begin shortly', countdownSeconds: seconds }],
+      });
     } else if (entry.type === 'deck') {
       const slides = [];
       for (const s of entry.slides) {
@@ -187,7 +194,13 @@ export async function serviceFromInterchange(doc, library, { saveImage } = {}) {
       schedule.push({ id: uid(), type: 'scripture', ref: item.title, translation: item.translation || '', verses: item.verses });
     } else if (item.type === 'slides' && Array.isArray(item.slides)) {
       const hasImages = item.slides.some((s) => s.image);
-      if (!hasImages) {
+      const count = item.slides.length === 1 && !hasImages ? Number(item.slides[0].countdownSeconds) : 0;
+      if (count > 0) {
+        schedule.push({
+          id: uid(), type: 'countdown', minutes: count / 60, text: item.slides[0].text ?? '',
+          ...(item.title && item.title !== `${count / 60} Minute Countdown` ? { title: item.title } : {}),
+        });
+      } else if (!hasImages) {
         schedule.push({ id: uid(), type: 'text', title: item.title || 'Slides', slides: item.slides.map((s) => s.text || '') });
       } else {
         const slides = [];

@@ -14,6 +14,74 @@ public final class VideoPlayerEngine: ObservableObject {
     private var videoOutputs: [String: AVPlayerItemVideoOutput] = [:]
     private var lastFrames: [String: CGImage] = [:]
     private let ciContext = CIContext()
+    private var onAir: Set<UUID> = []
+    private var nonLooping: Set<UUID> = []
+
+    // MARK: Video inputs: wait at the start, play on air, rewind when they come off.
+
+    public struct Status: Equatable, Sendable {
+        public var time: Double = 0
+        public var duration: Double = 0
+        public var isPlaying = false
+        public var remaining: Double { max(0, duration - time) }
+    }
+
+    public func status(for id: UUID) -> Status {
+        guard let player = players[id.uuidString] else { return Status() }
+        let time = player.currentTime().seconds
+        let duration = player.currentItem?.duration.seconds ?? 0
+        return Status(time: time.isFinite ? max(0, time) : 0,
+                      duration: duration.isFinite ? duration : 0,
+                      isPlaying: player.rate != 0)
+    }
+
+    /// Plays inputs that just came on air and stops and rewinds ones that left.
+    /// A video cued or already playing in Preview carries on from where it is.
+    public func setOnAir(_ ids: Set<UUID>) {
+        guard ids != onAir else { return }
+        let started = ids.subtracting(onAir), stopped = onAir.subtracting(ids)
+        onAir = ids
+        for id in started { play(id) }
+        for id in stopped {
+            players[id.uuidString]?.pause()
+            seek(id, to: 0)
+        }
+    }
+
+    public func setNonLooping(_ ids: Set<UUID>) { nonLooping = ids }
+
+    public func play(_ id: UUID) {
+        guard let player = players[id.uuidString] else { return }
+        let now = status(for: id)
+        if now.duration > 0 && now.remaining < 0.05 { seek(id, to: 0) }
+        player.play()
+    }
+
+    public func togglePlay(_ id: UUID) {
+        if status(for: id).isPlaying { players[id.uuidString]?.pause() } else { play(id) }
+    }
+
+    public func seek(_ id: UUID, to seconds: Double) {
+        players[id.uuidString]?.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600),
+                                     toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    /// Starts from the first frame, loading the video if it hasn't been shown yet.
+    public func playFromStart(_ id: UUID, url: URL?) {
+        guard let player = player(for: id, url: url) else { return }
+        seek(id, to: 0)
+        player.play()
+    }
+
+    private func reachedEnd(key: String) {
+        guard let player = players[key] else { return }
+        if let id = UUID(uuidString: key), nonLooping.contains(id) {
+            player.pause() // holds the last frame
+        } else {
+            player.seek(to: .zero)
+            player.play()
+        }
+    }
     
     public func player(for inputId: UUID, url: URL?) -> AVPlayer? {
         player(key: inputId.uuidString, url: url, muted: false)
@@ -42,19 +110,19 @@ public final class VideoPlayerEngine: ObservableObject {
         player.isMuted = muted
         player.actionAtItemEnd = .none
         
-        // Loop video automatically
         NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
             object: item,
             queue: .main
-        ) { [weak player] _ in
-            player?.seek(to: .zero)
-            player?.play()
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reachedEnd(key: inputId) }
         }
         
-        player.play()
+        // Slide backgrounds always run. Inputs wait on their first frame until they are on air.
+        let id = UUID(uuidString: inputId)
+        if id == nil || onAir.contains(id!) { player.play() }
         players[inputId] = player
-        if !muted, let id = UUID(uuidString: inputId) {
+        if !muted, let id {
             AudioMixerEngine.shared.attachVideoAudio(inputID: id, item: item)
         }
         return player
@@ -140,13 +208,17 @@ public final class VideoPlayerEngine: ObservableObject {
 
 public struct VideoFilePlayerRepresentable: NSViewRepresentable {
     public let player: AVPlayer
+    public var fill = true
     
     public func makeNSView(context: Context) -> AVPlayerNSView {
-        AVPlayerNSView(player: player)
+        let view = AVPlayerNSView(player: player)
+        view.playerLayer?.videoGravity = fill ? .resizeAspectFill : .resizeAspect
+        return view
     }
     
     public func updateNSView(_ nsView: AVPlayerNSView, context: Context) {
         nsView.playerLayer?.player = player
+        nsView.playerLayer?.videoGravity = fill ? .resizeAspectFill : .resizeAspect
     }
 }
 

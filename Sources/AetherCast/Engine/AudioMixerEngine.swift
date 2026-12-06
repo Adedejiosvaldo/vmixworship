@@ -2,7 +2,6 @@ import Foundation
 import SwiftUI
 import Combine
 import AVFoundation
-import CoreAudio
 import AudioToolbox
 import MediaToolbox
 
@@ -28,7 +27,12 @@ public final class AudioMixerEngine: ObservableObject {
     @Published public private(set) var inputDevices: [AudioInputDevice] = []
     /// Persisted app preferences.
     @Published public var inputDeviceUID: String? {
-        didSet { UserDefaults.standard.set(inputDeviceUID, forKey: "audio.inputDevice"); rebuildDeviceChannel() }
+        didSet {
+            let d = UserDefaults.standard
+            d.set(inputDeviceUID, forKey: "audio.inputDevice")
+            d.set(inputDevices.first { $0.id == inputDeviceUID }?.name, forKey: "audio.inputDeviceName")
+            rebuildDeviceChannel(operatorChose: true)
+        }
     }
     @Published public var delayMs: Double {
         didSet { UserDefaults.standard.set(delayMs, forKey: "audio.delayMs"); core.setDelay(ms: delayMs) }
@@ -36,6 +40,12 @@ public final class AudioMixerEngine: ObservableObject {
     @Published public var isMonitoring: Bool {
         didSet { UserDefaults.standard.set(isMonitoring, forKey: "audio.monitor"); core.setMonitoring(isMonitoring) }
     }
+    /// Why sound may be missing from the stream and recording, in plain words. nil = all good.
+    @Published public private(set) var problem: String?
+    /// The chosen device isn't connected, so another one (or none) is being used.
+    private var deviceProblem: String?
+    private var deviceObservers: [NSObjectProtocol] = []
+    private var ticks = 0
     @Published public private(set) var microphoneAccess = AVCaptureDevice.authorizationStatus(for: .audio)
     
     /// Receives the finished program mix (for recording/streaming). Called on an audio thread.
@@ -58,6 +68,12 @@ public final class AudioMixerEngine: ObservableObject {
         core.setMaster(volume: masterVolume, muted: isMasterMuted)
         refreshDevices()
         startMetering()
+        for name in [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification] {
+            deviceObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                guard (note.object as? AVCaptureDevice)?.hasMediaType(.audio) == true else { return }
+                MainActor.assumeIsolated { self?.refreshDevices() }
+            })
+        }
     }
     
     // MARK: Devices
@@ -75,37 +91,79 @@ public final class AudioMixerEngine: ObservableObject {
         }
     }
     
-    private var activeDevice: AudioInputDevice? {
-        inputDevices.first { $0.id == inputDeviceUID }
-            ?? AVCaptureDevice.default(for: .audio).flatMap { d in inputDevices.first { $0.id == d.uniqueID } }
-            ?? inputDevices.first
+    private var defaultDevice: AudioInputDevice? {
+        AVCaptureDevice.default(for: .audio).flatMap { d in inputDevices.first { $0.id == d.uniqueID } } ?? inputDevices.first
     }
-    
-    /// Keeps exactly one channel for the chosen audio interface, at the front of the mixer.
-    private func rebuildDeviceChannel() {
+
+    /// Which device to use. While the mix is going out, the app never moves to another
+    /// microphone by itself: that could put the operator's conversation on the stream.
+    nonisolated static func chooseDevice(chosen: String?, current: String?, fallback: String?, connected: Set<String>,
+                                         isOnAir: Bool, operatorChose: Bool) -> String? {
+        if let chosen, connected.contains(chosen) { return chosen }
+        if isOnAir, !operatorChose, let current { return connected.contains(current) ? current : nil }
+        return fallback
+    }
+
+    /// Keeps exactly one channel for the audio interface, at the front of the mixer.
+    private func rebuildDeviceChannel(operatorChose: Bool = false) {
         let existing = channels.first { if case .device = $0.source { return true } else { return false } }
         var rest = channels.filter { if case .device = $0.source { return false } else { return true } }
-        if let device = activeDevice {
-            var channel = existing ?? AudioChannel(source: .device(device.id), name: device.name, sourceName: "Audio input", volume: 0.85)
-            channel.source = .device(device.id)
-            channel.name = device.name
-            rest.insert(channel, at: 0)
-            if microphoneAccess == .authorized {
-                core.setInputDevice(uid: device.id)
-            } else if microphoneAccess == .notDetermined {
-                requestMicrophoneAccess()
-            }
-        } else {
+        var current: String?
+        if case .device(let id)? = existing?.source { current = id }
+
+        let uid = Self.chooseDevice(chosen: inputDeviceUID, current: current, fallback: defaultDevice?.id,
+                                    connected: Set(inputDevices.map(\.id)),
+                                    isOnAir: onProgramAudio != nil, operatorChose: operatorChose)
+        let missing = inputDeviceUID.flatMap { id in inputDevices.contains { $0.id == id } ? nil : id } != nil
+        let missingName = UserDefaults.standard.string(forKey: "audio.inputDeviceName") ?? "Your chosen audio device"
+
+        guard let device = inputDevices.first(where: { $0.id == uid }) else {
+            // Keep a lost device's strip, with its fader and mute, for when it is plugged back in.
             core.setInputDevice(uid: nil)
+            deviceProblem = existing.map { "\($0.name) was unplugged. Plug it back in, or choose another device in Settings → Audio." }
+                ?? "No microphone or audio interface is connected."
+            if existing == nil { channels = rest }
+            updateProblem()
+            return
+        }
+        deviceProblem = missing ? "\(missingName) isn't connected. Using \(device.name) instead." : nil
+
+        var channel = existing ?? AudioChannel(source: .device(device.id), name: device.name, sourceName: "Audio input", volume: 0.85)
+        channel.source = .device(device.id)
+        channel.name = device.name
+        rest.insert(channel, at: 0)
+        if AppStorageLocation.isRunningTests {
+            // Tests never open the microphone.
+        } else if microphoneAccess == .authorized {
+            core.setInputDevice(uid: device.id)
+        } else if microphoneAccess == .notDetermined {
+            requestMicrophoneAccess()
         }
         channels = rest
+        updateProblem()
     }
-    
+
+    private func updateProblem() {
+        let new: String?
+        if let error = core.engineError {
+            new = "Sound isn't running: \(error). Trying again…"
+        } else if microphoneAccess == .denied || microphoneAccess == .restricted {
+            new = "AetherCast isn't allowed to use the microphone. Turn it on in Settings → Audio."
+        } else if let deviceProblem {
+            new = deviceProblem
+        } else if core.isDeviceSilent {
+            new = "Nothing is arriving from the audio device. Trying again…"
+        } else {
+            new = nil
+        }
+        if new != problem { problem = new }
+    }
+
     // MARK: Video soundtracks
     
     /// Adds or removes channels so each video-file input has one (called when inputs change).
     public func syncVideoChannels(inputs: [VideoInput]) {
-        let videos = inputs.filter { $0.type == .videoFile }
+        let videos = inputs.filter { $0.type == .videoFile || $0.type == .ndi }
         let ids = Set(videos.map(\.id))
         var updated = channels.filter {
             if $0.source == Self.slideVideoChannel { return true }
@@ -113,8 +171,11 @@ public final class AudioMixerEngine: ObservableObject {
         }
         for video in videos where !updated.contains(where: { $0.source == .videoInput(video.id) }) {
             // Video sound follows the picture by default: heard only while the video is on Program.
-            updated.append(AudioChannel(source: .videoInput(video.id), name: video.name, sourceName: "Video",
-                                        volume: 0.85, audioFollowVideo: true))
+            // NDI starts muted: a camera's own microphone would otherwise join the sound desk's
+            // mix every time that camera goes live.
+            updated.append(AudioChannel(source: .videoInput(video.id), name: video.name,
+                                        sourceName: video.type == .ndi ? "NDI" : "Video",
+                                        volume: 0.85, isMuted: video.type == .ndi, audioFollowVideo: true))
         }
         for i in updated.indices {
             if case .videoInput(let id) = updated[i].source, let video = videos.first(where: { $0.id == id }) {
@@ -122,9 +183,12 @@ public final class AudioMixerEngine: ObservableObject {
             }
         }
         core.removeVideoSources(except: ids.union(core.slideVideoKeys))
+        core.removeLiveSources(except: Set(inputs.filter { $0.type == .ndi }.map { .videoInput($0.id) }))
         channels = updated
-        applyAudioFollowVideo()
     }
+
+    /// Where an NDI input's sound goes. Creates its place in the mix the first time.
+    func liveBuffer(inputID: UUID) -> LiveAudioBuffer { core.attachLive(.videoInput(inputID)) }
     
     /// Routes a video player's soundtrack into the mixer instead of straight to the speakers.
     public func attachVideoAudio(inputID: UUID, item: AVPlayerItem) {
@@ -162,30 +226,28 @@ public final class AudioMixerEngine: ObservableObject {
         channels = updated
     }
 
-    /// Unmutes audio-follow-video channels whose input is on Program, mutes the rest.
+    /// Tells the mixer which input is live, so follow-video channels open and close with it.
     public func handleAudioFollowVideo(programInputID: UUID?) {
         self.programInputID = programInputID
-        applyAudioFollowVideo()
+        applyChannelSettings()
     }
-    
-    private func applyAudioFollowVideo() {
-        var updated = channels
-        for i in updated.indices where updated[i].audioFollowVideo {
-            if case .videoInput(let id) = updated[i].source {
-                updated[i].isMuted = id != programInputID
-            }
-        }
-        if updated != channels { channels = updated }
+
+    /// Whether a channel is in the mix that goes out. The operator's mute always wins;
+    /// following the picture is separate, so switching inputs never undoes a mute.
+    /// There is deliberately no Solo: this mix is the stream and recording, so soloing
+    /// here would silence everyone else for the audience.
+    public func isAudible(_ channel: AudioChannel) -> Bool {
+        if channel.isMuted { return false }
+        if channel.audioFollowVideo, case .videoInput(let id) = channel.source { return id == programInputID }
+        return true
     }
-    
+
     private func applyChannelSettings() {
-        let hasSolo = channels.contains { $0.isSolo }
         for channel in channels {
-            let audible = !channel.isMuted && (!hasSolo || channel.isSolo)
-            core.setChannel(channel.source, volume: audible ? Float(channel.volume) : 0, pan: Float(channel.pan))
+            core.setChannel(channel.source, volume: isAudible(channel) ? Float(channel.volume) : 0, pan: Float(channel.pan))
         }
     }
-    
+
     // MARK: Meters
     
     private func startMetering() {
@@ -197,6 +259,11 @@ public final class AudioMixerEngine: ObservableObject {
     }
     
     private func updateMeters() {
+        ticks += 1
+        if ticks % 20 == 0 { // once a second
+            core.checkHealth()
+            updateProblem()
+        }
         let levels = core.takePeaks()
         var updated = channels
         var changed = false
@@ -225,8 +292,10 @@ public final class AudioMixerEngine: ObservableObject {
 // MARK: - Audio graph
 
 /// AVAudioEngine graph, used from the main thread (setup) and audio threads (taps, meters).
+/// The engine only ever uses the Mac's output. Never touch `engine.inputNode`: on macOS it
+/// shares one unit with the output, so selecting a microphone there stops the whole mix.
 ///
-///   device input ─► channel mixer ─┐
+///   device / NDI ─► live buffer ─► source node ─► channel mixer ─┐
 ///   video tap ──► source node ─► channel mixer ─┼─► program mixer ─► delay ─► monitor mixer ─► speakers
 ///                                                         (program tap → recording/stream)
 final class AudioCore: @unchecked Sendable {
@@ -235,10 +304,26 @@ final class AudioCore: @unchecked Sendable {
     private let engine = AVAudioEngine()
     private let programMixer = AVAudioMixerNode()
     private let delay = AVAudioUnitDelay()
+    private let silence = AVAudioSourceNode { isSilence, _, _, list in
+        for buffer in UnsafeMutableAudioBufferListPointer(list) {
+            if let data = buffer.mData { memset(data, 0, Int(buffer.mDataByteSize)) }
+        }
+        isSilence.pointee = true
+        return noErr
+    }
     private let lock = NSLock()
     private var channelMixers: [AudioChannelSource: AVAudioMixerNode] = [:]
     private var pendingSettings: [AudioChannelSource: (Float, Float)] = [:]
     private var deviceUID: String?
+    private var deviceCapture: AudioDeviceCapture?
+    private var liveBuffers: [AudioChannelSource: LiveAudioBuffer] = [:]
+    private var liveNodes: [AudioChannelSource: AVAudioSourceNode] = [:]
+    private var configObserver: NSObjectProtocol?
+    /// Why the engine couldn't start, if it couldn't. Main thread only.
+    private(set) var engineError: String?
+    private(set) var isDeviceSilent = false
+    private var renderCount = 0, lastRenderCount = -1, stalledChecks = 0
+    private var lastDeliveryCount = -1, quietChecks = 0
     private var videoRings: [UUID: AudioRing] = [:]
     private var videoNodes: [UUID: AVAudioSourceNode] = [:]
     private var peaks: [AudioChannelSource: (Float, Float)] = [:]
@@ -251,22 +336,84 @@ final class AudioCore: @unchecked Sendable {
         delay.feedback = 0
         delay.wetDryMix = 100
         delay.lowPassCutoff = 20_000
+        delay.delayTime = 0 // the unit's own default is a whole second
+        delay.bypass = true
+        // A silent source that is always connected. Without one, macOS doesn't run the mix
+        // at all, and never plays channels added to it later (with no error either).
+        engine.attach(silence)
+        engine.connect(silence, to: programMixer, format: format)
         engine.connect(programMixer, to: delay, format: format)
         engine.connect(delay, to: engine.mainMixerNode, format: format)
         
         delay.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, time in
             guard let self else { return }
             let peak = Self.peak(buffer)
-            self.lock.lock(); self.masterPeak = (max(self.masterPeak.0, peak.0), max(self.masterPeak.1, peak.1)); self.lock.unlock()
+            self.lock.lock(); self.renderCount &+= 1; self.masterPeak = (max(self.masterPeak.0, peak.0), max(self.masterPeak.1, peak.1)); self.lock.unlock()
             self.onProgramAudio?(AudioSample(buffer: buffer, time: time))
+        }
+        engine.mainMixerNode.outputVolume = 0 // silent on this Mac until monitoring is turned on
+        // macOS stops the engine when the output changes (headphones, HDMI, sample rate).
+        configObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+        ) { [weak self] _ in self?.restartEngine() }
+        startEngine()
+    }
+
+    deinit {
+        if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
+        deviceCapture?.stop()
+        engine.stop()
+    }
+
+    var isRunning: Bool { engine.isRunning }
+    var engineForTesting: AVAudioEngine { engine }
+
+    private func startEngine() {
+        guard !engine.isRunning else { return }
+        let output = engine.outputNode.outputFormat(forBus: 0)
+        guard output.sampleRate > 0, output.channelCount > 0 else {
+            engineError = "this Mac has no working sound output"
+            return
+        }
+        engine.prepare()
+        do {
+            try engine.start()
+            engineError = nil
+        } catch {
+            engineError = "macOS error \((error as NSError).code)"
+        }
+    }
+
+    /// Reconnects to whatever the output is now, then starts again.
+    private func restartEngine() {
+        engine.stop()
+        let output = engine.outputNode.outputFormat(forBus: 0)
+        if output.sampleRate > 0, output.channelCount > 0 {
+            engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
         }
         startEngine()
     }
-    
-    private func startEngine() {
-        guard !engine.isRunning else { return }
-        engine.prepare()
-        try? engine.start()
+
+    /// Called once a second: restarts the engine or the device if either has stopped.
+    func checkHealth() {
+        lock.lock(); let rendered = renderCount; lock.unlock()
+        stalledChecks = rendered == lastRenderCount ? stalledChecks + 1 : 0
+        lastRenderCount = rendered
+        if !engine.isRunning || stalledChecks >= 3 {
+            stalledChecks = 0
+            restartEngine()
+        }
+
+        guard let deviceUID, let buffer = liveBuffers[.device(deviceUID)] else {
+            isDeviceSilent = false
+            quietChecks = 0
+            return
+        }
+        let delivered = buffer.deliveryCount
+        quietChecks = delivered == lastDeliveryCount ? quietChecks + 1 : 0
+        lastDeliveryCount = delivered
+        isDeviceSilent = quietChecks >= 3
+        if quietChecks > 0, quietChecks % 5 == 0 { deviceCapture?.start() }
     }
     
     // MARK: Settings
@@ -294,9 +441,11 @@ final class AudioCore: @unchecked Sendable {
         mixer?.pan = pan
     }
     
-    private func makeChannelMixer(_ source: AudioChannelSource) -> AVAudioMixerNode {
+    /// `input` is connected before the channel joins the mix, so the channel is never empty.
+    private func makeChannelMixer(_ source: AudioChannelSource, input: AVAudioNode, inputFormat: AVAudioFormat) -> AVAudioMixerNode {
         let mixer = AVAudioMixerNode()
         engine.attach(mixer)
+        engine.connect(input, to: mixer, format: inputFormat)
         engine.connect(mixer, to: programMixer, format: format)
         mixer.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
             guard let self else { return }
@@ -318,41 +467,56 @@ final class AudioCore: @unchecked Sendable {
     
     func setInputDevice(uid: String?) {
         guard uid != deviceUID else { return }
-        if let old = deviceUID {
-            let source = AudioChannelSource.device(old)
-            lock.lock(); let mixer = channelMixers.removeValue(forKey: source); lock.unlock()
-            if let mixer { engine.disconnectNodeOutput(engine.inputNode); engine.detach(mixer) }
-        }
+        deviceCapture?.stop()
+        deviceCapture = nil
+        if let old = deviceUID { detachLive(.device(old)) }
         deviceUID = uid
-        guard let uid, let deviceID = Self.deviceID(forUID: uid), let unit = engine.inputNode.audioUnit else { return }
-        
-        engine.stop()
-        var id = deviceID
-        AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, UInt32(MemoryLayout<AudioDeviceID>.size))
-        let inputFormat = engine.inputNode.outputFormat(forBus: 0)
-        if inputFormat.sampleRate > 0, inputFormat.channelCount > 0 {
-            let mixer = makeChannelMixer(.device(uid))
-            engine.connect(engine.inputNode, to: mixer, format: inputFormat)
+        lastDeliveryCount = -1
+        quietChecks = 0
+        isDeviceSilent = false
+        guard let uid else { return }
+        let capture = AudioDeviceCapture(deviceUID: uid, buffer: attachLive(.device(uid)))
+        deviceCapture = capture
+        capture.start()
+    }
+
+    // MARK: Live sources
+
+    /// Adds a live source to the mix and returns the buffer its sound is written to.
+    func attachLive(_ source: AudioChannelSource) -> LiveAudioBuffer {
+        if let existing = liveBuffers[source] { return existing }
+        let buffer = LiveAudioBuffer()
+        let node = AVAudioSourceNode(format: format) { _, _, frames, list in
+            buffer.read(UnsafeMutableAudioBufferListPointer(list), frames: Int(frames))
+            return noErr
         }
+        engine.attach(node)
+        _ = makeChannelMixer(source, input: node, inputFormat: format)
+        liveBuffers[source] = buffer
+        liveNodes[source] = node
         startEngine()
+        return buffer
     }
-    
-    private static func deviceID(forUID uid: String) -> AudioDeviceID? {
-        var deviceID = AudioDeviceID(0)
-        var cfUID = uid as CFString
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        let status = withUnsafeMutablePointer(to: &cfUID) { uidPtr in
-            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address,
-                                       UInt32(MemoryLayout<CFString>.size), uidPtr, &size, &deviceID)
+
+    func detachLive(_ source: AudioChannelSource) {
+        guard let node = liveNodes.removeValue(forKey: source) else { return }
+        liveBuffers[source] = nil
+        lock.lock(); let mixer = channelMixers.removeValue(forKey: source); lock.unlock()
+        engine.detach(node)
+        if let mixer {
+            mixer.removeTap(onBus: 0)
+            engine.detach(mixer)
         }
-        return status == noErr && deviceID != 0 ? deviceID : nil
     }
-    
+
+    /// Removes NDI sources that are no longer inputs. The audio device is managed separately.
+    func removeLiveSources(except keep: Set<AudioChannelSource>) {
+        for source in Array(liveNodes.keys) where !keep.contains(source) {
+            if case .device = source { continue }
+            detachLive(source)
+        }
+    }
+
     // MARK: Video soundtracks
     
     /// Installs a processing tap on a video's audio track. The tap moves the decoded audio into a
@@ -415,9 +579,12 @@ final class AudioCore: @unchecked Sendable {
             if let old { engine.detach(old) }
             engine.attach(node)
             lock.lock(); let existing = channelMixers[channel]; lock.unlock()
-            let mixer = existing ?? makeChannelMixer(channel)
-            // Several videos can share a channel (slide videos), so use a free input bus.
-            engine.connect(node, to: mixer, fromBus: 0, toBus: mixer.nextAvailableInputBus, format: sourceFormat)
+            if let existing {
+                // Several videos can share a channel (slide videos), so use a free input bus.
+                engine.connect(node, to: existing, fromBus: 0, toBus: existing.nextAvailableInputBus, format: sourceFormat)
+            } else {
+                _ = makeChannelMixer(channel, input: node, inputFormat: sourceFormat)
+            }
             startEngine()
         }
     }

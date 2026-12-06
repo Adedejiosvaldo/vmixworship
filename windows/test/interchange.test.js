@@ -6,7 +6,7 @@ import {
 } from '../src/js/interchange.js';
 
 const song = { id: 's1', title: 'Amazing Grace', author: 'John Newton', key: 'G', tempo: 72, ccli: '22025',
-  lyrics: 'Verse 1\nAmazing grace\nhow sweet\n\nChorus\nMy chains are gone\n\nPre-Chorus\nup\n\nBridge 2\nb', updatedAt: '2026-01-01T00:00:00Z' };
+  lyrics: 'Verse 1\nAmazing grace\nhow sweet\n\nChorus\nIt is well\n\nPre-Chorus\nup\n\nBridge 2\nb', updatedAt: '2026-01-01T00:00:00Z' };
 
 test('section labels round-trip', () => {
   assert.deepEqual(labelToSection('Verse 2'), { type: 'Verse', number: 2 });
@@ -26,10 +26,10 @@ test('song converts to the shared format and back', () => {
 });
 
 test('reads a song written by the Mac app', () => {
-  const mac = { id: 'A1B2', title: 'Way Maker', author: 'Sinach', key: 'E', tempo: 68, ccli: '7115744',
-    sections: [{ type: 'Verse', number: 1, lyrics: 'You are here' }, { type: 'Chorus', number: 0, lyrics: 'Way Maker' }] };
+  const mac = { id: 'A1B2', title: 'Be Thou My Vision', author: 'Hull', key: 'Eb', tempo: 76, ccli: '12345',
+    sections: [{ type: 'Verse', number: 1, lyrics: 'Be Thou my Vision' }, { type: 'Chorus', number: 0, lyrics: 'High King of Heaven' }] };
   const s = songFromInterchange(mac);
-  assert.equal(s.lyrics, 'Verse 1\nYou are here\n\nChorus\nWay Maker');
+  assert.equal(s.lyrics, 'Verse 1\nBe Thou my Vision\n\nChorus\nHigh King of Heaven');
 });
 
 test('library merge keeps newer edits and honours deletions', () => {
@@ -70,4 +70,17 @@ test('service round-trips with songs, scripture, text and image slides', async (
   assert.equal(again.schedule[0].songId, 'local-id');
   assert.throws(() => libraryFromInterchange({}), /not an AetherCast library/);
   await assert.rejects(serviceFromInterchange({ format: 'x' }, []), /not an AetherCast service/);
+});
+
+test('countdowns are saved in service files and read back', async () => {
+  const doc = await serviceToInterchange([{ id: 'c1', type: 'countdown', minutes: 5, text: 'Starting soon' }], []);
+  assert.deepEqual(doc.items[0], {
+    type: 'slides', title: '5 Minute Countdown',
+    slides: [{ label: 'Countdown', text: 'Starting soon', countdownSeconds: 300 }],
+  });
+  const back = await serviceFromInterchange(doc, []);
+  assert.equal(back.schedule[0].type, 'countdown');
+  assert.equal(back.schedule[0].minutes, 5);
+  assert.equal(back.schedule[0].text, 'Starting soon');
+  assert.equal(back.schedule[0].title, undefined);
 });

@@ -23,6 +23,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        AppState.shared.saveSessionNow()
+    }
+
     @MainActor
     private static func handleHotkey(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .control, .option])
@@ -51,16 +55,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case StudioTab.presentation.rawValue: appState.takeCued()
             default: return false
             }
-        case 53: // Escape
+        case 53: // Escape — on Presentation it also means "back to the camera"
+            if appState.activeStudioTab == StudioTab.presentation.rawValue && appState.isStreamShowingPresentation {
+                appState.backToCamera()
+            }
             appState.clearAllOverlays()
         case 124: // Right arrow
             appState.fusion.nextSlide()
         case 123: // Left arrow
             appState.fusion.previousSlide()
         default:
-            return false
+            // 1–9 on the Switcher: put that input in Preview.
+            guard appState.activeStudioTab == StudioTab.switcher.rawValue,
+                  let number = event.charactersIgnoringModifiers.flatMap({ Int($0) }),
+                  (1...9).contains(number), number <= appState.inputs.count else { return false }
+            appState.selectPreviewInput(number)
         }
         return true
+    }
+}
+
+/// View › Theme.
+struct ThemeCommands: Commands {
+    @AppStorage(AppTheme.storageKey) private var themeRaw = AppTheme.sanctuary.rawValue
+
+    var body: some Commands {
+        CommandGroup(after: .toolbar) {
+            Picker("Theme", selection: $themeRaw) {
+                ForEach(AppTheme.allCases) { Text($0.displayName).tag($0.rawValue) }
+            }
+            .pickerStyle(.inline)
+            Divider()
+        }
     }
 }
 
@@ -71,13 +97,13 @@ struct AetherCastApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MainStudioView(appState: appState)
+            ThemedRoot { MainStudioView(appState: appState) }
                 .frame(minWidth: 1024, minHeight: 680)
-                .preferredColorScheme(.dark)
         }
-        .windowStyle(.hiddenTitleBar)
+        .windowToolbarStyle(.unified(showsTitle: false)) // SetupTitleMenu shows it
         .commands {
             SidebarCommands()
+            ThemeCommands()
 
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") {
@@ -86,66 +112,8 @@ struct AetherCastApp: App {
                 .keyboardShortcut(",", modifiers: [.command])
             }
             
-            CommandMenu("Setup") {
-                Button("New Setup (Blank)") {
-                    appState.newSetup()
-                }
-                .keyboardShortcut("n", modifiers: [.command])
-                
-                Button("Open Setup...") {
-                    appState.openSetup()
-                }
-                .keyboardShortcut("o", modifiers: [.command])
-                
-                Divider()
-                
-                Button("Save Setup") {
-                    appState.saveCurrentSetup()
-                }
-                .keyboardShortcut("s", modifiers: [.command])
-                
-                Button("Save Setup As...") {
-                    appState.saveSetupAs()
-                }
-                .keyboardShortcut("s", modifiers: [.command, .shift])
-                
-                Divider()
-                
-                // Bare-key hotkeys are handled by AppDelegate, so this item carries the
-                // hint in its title instead of a real key equivalent (⌘Z must keep working
-                // inside text fields).
-                Button("Undo Remove (⌘Z)") {
-                    appState.undoLastRemoval()
-                }
-                .disabled(appState.lastRemovedInput == nil && appState.fusion.lastRemovedItem == nil)
-                
-                Divider()
-                
-                Button("Open Service File…") {
-                    Interchange.importServiceWithPanel(appState)
-                }
-                .keyboardShortcut("o", modifiers: [.command, .shift])
-                
-                Button("Export Service File…") {
-                    Interchange.exportServiceWithPanel(appState)
-                }
-                .keyboardShortcut("e", modifiers: [.command, .shift])
-                
-                Button("Import Song Library…") {
-                    Interchange.importLibraryWithPanel()
-                }
-                
-                Button("Export Song Library…") {
-                    Interchange.exportLibraryWithPanel()
-                }
-                
-                Divider()
-                
-                Button("Restore Church Sunday Template") {
-                    appState.loadDemoSetup()
-                }
-            }
-            
+            FileCommands(appState: appState)
+
             // Bare-key hotkeys (Space, Return, Esc, arrows) are handled by AppDelegate
             // so they never fire while a text field has focus.
             CommandMenu("Switcher") {
@@ -199,12 +167,12 @@ struct AetherCastApp: App {
             
             CommandMenu("Broadcast") {
                 Button(appState.broadcast.isStreaming ? "Stop Live Stream" : "Start Live Stream") {
-                    appState.broadcast.toggleStreaming()
+                    appState.broadcast.toggleStreamingFromUI()
                 }
                 .keyboardShortcut("l", modifiers: [.command, .shift]) // ⇧⌘S is Save As
 
                 Button(appState.broadcast.isRecording ? "Stop Master Recording" : "Start Master Recording") {
-                    appState.broadcast.toggleRecording()
+                    appState.broadcast.toggleRecordingFromUI()
                 }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
             }

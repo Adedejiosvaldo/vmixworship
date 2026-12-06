@@ -3,6 +3,7 @@ import AppKit
 
 public struct MainStudioView: View {
     @ObservedObject public var appState: AppState
+    @AppStorage("switcherSidePanel") private var isSwitcherSidePanelShown = true
 
     public init(appState: AppState) {
         self.appState = appState
@@ -10,14 +11,7 @@ public struct MainStudioView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            // 1. TOP HEADER BAR
-            TopStudioToolbar(appState: appState)
-
-            Rectangle()
-                .fill(BroadcastColors.borderSubtle)
-                .frame(height: 1)
-
-            // 2. CENTRAL WORKSPACE (Flush Split-Pane Architecture)
+            // CENTRAL WORKSPACE (Flush Split-Pane Architecture)
             Group {
                 switch appState.activeStudioTab {
                 case 0:
@@ -38,10 +32,16 @@ public struct MainStudioView: View {
                 .fill(BroadcastColors.borderSubtle)
                 .frame(height: 1)
 
-            // 3. BOTTOM STATUS BAR
+            // BOTTOM STATUS BAR
             BottomStatusBar(appState: appState)
         }
         .background(BroadcastColors.canvasBg)
+        .background(WindowAccessor())
+        .navigationTitle(appState.currentProjectName)
+        .modifier(RenameSetupAlert(appState: appState))
+        .toolbar { StudioToolbar(appState: appState) }
+        .toolbarBackground(BroadcastColors.panelBg, for: .windowToolbar)
+        .toolbarBackground(.visible, for: .windowToolbar)
         .alert("Output problem", isPresented: Binding(
             get: { appState.broadcast.lastError != nil },
             set: { if !$0 { appState.broadcast.lastError = nil } }
@@ -57,410 +57,158 @@ public struct MainStudioView: View {
         }
     }
 
-    // TAB 0: SWITCHER (Flush Split Panes)
+    // TAB 0: SWITCHER — pictures, the overlay strip, then small inputs beside the audio strips
     private var liveStudioWorkspace: some View {
-        VStack(spacing: 0) {
-            // Upper: Dual Bus Preview & Program Monitors
-            DualBusView(appState: appState)
-
-            Rectangle()
-                .fill(BroadcastColors.borderSubtle)
-                .frame(height: 1)
-
-            // Middle: Overlays & Slide Controls Strip
-            OverlayBar(appState: appState)
-
-            Rectangle()
-                .fill(BroadcastColors.borderSubtle)
-                .frame(height: 1)
-
-            // Lower: Inputs and Audio Mixer Split Pane
-            HStack(alignment: .top, spacing: 0) {
-                InputMatrixView(appState: appState)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                Rectangle()
-                    .fill(BroadcastColors.borderSubtle)
-                    .frame(width: 1)
-
-                AudioMixerPanel(audio: appState.audio)
-                    .frame(maxHeight: .infinity)
+        GeometryReader { geo in
+            let gap = Console.gap
+            let width = geo.size.width - gap * 2
+            let picture = ((width - TransitionColumn.width) / 2 - DualBusView.inset * 2) * 9 / 16
+            let pictures = picture + DualBusView.headerHeight + DualBusView.inset
+            // Pictures first, but always keep one row of inputs (and the audio strips) below.
+            let room = geo.size.height - BusPanel.height - 222 - gap * 4
+            let monitors = max(262, min(pictures, room))
+            VStack(spacing: gap) {
+                DualBusView(appState: appState)
+                    .frame(height: monitors)
+                BusPanel(appState: appState)
+                HStack(spacing: gap) {
+                    InputMatrixView(appState: appState)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if isSwitcherSidePanelShown {
+                        AudioMixerPanel(audio: appState.audio, maxWidth: min(540, geo.size.width * 0.36))
+                    }
+                }
+                .frame(maxHeight: .infinity)
             }
-            .frame(maxHeight: .infinity)
+            .padding(gap)
         }
+        .background(Console.ground)
     }
 }
 
-// MARK: - Native Window Accessor
+// MARK: - Window setup
+
+/// Opens the main window filling the screen (once per window) and allows real full screen.
+/// Drag, double-click to zoom and the green button come from the native title bar.
 public struct WindowAccessor: NSViewRepresentable {
     public init() {}
-    public func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        DispatchQueue.main.async {
-            if let window = view.window {
-                // Keep false so AppKit never intercepts the first click on SwiftUI
-                // tab/mode buttons as a window-background drag candidate.
-                window.isMovableByWindowBackground = false
-            }
-        }
-        return view
-    }
+    public func makeNSView(context: Context) -> NSView { WindowSetupView() }
     public func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
-// MARK: - Quick Output Window Launcher Button
-public struct OutputWindowLauncherButton: View {
-    public var title: String
-    public var icon: String
-    public var tooltip: String
-    public var isActive: Bool = false
-    public var action: () -> Void
+final class WindowSetupView: NSView {
+    private static var filledWindows = Set<ObjectIdentifier>()
 
-    public init(title: String, icon: String, tooltip: String, isActive: Bool = false, action: @escaping () -> Void) {
-        self.title = title
-        self.icon = icon
-        self.tooltip = tooltip
-        self.isActive = isActive
-        self.action = action
-    }
-
-    public var body: some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                if isActive {
-                    Circle()
-                        .fill(BroadcastColors.previewGreen)
-                        .frame(width: 5, height: 5)
-                } else {
-                    Image(systemName: icon)
-                        .font(.system(size: 11, weight: .regular))
-                }
-                Text(title)
-                    .font(.system(size: 12, weight: .medium))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(
-                RoundedRectangle(cornerRadius: 5)
-                    .fill(isActive ? BroadcastColors.cardBg : Color.clear)
-            )
-            .foregroundColor(isActive ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
-            .overlay(
-                RoundedRectangle(cornerRadius: 5)
-                    .stroke(isActive ? BroadcastColors.borderMedium : BroadcastColors.borderSubtle, lineWidth: 1)
-            )
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let window else { return }
+        window.collectionBehavior.insert(.fullScreenPrimary)
+        let id = ObjectIdentifier(window)
+        guard !Self.filledWindows.contains(id) else { return }
+        Self.filledWindows.insert(id)
+        DispatchQueue.main.async {
+            guard let screen = window.screen ?? NSScreen.main else { return }
+            window.setFrame(screen.visibleFrame, display: true, animate: false)
         }
-        .buttonStyle(.broadcastPress)
-        .help(tooltip)
     }
 }
 
-// MARK: - Top Studio Toolbar (OpenCode-Style Minimalist Header)
-public struct TopStudioToolbar: View {
-    @ObservedObject public var appState: AppState
-    @ObservedObject private var routing = OutputRoutingManager.shared
+// MARK: - Native window toolbar
+
+struct StudioToolbar: ToolbarContent {
+    @ObservedObject var appState: AppState
     @ObservedObject private var broadcast = BroadcastEngine.shared
-    @ObservedObject private var audio = AudioMixerEngine.shared
+    @ObservedObject private var routing = OutputRoutingManager.shared
     @Environment(\.openWindow) private var openWindow
 
-    public var body: some View {
-        HStack(spacing: 10) {
-            // 1. TRAFFIC LIGHTS CLEARANCE
-            Color.clear
-                .frame(width: 68, height: 40)
+    /// Seen on every page: red while a screen is showing, amber if one was unplugged.
+    private var screens: (title: String, color: Color?, help: String) {
+        for output in [routing.fohOutput, routing.stageOutput] {
+            if case .disconnected(let name) = output {
+                return ("Screen Lost", Console.amber, "\(name) is disconnected. It comes back by itself when you plug it in.")
+            }
+        }
+        if case .showing(let name) = routing.fohOutput { return ("Projecting", Console.red, "Projecting on \(name)") }
+        if case .showing(let name) = routing.stageOutput { return ("Stage On", Console.red, "The stage display is on \(name)") }
+        return ("Screens", nil, "Open the projector, stage monitor or multiview window")
+    }
 
-            // 2. BREADCRUMB PROJECT SELECTOR (OpenCode style: "AetherCast / Project Name ⌄")
+    init(appState: AppState) { self.appState = appState }
+
+    var body: some ToolbarContent {
+        if #available(macOS 26.0, *) {
+            ToolbarItem(placement: .navigation) { SetupTitleMenu(appState: appState) }
+                .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .principal) { tabs }
+                .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .primaryAction) { outputs }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .navigation) { SetupTitleMenu(appState: appState) }
+            ToolbarItem(placement: .principal) { tabs }
+            ToolbarItem(placement: .primaryAction) { outputs }
+        }
+    }
+
+    private var tabs: some View {
+        HStack(spacing: 2) {
+            tab("Switcher", .switcher)
+            tab("Presentation", .presentation)
+            if appState.isStageDisplayEnabled { tab("Stage", .stage) }
+            tab("Settings", .settings)
+        }
+    }
+
+    private func tab(_ title: String, _ tab: StudioTab) -> some View {
+        let isOn = appState.activeStudioTab == tab.rawValue
+        return Button { appState.activeStudioTab = tab.rawValue } label: {
+            Text(title)
+                .font(.system(size: 13, weight: isOn ? .semibold : .regular))
+                .foregroundStyle(isOn ? BroadcastColors.textPrimary : BroadcastColors.textSecondary)
+                .padding(.horizontal, 12)
+                .frame(height: 26)
+                .background(RoundedRectangle(cornerRadius: Console.corner).fill(isOn ? BroadcastColors.cardHover : Color.clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private var outputs: some View {
+        HStack(spacing: 4) {
             Menu {
-                Section("Setup & Presets") {
-                    Button {
-                        appState.newSetup()
-                    } label: {
-                        Label("New Setup (Blank)", systemImage: "plus.app")
-                    }
-
-                    Button {
-                        appState.openSetup()
-                    } label: {
-                        Label("Open Setup...", systemImage: "folder")
-                    }
-
-                    Button {
-                        appState.saveCurrentSetup()
-                    } label: {
-                        Label("Save Setup", systemImage: "square.and.arrow.down")
-                    }
-
-                    Button {
-                        appState.saveSetupAs()
-                    } label: {
-                        Label("Save Setup As...", systemImage: "square.and.arrow.down.fill")
-                    }
-                }
-
-                Section("Templates") {
-                    Button {
-                        appState.loadDemoSetup()
-                    } label: {
-                        Label("Restore Church Sunday Template", systemImage: "sparkles")
-                    }
-
-                    Button {
-                        NSWorkspace.shared.open(appState.persistence.defaultSetupsDirectory)
-                    } label: {
-                        Label("Open Setups Folder in Finder", systemImage: "folder.badge.gearshape")
-                    }
-                }
-
-                if !appState.persistence.recentProjects.isEmpty {
-                    Section("Recent Setups") {
-                        ForEach(appState.persistence.recentProjects, id: \.self) { url in
-                            Button(url.lastPathComponent) {
-                                appState.openSetup(at: url)
-                            }
-                        }
-
-                        Divider()
-
-                        Button(role: .destructive) {
-                            appState.persistence.clearRecentProjects()
-                        } label: {
-                            Label("Clear Recent Setups", systemImage: "trash")
-                        }
-                    }
-                }
+                Button("Projector (Front of House)") { openWindow(id: "foh-window") }
+                Button("Stage Monitor") { openWindow(id: "stage-window") }
+                Button("Multiview") { openWindow(id: "multiview-window") }
+                Divider()
+                Button("Display Settings…") { appState.openSettings(.displays) }
             } label: {
-                Text("AetherCast  /  \(appState.currentProjectName)\(appState.hasUnsavedChanges ? " •" : "")")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(BroadcastColors.textPrimary)
+                MenuLegend(title: screens.title)
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.consoleKey(lit: screens.color))
             .fixedSize()
-            .help("Setup Presets: Save, Open, or Auto-Save your studio configuration")
+            .help(screens.help)
+            .accessibilityLabel("Screens. \(screens.help)")
 
-            Spacer()
-
-            // 3. CENTER WORKSPACE TABS
-            HStack(spacing: 2) {
-                TabButton(title: "Switcher", icon: "slider.horizontal.3", isSelected: appState.activeStudioTab == 0) {
-                    appState.activeStudioTab = 0
-                }
-                TabButton(title: "Presentation", icon: "text.below.photo", isSelected: appState.activeStudioTab == 1) {
-                    appState.activeStudioTab = 1
-                }
-                if appState.isStageDisplayEnabled {
-                    TabButton(title: "Stage", icon: "tv", isSelected: appState.activeStudioTab == 2) {
-                        appState.activeStudioTab = 2
-                    }
-                }
-                TabButton(title: "Settings", icon: "gearshape", isSelected: appState.activeStudioTab == 3) {
-                    appState.activeStudioTab = 3
-                }
+            Button { broadcast.toggleStreamingFromUI() } label: {
+                Text(broadcast.isStreaming ? "On Air \(broadcast.formattedStreamTime)"
+                     : (broadcast.isConnectingStream ? "Connecting…" : "Stream"))
+                    .monospacedDigit()
             }
-            .padding(2)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(BroadcastColors.canvasBg)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
-            )
-            .layoutPriority(3)
+            .buttonStyle(.consoleKey(lit: broadcast.isStreaming ? Console.red
+                                     : (broadcast.isConnectingStream ? Console.amber : nil)))
+            .help(broadcast.isStreaming ? "Stop the live stream (⇧⌘L)" : "Start the live stream (⇧⌘L)")
 
-            Spacer()
-
-            // 4. QUICK OUTPUT WINDOW LAUNCHERS
-            HStack(spacing: 4) {
-                OutputWindowLauncherButton(
-                    title: "FOH",
-                    icon: "display",
-                    tooltip: "Open Front of House (FOH) Sanctuary Projector Window",
-                    isActive: routing.isFOHFullscreenActive
-                ) {
-                    openWindow(id: "foh-window")
-                }
-
-                OutputWindowLauncherButton(
-                    title: "Stage",
-                    icon: "tv",
-                    tooltip: "Open Stage Confidence Monitor Window",
-                    isActive: routing.isStageFullscreenActive || appState.stageAlert.isActive
-                ) {
-                    openWindow(id: "stage-window")
-                }
-
-                OutputWindowLauncherButton(
-                    title: "Multiview",
-                    icon: "square.grid.3x3",
-                    tooltip: "Open 9-Grid Broadcast Multiviewer Window",
-                    isActive: false
-                ) {
-                    openWindow(id: "multiview-window")
-                }
-
-                Button(action: {
-                    appState.openSettings(.displays)
-                }) {
-                    Image(systemName: "slider.horizontal.2.square")
-                        .font(.system(size: 11))
-                        .foregroundColor(BroadcastColors.textMuted)
-                        .frame(width: 24, height: 24)
-                        .background(
-                            RoundedRectangle(cornerRadius: 5)
-                                .fill(Color.white.opacity(0.03))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 5)
-                                .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
-                        )
-                }
-                .buttonStyle(.broadcastPress)
-                .help("Configure external displays and projector routing")
+            Button { broadcast.toggleRecordingFromUI() } label: {
+                Text(broadcast.isRecording ? "Rec \(broadcast.formattedRecordTime)" : "Record")
+                    .monospacedDigit()
             }
-
-            // 5. COMPACT MASTER LEVEL BAR
-            HStack(spacing: 4) {
-                VStack(spacing: 2) {
-                    miniVUMeterBar(level: audio.masterPeakLeft)
-                    miniVUMeterBar(level: audio.masterPeakRight)
-                }
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 5)
-            .background(
-                RoundedRectangle(cornerRadius: 5)
-                    .fill(BroadcastColors.canvasBg)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 5)
-                    .stroke(BroadcastColors.borderSubtle, lineWidth: 1)
-            )
-            .help("Master Stereo Peak Meter")
-
-            // 6. STREAM SWITCH
-            Button(action: {
-                broadcast.toggleStreaming()
-            }) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(
-                            broadcast.isStreaming ? Color.white :
-                            broadcast.isConnectingStream ? BroadcastColors.overlayAmber :
-                            BroadcastColors.programRed
-                        )
-                        .frame(width: 6, height: 6)
-
-                    Text(broadcast.isStreaming ? "On Air · \(broadcast.formattedStreamTime)" : (broadcast.isConnectingStream ? "Connecting…" : "Stream"))
-                        .monospacedDigit()
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(broadcast.isStreaming ? .white : BroadcastColors.textPrimary)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(
-                            broadcast.isStreaming ? BroadcastColors.programRed :
-                            broadcast.isConnectingStream ? BroadcastColors.overlayAmber.opacity(0.25) :
-                            BroadcastColors.surfaceBg
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5)
-                        .stroke(
-                            broadcast.isStreaming ? BroadcastColors.programRed :
-                            broadcast.isConnectingStream ? BroadcastColors.overlayAmber :
-                            BroadcastColors.borderMedium,
-                            lineWidth: 1
-                        )
-                )
-            }
-            .buttonStyle(.broadcastPress)
-            .help(broadcast.isStreaming ? "Stop Live Stream (⇧⌘L)" : "Start Live Stream (⇧⌘L)")
-
-            // 7. RECORD SWITCH
-            Button(action: {
-                broadcast.toggleRecording()
-            }) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(broadcast.isRecording ? Color.white : BroadcastColors.textMuted)
-                        .frame(width: 6, height: 6)
-
-                    Text(broadcast.isRecording ? "Rec · \(broadcast.formattedRecordTime)" : "Record")
-                        .monospacedDigit()
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(broadcast.isRecording ? .white : BroadcastColors.textSecondary)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(broadcast.isRecording ? BroadcastColors.programRed : BroadcastColors.surfaceBg)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5)
-                        .stroke(broadcast.isRecording ? BroadcastColors.programRed : BroadcastColors.borderMedium, lineWidth: 1)
-                )
-            }
-            .buttonStyle(.broadcastPress)
-            .help(broadcast.isRecording ? "Stop Master Recording (⇧⌘R)" : "Start Master Recording (⇧⌘R)")
+            .buttonStyle(.consoleKey(lit: broadcast.isRecording ? Console.red : nil))
+            .help(broadcast.isRecording ? "Stop recording (⇧⌘R)" : "Start recording (⇧⌘R)")
         }
-        .padding(.trailing, 12)
-        .frame(height: 42)
-        .background(BroadcastColors.panelBg)
-        .background(WindowAccessor())
-    }
-
-    private func miniVUMeterBar(level: Float) -> some View {
-        let segs = 6
-        return HStack(spacing: 1.5) {
-            ForEach(0..<segs, id: \.self) { i in
-                let thresh = Float(i + 1) / Float(segs)
-                let isLit = level >= thresh
-                Rectangle()
-                    .fill(
-                        isLit ?
-                            (i == 5 ? BroadcastColors.vuRed : (i >= 4 ? BroadcastColors.vuYellow : BroadcastColors.vuGreen)) :
-                            Color.white.opacity(0.08)
-                    )
-                    .frame(width: 4, height: 3.5)
-            }
-        }
-    }
-}
-
-public struct TabButton: View {
-    public var title: String
-    public var icon: String
-    public var isSelected: Bool
-    public var action: () -> Void
-
-    public var body: some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: icon)
-                    .font(.system(size: 11, weight: .regular))
-                Text(title)
-                    .font(.system(size: 12, weight: isSelected ? .medium : .regular))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(
-                RoundedRectangle(cornerRadius: 4.5)
-                    .fill(isSelected ? BroadcastColors.cardBg : Color.clear)
-            )
-            .foregroundColor(isSelected ? BroadcastColors.textPrimary : BroadcastColors.textMuted)
-            .overlay(
-                RoundedRectangle(cornerRadius: 4.5)
-                    .stroke(isSelected ? BroadcastColors.borderMedium : Color.clear, lineWidth: 1)
-            )
-        }
-        .buttonStyle(.broadcastPress)
+        .fixedSize()
     }
 }
 

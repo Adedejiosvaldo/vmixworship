@@ -1,0 +1,42 @@
+---
+import { Image } from 'astro:assets';
+import art from '../assets/art-harvest.jpg';
+import { downloads, platforms } from '../content';
+import Logo from './Logo.astro';
+---
+<section class="scene end" id="download">
+  <Image class="field" src={art} widths={[960, 1600, 2400]} sizes="max(100vw, 160vh)" quality={78} alt="" data-drift />
+  <div class="wrap">
+    <h2>Save yourself a seat on Sunday.</h2>
+    <div class="platforms">
+      {platforms.map((p) => {
+        const url = downloads[p.id];
+        return (
+          <div>
+            <h3>{p.name}</h3>
+            {url ? <a class="btn" href={url}>Download for {p.name}</a> : <p class="soon">Coming soon</p>}
+            <p>{p.body}</p>
+            <p>Needs {p.needs}.</p>
+          </div>
+        );
+      })}
+    </div>
+  </div>
+  <div class="wrap base">
+    <a href="#top" translate="no"><Logo size={22} />AetherCast</a>
+  </div>
+</section>
+
+<style>
+  .end { --shade: linear-gradient(180deg, var(--bg), rgb(6 6 6 / .62) 34%, rgb(6 6 6 / .5) 68%, rgb(6 6 6 / .8)); margin-top: 48px; min-height: min(100svh, 1040px); padding-top: clamp(96px, 10vw, 160px); display: flex; flex-direction: column; justify-content: space-between; }
+  .end :global(.field) { object-position: 50% 100%; }
+  h2 { font-size: clamp(46px, 8vw, 124px); letter-spacing: -.04em; line-height: .96; max-width: 8em; }
+  .platforms { margin-top: clamp(44px, 5vw, 72px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(32px, 6vw, 96px); max-width: 1040px; }
+  h3 { font-size: 28px; }
+  p { margin-top: 14px; max-width: 32em; color: #ececec; text-shadow: 0 1px 14px rgb(0 0 0 / .7); }
+  .soon { margin-top: 4px; font-size: 20px; font-weight: 600; }
+  .btn { margin-top: 18px; }
+  .base { padding-block: 56px 28px; }
+  .base a { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; text-decoration: none; }
+  @media (max-width: 760px) { .platforms { grid-template-columns: minmax(0, 1fr); } }
+</style>

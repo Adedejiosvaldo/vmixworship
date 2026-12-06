@@ -19,7 +19,7 @@ test('seed library and search', () => {
   const songs = defaultSongs();
   assert.equal(songs.length, 5);
   assert.ok(songToSlides(songs[0]).length >= 5);
-  assert.equal(searchSongs(songs, 'miracle worker')[0].title, 'Way Maker');
+  assert.equal(searchSongs(songs, 'peace like a river')[0].title, 'It Is Well with My Soul');
   assert.equal(sectionBadge('Verse 2'), 'V2');
   assert.equal(sectionBadge('Pre-Chorus'), 'PC');
 });

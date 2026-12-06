@@ -97,7 +97,7 @@ struct GraphicView: View {
         switch graphic.kind {
         case .lowerThird(let title, let subtitle):
             HStack(spacing: 0) {
-                Rectangle().fill(BroadcastColors.accent).frame(width: max(2, h * 0.008))
+                Rectangle().fill(OutputColors.accent).frame(width: max(2, h * 0.008))
                 VStack(alignment: .leading, spacing: h * 0.006) {
                     Text(title)
                         .font(.system(size: h * 0.048, weight: .bold))
