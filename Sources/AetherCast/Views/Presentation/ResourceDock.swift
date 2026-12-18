@@ -86,6 +86,8 @@ struct ScripturePane: View {
             )
         }
         .onAppear { loadReference() }
+        // An online chapter arrived.
+        .onReceive(NotificationCenter.default.publisher(for: BibleEngine.chapterLoaded)) { _ in refresh() }
     }
 
     private var inputBar: some View {

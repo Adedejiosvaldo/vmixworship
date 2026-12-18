@@ -378,7 +378,8 @@ public extension ScheduleItem {
                     title: "\(v.book) \(v.chapter):\(v.verse)",
                     bodyText: v.text,
                     headerText: "\(v.book) \(v.chapter):\(v.verse)",
-                    footerText: v.translation.code
+                    // Added translations carry the copyright line their licence asks for.
+                    footerText: v.translation.copyright.map { "\(v.translation.code) · \($0)" } ?? v.translation.code
                 )
             }
         )

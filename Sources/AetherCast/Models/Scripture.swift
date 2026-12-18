@@ -1,55 +1,63 @@
 import Foundation
 
-/// Bundled translations. All are public domain; copyrighted ones (NIV, ESV, NKJV, NLT)
-/// need a licence from their publisher before they can be included.
-public enum BibleTranslation: String, CaseIterable, Identifiable, Codable, Sendable {
-    // Raw values are saved in setup files; don't change existing ones.
-    case kjv = "KJV (King James Version)"
-    case bsb = "BSB (Berean Standard Bible)"
-    case web = "WEB (World English Bible)"
-    case nheb = "NHEB (New Heart English Bible)"
-    case asv = "ASV (American Standard Version)"
-    case bbe = "BBE (Bible in Basic English)"
-    case ylt = "YLT (Young's Literal Translation)"
-    case dby = "DBY (Darby Translation)"
-    case wbt = "WBT (Webster's Bible)"
-    case drc = "DRC (Douay-Rheims Challoner)"
-    case gnv = "GNV (Geneva Bible 1599)"
-    
+/// A Bible translation. The 11 bundled ones are public domain; churches can add others they own
+/// or are licensed for (Settings → Bibles). Saved by name, as "KJV (King James Version)", so setup
+/// files from before added translations still open.
+public struct BibleTranslation: RawRepresentable, Hashable, Identifiable, Codable, Sendable {
+    public let rawValue: String
+
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public init(code: String, name: String) { self.rawValue = "\(code) (\(name))" }
+
+    public static let kjv = BibleTranslation(rawValue: "KJV (King James Version)")
+    public static let bsb = BibleTranslation(rawValue: "BSB (Berean Standard Bible)")
+    public static let web = BibleTranslation(rawValue: "WEB (World English Bible)")
+    public static let nheb = BibleTranslation(rawValue: "NHEB (New Heart English Bible)")
+    public static let asv = BibleTranslation(rawValue: "ASV (American Standard Version)")
+    public static let bbe = BibleTranslation(rawValue: "BBE (Bible in Basic English)")
+    public static let ylt = BibleTranslation(rawValue: "YLT (Young's Literal Translation)")
+    public static let dby = BibleTranslation(rawValue: "DBY (Darby Translation)")
+    public static let wbt = BibleTranslation(rawValue: "WBT (Webster's Bible)")
+    public static let drc = BibleTranslation(rawValue: "DRC (Douay-Rheims Challoner)")
+    public static let gnv = BibleTranslation(rawValue: "GNV (Geneva Bible 1599)")
+
+    public static let builtIn: [BibleTranslation] = [.kjv, .bsb, .web, .nheb, .asv, .bbe, .ylt, .dby, .wbt, .drc, .gnv]
+
+    /// Bundled ones first, then those the church added.
+    public static var allCases: [BibleTranslation] {
+        builtIn + BibleLibrary.shared.translations.map { BibleTranslation(code: $0.code, name: $0.name) }
+    }
+
     public var id: String { rawValue }
-    
-    /// Code stored in the database's `translation` column.
+    public var isBuiltIn: Bool { Self.builtIn.contains(self) }
+
+    /// Code stored in the database's `translation` column ("KJV").
     public var code: String {
-        switch self {
-        case .kjv: return "KJV"
-        case .bsb: return "BSB"
-        case .web: return "WEB"
-        case .nheb: return "NHEB"
-        case .asv: return "ASV"
-        case .bbe: return "BBE"
-        case .ylt: return "YLT"
-        case .dby: return "DBY"
-        case .wbt: return "WBT"
-        case .drc: return "DRC"
-        case .gnv: return "GNV"
-        }
+        rawValue.components(separatedBy: " (").first ?? rawValue
     }
-    
-    public var displayName: String {
-        switch self {
-        case .kjv: return "King James"
-        case .bsb: return "Berean Standard"
-        case .web: return "World English"
-        case .nheb: return "New Heart English"
-        case .asv: return "American Std"
-        case .bbe: return "Basic English"
-        case .ylt: return "Young's Literal"
-        case .dby: return "Darby"
-        case .wbt: return "Webster"
-        case .drc: return "Douay-Rheims"
-        case .gnv: return "Geneva 1599"
-        }
+
+    /// The name inside the brackets.
+    public var fullName: String {
+        guard let open = rawValue.firstIndex(of: "("), rawValue.hasSuffix(")") else { return rawValue }
+        return String(rawValue[rawValue.index(after: open)..<rawValue.index(before: rawValue.endIndex)])
     }
+
+    private static let shortNames: [String: String] = [
+        "KJV": "King James", "BSB": "Berean Standard", "WEB": "World English", "NHEB": "New Heart English",
+        "ASV": "American Std", "BBE": "Basic English", "YLT": "Young's Literal", "DBY": "Darby",
+        "WBT": "Webster", "DRC": "Douay-Rheims", "GNV": "Geneva 1599",
+    ]
+
+    public var displayName: String { isBuiltIn ? (Self.shortNames[code] ?? fullName) : fullName }
+
+    /// An added translation read online from API.Bible.
+    public var isOnline: Bool { BibleLibrary.shared.entry(code: code)?.kind == "online" }
+
+    /// The copyright line an added translation must show.
+    public var copyright: String? { BibleLibrary.shared.entry(code: code)?.copyright }
+
+    /// The translation with this code, if it's installed.
+    public static func withCode(_ code: String) -> BibleTranslation? { allCases.first { $0.code == code } }
 }
 
 public struct BibleBook: Identifiable, Hashable, Sendable, Codable {

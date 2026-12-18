@@ -152,3 +152,17 @@ same interface; it needs a bundled model and isn't part of this phase.
   40 Hz rumble and keeps 1 kHz; the gate and compressor work. Not yet tried
   with a real microphone in a room.
 - Fader positions still aren't saved between launches (they weren't before).
+
+### Phase 6: done
+
+- Settings → Songs & Files → More Bibles: import Zefania XML or OSIS files the
+  church owns (kept in bibles.sqlite in the app's folder), or add API.Bible
+  translations with the church's own key (chapters fetched when opened, kept in
+  memory only). Added translations appear in every Bible menu; their slides
+  show the copyright line API.Bible sends.
+- The translation type is now open-ended; the 11 bundled ones keep their saved
+  names, so older setup files open.
+- Open question: API.Bible requires usage reporting (FUMS) for web apps and
+  exempts app-store mobile apps; a downloaded Mac app isn't covered either way.
+  AetherCast doesn't report usage. Ask support@api.bible before relying on
+  copyrighted versions through it.

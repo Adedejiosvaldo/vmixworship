@@ -372,6 +372,7 @@ private struct LibrarySyncSettings: View {
             }
         }
         SongUseSettings(log: SongUsageLog.shared)
+        BibleSettings(online: OnlineBibles.shared)
         PlanningCenterSettings(center: PlanningCenter.shared)
     }
 }
@@ -967,6 +968,53 @@ private struct DisplaySettings: View {
                 }
                 .help("Look for newly connected screens")
                 .accessibilityLabel("Look for newly connected screens")
+            }
+        }
+    }
+}
+
+/// Bibles beyond the 11 bundled ones: files the church owns, or API.Bible with its own key.
+private struct BibleSettings: View {
+    @ObservedObject var online: OnlineBibles
+    @State private var installed = BibleLibrary.shared.translations
+
+    var body: some View {
+        SettingsGroup(title: "More Bibles",
+                      footnote: "Only add Bibles your church owns or is licensed to use. NIV, ESV, NKJV, MSG and other copyrighted versions need permission from their publishers; API.Bible shows only those your key is licensed for. Online chapters are fetched when you open them and aren't saved. API.Bible asks web apps to report what's shown; if you use copyrighted versions, check with support@api.bible that AetherCast's use is fine.") {
+            ForEach(installed, id: \.code) { bible in
+                SettingsRow(label: "\(bible.code)  \(bible.name)", detail: bible.kind == "online" ? "Online, from API.Bible" : "Imported file") {
+                    Button("Remove") { BibleLibrary.shared.remove(code: bible.code); installed = BibleLibrary.shared.translations }
+                }
+            }
+            SettingsRow(label: "Import a Bible file", detail: "Zefania XML or OSIS") {
+                Button("Import Bible…") { BibleLibrary.shared.importWithPanel(); installed = BibleLibrary.shared.translations }
+            }
+            SettingsRow(label: "API.Bible key", detail: "Free for churches at api.bible") {
+                HStack {
+                    SecureField("Key", text: $online.apiKey).textFieldStyle(.roundedBorder).frame(width: 220)
+                    Button("Show Bibles") { online.loadAvailable() }
+                        .disabled(online.apiKey.trimmingCharacters(in: .whitespaces).isEmpty || online.isBusy)
+                }
+            }
+            if let problem = online.problem {
+                Text(problem).settingsNote().padding(.horizontal, 12).padding(.bottom, 10)
+            }
+            if !online.available.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(online.available) { bible in
+                            HStack {
+                                Text("\(bible.abbreviation)  \(bible.name)").lineLimit(1)
+                                Text(bible.language).settingsNote()
+                                Spacer()
+                                Button("Add") { online.add(bible); installed = BibleLibrary.shared.translations }
+                                    .disabled(installed.contains { $0.code == bible.abbreviation.uppercased() })
+                            }
+                        }
+                    }
+                    .padding(12)
+                }
+                .frame(maxHeight: 220)
             }
         }
     }
