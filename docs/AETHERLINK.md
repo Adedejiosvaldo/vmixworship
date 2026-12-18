@@ -21,6 +21,9 @@ HTTP request.
   server) get `403`. There are no CORS headers. Companion, curl and other
   desks send no `Origin`, so they work as before.
 - New PINs have 6 digits. Existing PINs are kept.
+- **Windows, for now:** pairing, tokens, lockouts, the `Origin` check and 6-digit
+  PINs are on the Mac only. The Windows app still accepts the PIN alone, with
+  no lockout, so keep its remote off when you aren't using it.
 
 ## Endpoints
 

@@ -544,6 +544,7 @@ private struct GeneralSettings: View {
             shortcut("⇧⌘C", "Hide or show slide text")
             shortcut("⇧⌘L / ⇧⌘R", "Start or stop streaming / recording")
         }
+        UpdateSettings(updates: UpdateChecker.shared)
     }
 
     private func shortcut(_ keys: String, _ action: String) -> some View {
@@ -1016,6 +1017,41 @@ private struct BibleSettings: View {
                 }
                 .frame(maxHeight: 220)
             }
+        }
+    }
+}
+
+/// Tells the operator about new versions. Nothing installs by itself.
+private struct UpdateSettings: View {
+    @ObservedObject var updates: UpdateChecker
+
+    var body: some View {
+        SettingsGroup(title: "Updates",
+                      footnote: "AetherCast asks GitHub once a day and tells you when a new version is out, never during a service. Nothing installs by itself: you download it and drag it into Applications when you're ready.") {
+            SettingsRow(label: "This version", detail: status) {
+                switch updates.status {
+                case .available(let release):
+                    Button("Download \(release.version)") { updates.download(release) }
+                        .buttonStyle(.borderedProminent)
+                default:
+                    Button("Check Now") { Task { await updates.check() } }
+                        .disabled(updates.status == .checking || updates.currentVersion == nil)
+                }
+            }
+            SettingsRow(label: "Check automatically", detail: "Once a day, only while nothing is live.") {
+                Toggle("Check automatically", isOn: $updates.checksAutomatically).toggleStyle(.switch).labelsHidden()
+            }
+        }
+    }
+
+    private var status: String {
+        let version = updates.currentVersion.map { "Version \($0)" } ?? "A development build"
+        switch updates.status {
+        case .idle: return version
+        case .checking: return "\(version). Checking…"
+        case .upToDate: return "\(version). This is the newest."
+        case .available(let release): return "\(version). \(release.version) is available."
+        case .failed(let problem): return "\(version). \(problem)"
         }
     }
 }

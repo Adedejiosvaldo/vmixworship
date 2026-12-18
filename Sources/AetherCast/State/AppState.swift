@@ -142,6 +142,7 @@ public final class AppState: ObservableObject {
         if fusion === FusionEngine.shared {
             SongUsageLog.shared.watch(fusion)
             StingerClip.restore()
+            UpdateChecker.shared.startAutomaticChecks()
         }
         scheduleObserver = fusion.$schedule
             .dropFirst()

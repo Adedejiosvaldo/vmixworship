@@ -181,3 +181,19 @@ same interface; it needs a bundled model and isn't part of this phase.
 - Tested: exact VISCA bytes, delivery to a local UDP listener (plain and with
   Sony's header). Not tried with a real camera. Camera controls live in the
   input's settings sheet only, not yet on the switcher.
+
+### Phase 8: partly done
+
+- Settings → General → Updates: AetherCast asks GitHub's latest release once a
+  day (and on Check Now), compares version numbers, and offers the Mac
+  download. It never installs anything. If a service is live (streaming,
+  recording or slides on screen) the notice waits until it's over. Can be
+  switched off. Development builds never nag.
+- Not done: installing updates inside the app (Sparkle). Sparkle must verify
+  each update with a signing key, and macOS will only open the result smoothly
+  if the app is signed with an Apple Developer ID and notarized. This Mac has
+  no signing identity. Next steps once there's an Apple Developer account:
+  sign and notarize in build_app.sh, generate Sparkle's key (kept off GitHub),
+  publish an appcast with each release, then swap the download button for
+  "Install when the service is over".
+- docs/AETHERLINK.md now says the Windows remote still uses the PIN alone.
