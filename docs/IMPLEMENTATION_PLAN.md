@@ -100,3 +100,15 @@ same interface; it needs a bundled model and isn't part of this phase.
   with an invented GPU figure.
 - Not tested against real servers: the reconnect logic is tested with a fake
   connection; YouTube, Facebook and SRT need a real test stream.
+
+### Phase 2: done
+
+- Listen for Verses (Presentation → Bible): Apple's on-device speech recognition
+  on the chosen microphone. Spoken references and quoted KJV verses appear as
+  Heard/Quoted buttons; clicking one cues it in Preview. Repeats are ignored for
+  90 seconds; a partial reference ("John 3") is replaced when it's finished.
+- Captions (Switcher → Overlays): the last two lines spoken, on Program, the
+  stream and recordings; above the lower third when one is showing.
+- Tested: spoken forms, number words, ranges, one-chapter books, false alarms,
+  quotes, suggestion handling, captions. Not tested: a real microphone, because
+  macOS asks for permission first. Quotes are matched against KJV only.

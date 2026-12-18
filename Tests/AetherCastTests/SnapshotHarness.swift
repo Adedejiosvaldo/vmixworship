@@ -227,6 +227,20 @@ func testSnapshotHarness() throws {
     state.broadcast.destinations = savedDestinations
     AppTheme.apply(.sanctuary)
 
+    // Phase 2 checks: heard verses on the Bible page, and captions on Program.
+    let finder = VerseFinder.shared
+    finder.heard("turn with me to first Corinthians thirteen verses four to seven")
+    finder.heard("and also John chapter three verse sixteen, for God so loved the world")
+    finder.captionsOnAir = true
+    AppTheme.apply(.dark)
+    state.activeStudioTab = StudioTab.presentation.rawValue
+    try renderSnapshot("verse-finder") { MainStudioView(appState: state) }
+    state.activeStudioTab = StudioTab.switcher.rawValue
+    try renderSnapshot("captions") { MainStudioView(appState: state) }
+    finder.captionsOnAir = false
+    finder.clearSuggestions()
+    AppTheme.apply(.sanctuary)
+
     // Presentation bar: everything on, faded to black, slides on Program, and a running timer.
     for theme in [AppTheme.dark, .light] {
         AppTheme.apply(theme)

@@ -71,6 +71,7 @@ struct ScripturePane: View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 inputBar
+                HeardVersesBar(finder: VerseFinder.shared, translation: selectedTranslation, appState: appState)
                 Divider().background(BroadcastColors.borderSubtle)
                 verseList
                 footer
@@ -1027,4 +1028,83 @@ private struct MediaPane: View {
 public enum ScriptureSendMode: String, CaseIterable {
     case fullScreen = "Full Screen"
     case lowerThird = "Lower Third"
+}
+
+// MARK: - Heard verses
+
+/// Listen, and the passages the preacher mentions appear here. One click cues one in Preview;
+/// nothing goes live by itself.
+struct HeardVersesBar: View {
+    @ObservedObject var finder: VerseFinder
+    var translation: BibleTranslation
+    var appState: AppState
+    @ObservedObject private var audio = AudioMixerEngine.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Button {
+                    finder.toggleListening()
+                } label: {
+                    Label(finder.isListening ? "Listening" : "Listen for Verses",
+                          systemImage: finder.isListening ? "waveform" : "ear")
+                }
+                .buttonStyle(.themed(finder.isListening ? .selected : .normal))
+                .fixedSize()
+                .help(finder.isListening ? "Stop listening" : "Suggest the verses the preacher mentions. Speech stays on this Mac.")
+                Menu {
+                    Picker("Microphone", selection: Binding(get: { finder.microphoneUID ?? "" },
+                                                            set: { finder.microphoneUID = $0.isEmpty ? nil : $0
+                                                                   if finder.isListening { finder.startListening() } })) {
+                        Text("Mac's default microphone").tag("")
+                        ForEach(audio.inputDevices) { Text($0.name).tag($0.id) }
+                    }
+                    Toggle("Recognise quoted verses", isOn: $finder.recognisesQuotes)
+                    if !finder.suggestions.isEmpty {
+                        Divider()
+                        Button("Clear Suggestions") { finder.clearSuggestions() }
+                    }
+                } label: {
+                    Text(micName).font(AetherType.ui(12))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Choose the preacher's microphone")
+                Spacer(minLength: 0)
+            }
+            if let problem = finder.problem {
+                Text(problem).font(AetherType.ui(12)).foregroundColor(Console.redLine).fixedSize(horizontal: false, vertical: true)
+            }
+            if !finder.suggestions.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(finder.suggestions) { suggestion in
+                            Button {
+                                let (verses, start) = VerseFinder.verses(for: suggestion.passage, translation: translation)
+                                appState.projectScripturePreview(verses, startIndex: start)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text(suggestion.passage.source == .quote ? "Quoted" : "Heard")
+                                        .font(AetherType.ui(11)).foregroundColor(BroadcastColors.textSecondary)
+                                    Text(suggestion.passage.citation).font(AetherType.ui(13, .semibold))
+                                }
+                            }
+                            .buttonStyle(.themed)
+                            .help("“…\(suggestion.heard.suffix(80))”\nClick to cue it in Preview.")
+                            .contextMenu { Button("Dismiss") { finder.dismiss(suggestion) } }
+                        }
+                    }
+                }
+            } else if finder.isListening {
+                Text("Mentioned verses will appear here. Click one to cue it in Preview.")
+                    .font(AetherType.ui(12)).foregroundColor(BroadcastColors.textSecondary)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+
+    private var micName: String {
+        audio.inputDevices.first { $0.id == finder.microphoneUID }?.name ?? "Default microphone"
+    }
 }

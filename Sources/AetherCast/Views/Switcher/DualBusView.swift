@@ -304,6 +304,7 @@ public struct ProgramOutputView: View {
             }
             
             GraphicsLayer(graphics: appState.graphics)
+            CaptionLayer(finder: VerseFinder.shared, avoidsLowerThird: appState.isLowerThirdOnAir)
             
             if appState.isFTB {
                 // Top left: clear of lower thirds, name straps and picture-in-picture.
@@ -662,5 +663,37 @@ public struct BroadcastLowerThirdView: View {
                 .animation(.easeInOut(duration: 0.22), value: fusion.lowerThirdTitle)
             }
         }
+    }
+}
+
+/// Live captions from the verse finder's listening, on the stream and recording only.
+struct CaptionLayer: View {
+    @ObservedObject var finder: VerseFinder
+    /// Captions move to the top while a lower third is showing, so the two never overlap.
+    var avoidsLowerThird = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            if finder.captionsOnAir, !finder.caption.isEmpty {
+                VStack {
+                    if !avoidsLowerThird { Spacer(minLength: 0) }
+                    Text(finder.caption)
+                        .font(.system(size: h * 0.042, weight: .semibold))
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .padding(.horizontal, h * 0.025)
+                        .padding(.vertical, h * 0.012)
+                        .background(RoundedRectangle(cornerRadius: h * 0.008).fill(Color.black.opacity(0.78)))
+                        .padding(.vertical, h * 0.05)
+                    if avoidsLowerThird { Spacer(minLength: 0) }
+                }
+                .frame(width: geo.size.width, height: h)
+                .animation(nil, value: finder.caption)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

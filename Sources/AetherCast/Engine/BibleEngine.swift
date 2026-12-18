@@ -332,6 +332,30 @@ public final class BibleEngine: @unchecked Sendable {
         return results
     }
     
+    /// Every verse of a translation, in order: (book, chapter, verse, text). Used to recognise quotes.
+    public func allVerses(translation: BibleTranslation) -> [(book: String, chapter: Int, verse: Int, text: String)] {
+        guard let db else { return [] }
+        lock.lock()
+        defer { lock.unlock() }
+        var rows: [(book: String, chapter: Int, verse: Int, text: String)] = []
+        rows.reserveCapacity(31_200)
+        var stmt: OpaquePointer?
+        let sql = "SELECT b.name, v.chapter, v.verse, v.text FROM verses v JOIN books b ON v.book_id = b.id WHERE v.translation = ? ORDER BY v.id"
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_text(stmt, 1, translation.code, -1, SQLITE_TRANSIENT)
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            rows.append((String(cString: sqlite3_column_text(stmt, 0)), Int(sqlite3_column_int(stmt, 1)),
+                         Int(sqlite3_column_int(stmt, 2)), String(cString: sqlite3_column_text(stmt, 3))))
+        }
+        return rows
+    }
+
+    /// How many verses a chapter has (0 if it doesn't exist).
+    public func verseCount(book: String, chapter: Int, translation: BibleTranslation = .kjv) -> Int {
+        getVersesForChapter(book: book, chapter: chapter, translation: translation).last?.verse ?? 0
+    }
+
     public func searchScriptures(text: String, translation: BibleTranslation = .kjv, limit: Int = 40) -> [ScriptureVerse] {
         let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if q.isEmpty { return [] }

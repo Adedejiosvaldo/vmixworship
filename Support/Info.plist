@@ -45,5 +45,7 @@
     <string>AetherCast requires access to connected cameras and capture cards for multi-camera live video mixing.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>AetherCast requires access to audio devices and microphones for live broadcast audio mixing.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>AetherCast listens to the preacher's microphone to suggest the Bible verses they mention, and to show live captions. Speech is recognised on this Mac and isn't sent anywhere.</string>
 </dict>
 </plist>

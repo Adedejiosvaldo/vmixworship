@@ -35,6 +35,7 @@ struct BusPanel: View {
                 }
             }
             hairline
+            CaptionsKey(finder: VerseFinder.shared, height: keyHeight)
             graphics
             Button("Graphics…") { isGraphicsManagerOpen = true }
                 .buttonStyle(.consoleKey(height: keyHeight))
@@ -178,5 +179,22 @@ struct BusPanel: View {
             .help("Choose the picture-in-picture input. This doesn't put it on air.")
             .accessibilityLabel("Choose picture-in-picture input")
         }
+    }
+}
+
+/// Captions on or off. They need the verse finder listening (Presentation → Bible → Listen).
+private struct CaptionsKey: View {
+    @ObservedObject var finder: VerseFinder
+    var height: CGFloat
+
+    var body: some View {
+        Button("Captions") {
+            finder.captionsOnAir.toggle()
+            if finder.captionsOnAir && !finder.isListening { finder.startListening() }
+        }
+        .buttonStyle(.consoleKey(lit: finder.captionsOnAir ? Console.amber : nil, height: height))
+        .help(finder.captionsOnAir ? "Live captions are on the stream. Click to take them off."
+              : "Show live captions of the preacher's microphone on the stream and recording")
+        .accessibilityValue(finder.captionsOnAir ? "On" : "Off")
     }
 }
