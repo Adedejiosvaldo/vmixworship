@@ -166,3 +166,18 @@ same interface; it needs a bundled model and isn't part of this phase.
   exempts app-store mobile apps; a downloaded Mac app isn't covered either way.
   AetherCast doesn't report usage. Ask support@api.bible before relying on
   copyrighted versions through it.
+
+### Phase 7: done
+
+- Camera Control in a camera or NDI input's settings: IP address, VISCA over
+  UDP (PTZOptics, BirdDog, Marshall and most others), VISCA over TCP, or Sony
+  VISCA over IP. Hold an arrow or zoom key to move, release to stop; Home;
+  presets 1 to 6 (right-click to save, which asks first). Moving the camera
+  that's on Program shows a red warning, and recalling a preset on it asks.
+  Addresses are saved per input on this Mac.
+- Graphics → QR: a link and the words under it, drawn on a white card, sharp
+  at any size. A test reads the code back with Apple's QR detector.
+  Name/title straps already existed.
+- Tested: exact VISCA bytes, delivery to a local UDP listener (plain and with
+  Sony's header). Not tried with a real camera. Camera controls live in the
+  input's settings sheet only, not yet on the switcher.

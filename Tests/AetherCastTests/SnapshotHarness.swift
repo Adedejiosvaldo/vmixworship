@@ -253,6 +253,22 @@ func testSnapshotHarness() throws {
                                  slides: [PresentationSlide(title: "Countdown", bodyText: "Service starts soon", countdownToMinute: 600)])
     try renderSnapshot("item-editor-countdown", width: 1080, height: 740) { ScheduleItemEditor(fusion: state.fusion, target: .edit(countdown)) }
 
+    // Phase 7 checks: a QR graphic over a frame, and camera controls.
+    AppTheme.apply(.dark)
+    var qr = Graphic.newQR()
+    qr.kind = .qr(link: "https://example.church/give", caption: "Scan to give")
+    qr.isOnAir = true
+    try renderSnapshot("qr-graphic", width: 960, height: 540) {
+        GraphicsLayer(graphics: [qr]).frame(width: 960, height: 540).background(Color(white: 0.25))
+    }
+    let camID = UUID()
+    PTZControl.shared.setAddress(PTZAddress(host: "192.168.1.60"), for: camID)
+    try renderSnapshot("ptz-controls", width: 400, height: 420) {
+        PTZSection(inputID: camID, isLive: true).padding(20).frame(width: 380).background(BroadcastColors.canvasBg)
+    }
+    PTZControl.shared.setAddress(nil, for: camID)
+    AppTheme.apply(.sanctuary)
+
     // Phase 5 checks: tone controls, and a channel set to Speech.
     AppTheme.apply(.dark)
     try renderSnapshot("tone-controls", width: 320, height: 420) {

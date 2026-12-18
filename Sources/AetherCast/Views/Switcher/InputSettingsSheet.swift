@@ -83,6 +83,9 @@ public struct InputSettingsSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 28) {
                         if hasSource { sourceSection }
+                        if input.type == .camera || input.type == .ndi {
+                            PTZSection(inputID: input.id, isLive: isLive)
+                        }
                         if input.type != .webUrl {
                             framingSection
                             colourSection
@@ -318,5 +321,177 @@ private struct DeviceSourcePicker: View {
         }
         .labelsHidden()
         .onAppear { hub.refreshDevices() }
+    }
+}
+
+/// Moves a network PTZ camera with VISCA: arrows, zoom and presets 1 to 6.
+struct PTZSection: View {
+    let inputID: UUID
+    let isLive: Bool
+    @ObservedObject private var ptz = PTZControl.shared
+    @State private var host = ""
+    @State private var wire = PTZAddress.Wire.udp
+    @State private var speed = 0.5
+    /// One move at a time: a second press while one is held is ignored.
+    @State private var isHolding = false
+    @State private var presetToSave: Int?
+    @State private var presetToRecall: Int?
+
+    private var address: PTZAddress? { ptz.address(for: inputID) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Camera Control")
+                .font(AetherType.ui(13, .semibold))
+                .foregroundColor(BroadcastColors.textPrimary)
+            HStack(spacing: 8) {
+                TextField("Camera IP address", text: $host)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(save)
+                Picker("", selection: $wire) {
+                    ForEach(PTZAddress.Wire.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .frame(width: 150)
+                .onChange(of: wire) { _, _ in if address != nil { save() } }
+            }
+            if address == nil {
+                Text("For a PTZ camera on the network. Type its address and press Return. Most cameras use VISCA over UDP; Sony uses its own.")
+                    .font(AetherType.ui(12)).foregroundColor(BroadcastColors.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                if let problem = ptz.problems[inputID] {
+                    Text(problem).font(AetherType.ui(12)).foregroundColor(BroadcastColors.programRed)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if isLive {
+                    Text("This camera is live: moves are seen on air.")
+                        .font(AetherType.ui(12, .semibold)).foregroundColor(BroadcastColors.programRed)
+                }
+                HStack(alignment: .top, spacing: 18) {
+                    pad
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 6) {
+                            hold("Zoom out", systemImage: "minus.magnifyingglass", start: { zoom(false) }, end: { zoom(nil) })
+                            hold("Zoom in", systemImage: "plus.magnifyingglass", start: { zoom(true) }, end: { zoom(nil) })
+                        }
+                        Text("Speed").font(AetherType.ui(12)).foregroundColor(BroadcastColors.textMuted)
+                        Slider(value: $speed, in: 0.1...1).frame(width: 120)
+                    }
+                }
+                Text("Presets").font(AetherType.ui(12)).foregroundColor(BroadcastColors.textMuted)
+                HStack(spacing: 6) {
+                    ForEach(1...6, id: \.self) { n in
+                        Button("\(n)") {
+                            if isLive { presetToRecall = n } else { ptz.send(VISCA.recall(n), to: inputID) }
+                        }
+                        .buttonStyle(.themed)
+                        .help("Move to preset \(n)")
+                        .contextMenu { Button("Save Current Position as Preset \(n)…") { presetToSave = n } }
+                    }
+                }
+                Text("Right-click a number to save the camera's current position there.")
+                    .font(AetherType.ui(12)).foregroundColor(BroadcastColors.textMuted)
+            }
+        }
+        .onAppear {
+            host = address?.host ?? ""
+            wire = address?.wire ?? .udp
+        }
+        .confirmationDialog("Save this position as preset \(presetToSave ?? 0)?",
+                            isPresented: Binding(get: { presetToSave != nil }, set: { if !$0 { presetToSave = nil } }),
+                            titleVisibility: .visible) {
+            Button("Save Preset") { if let n = presetToSave { ptz.send(VISCA.store(n), to: inputID) }; presetToSave = nil }
+            Button("Cancel", role: .cancel) { presetToSave = nil }
+        } message: {
+            Text("This replaces what the camera has stored there.")
+        }
+        .confirmationDialog("Move the live camera to preset \(presetToRecall ?? 0)?",
+                            isPresented: Binding(get: { presetToRecall != nil }, set: { if !$0 { presetToRecall = nil } }),
+                            titleVisibility: .visible) {
+            Button("Move on Air") { if let n = presetToRecall { ptz.send(VISCA.recall(n), to: inputID) }; presetToRecall = nil }
+            Button("Cancel", role: .cancel) { presetToRecall = nil }
+        } message: {
+            Text("The move will be seen on Program. Moving it while it's in Preview is usually better.")
+        }
+    }
+
+    private func save() {
+        let trimmed = host.trimmingCharacters(in: .whitespaces)
+        ptz.setAddress(trimmed.isEmpty ? nil : PTZAddress(host: trimmed, wire: wire), for: inputID)
+    }
+
+    private func zoom(_ zoomIn: Bool?) {
+        ptz.send(VISCA.zoom(in: zoomIn, speed: speed), to: inputID)
+    }
+
+    private var pad: some View {
+        let rows: [[VISCA.Direction?]] = [[.upLeft, .up, .upRight], [.left, nil, .right], [.downLeft, .down, .downRight]]
+        return VStack(spacing: 4) {
+            ForEach(0..<3, id: \.self) { r in
+                HStack(spacing: 4) {
+                    ForEach(0..<3, id: \.self) { c in
+                        if let direction = rows[r][c] {
+                            hold(label(direction), systemImage: symbol(direction),
+                                 start: { ptz.send(VISCA.drive(direction, speed: speed), to: inputID) },
+                                 end: { ptz.send(VISCA.stop(), to: inputID) })
+                        } else {
+                            key("house")
+                                .onTapGesture { ptz.send(VISCA.home(), to: inputID) }
+                                .help("Home position")
+                                .accessibilityLabel("Home position")
+                                .accessibilityAddTraits(.isButton)
+                                .accessibilityAction { ptz.send(VISCA.home(), to: inputID) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Moves while held; stops on release.
+    private func hold(_ label: String, systemImage: String, start: @escaping () -> Void, end: @escaping () -> Void) -> some View {
+        key(systemImage)
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in if !isHolding { isHolding = true; start() } }
+                .onEnded { _ in isHolding = false; end() })
+            .help(label)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { start(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: end) }
+    }
+
+    private func key(_ systemImage: String) -> some View {
+        Image(systemName: systemImage)
+            .frame(width: 30, height: 30)
+            .background(RoundedRectangle(cornerRadius: 6).fill(BroadcastColors.cardBg))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(BroadcastColors.borderMedium))
+            .contentShape(Rectangle())
+    }
+
+    private func label(_ d: VISCA.Direction) -> String {
+        switch d {
+        case .up: return "Tilt up"
+        case .down: return "Tilt down"
+        case .left: return "Pan left"
+        case .right: return "Pan right"
+        case .upLeft: return "Up and left"
+        case .upRight: return "Up and right"
+        case .downLeft: return "Down and left"
+        case .downRight: return "Down and right"
+        }
+    }
+
+    private func symbol(_ d: VISCA.Direction) -> String {
+        switch d {
+        case .up: return "arrow.up"
+        case .down: return "arrow.down"
+        case .left: return "arrow.left"
+        case .right: return "arrow.right"
+        case .upLeft: return "arrow.up.left"
+        case .upRight: return "arrow.up.right"
+        case .downLeft: return "arrow.down.left"
+        case .downRight: return "arrow.down.right"
+        }
     }
 }
