@@ -146,25 +146,44 @@ struct SwitcherSectionHeader<Trailing: View>: View {
 }
 
 /// Stepped level meter, across or upright.
+/// A level meter in dBFS (-60 dB at the bottom, 0 dB at the top): green, amber from about
+/// -18 dB, red from about -5 dB. The highest recent peak stays lit for a moment.
 struct ConsoleMeter: View {
     let level: Float
     var isVertical = false
     private let steps = 24
+    @State private var hold = PeakHold()
 
     var body: some View {
+        let lit = MeterScale.position(level) * Float(steps)
+        let held = hold.step
         let layout = isVertical ? AnyLayout(VStackLayout(spacing: 1)) : AnyLayout(HStackLayout(spacing: 1))
         layout {
             ForEach(0..<steps, id: \.self) { index in
                 let step = isVertical ? steps - 1 - index : index
-                Rectangle().fill(level * Float(steps) > Float(step) ? color(step) : Console.groove)
+                Rectangle().fill(lit > Float(step) || step == held ? color(step) : Console.groove)
             }
         }
         .frame(width: isVertical ? 5 : nil, height: isVertical ? nil : 4)
+        .onChange(of: level) { _, value in hold.update(Int(MeterScale.position(value) * Float(steps)) - 1) }
         .accessibilityHidden(true)
     }
 
     private func color(_ step: Int) -> Color {
         step >= 22 ? Console.redLine : (step >= 17 ? Console.amberLine : Console.greenLine)
+    }
+}
+
+/// Keeps the highest step lit for 1.5 seconds, then lets it fall.
+struct PeakHold {
+    private(set) var step = -1
+    private var since = Date.distantPast
+
+    mutating func update(_ current: Int, now: Date = Date()) {
+        if current >= step || now.timeIntervalSince(since) > 1.5 {
+            step = current
+            since = now
+        }
     }
 }
 

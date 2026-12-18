@@ -140,3 +140,15 @@ same interface; it needs a bundled model and isn't part of this phase.
 - Stinger: STINGER key in the Switcher; right-click to choose the video. It
   plays over the change and the picture switches halfway; Auto takes the clip's
   length. Without a clip it stays a wipe. The clip's own sound isn't played.
+
+### Phase 5: done
+
+- TONE on each channel strip: Off, Speech and Music presets, low cut, low/mid/
+  high EQ, compressor and noise gate. Saved per microphone or video. Apple's
+  built-in EQ and dynamics processor, between the channel and the mix (after
+  the fader).
+- Meters in dBFS (-60 to 0) with a 1.5-second peak hold.
+- Tested by playing tones through the processing offline: the low cut removes
+  40 Hz rumble and keeps 1 kHz; the gate and compressor work. Not yet tried
+  with a real microphone in a room.
+- Fader positions still aren't saved between launches (they weren't before).

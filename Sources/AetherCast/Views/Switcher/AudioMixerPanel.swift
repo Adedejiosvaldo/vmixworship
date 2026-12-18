@@ -50,7 +50,9 @@ public struct AudioMixerPanel: View {
                             volume: binding(channel, \.volume),
                             isMuted: binding(channel, \.isMuted),
                             left: channel.peakLevelLeft,
-                            right: channel.peakLevelRight
+                            right: channel.peakLevelRight,
+                            processing: Binding(get: { audio.processing(for: channel.source) },
+                                                set: { audio.setProcessing($0, for: channel.source) })
                         )
                     }
                 }
@@ -81,6 +83,9 @@ private struct ChannelStrip: View {
     @Binding var isMuted: Bool
     let left: Float
     let right: Float
+    /// nil for Main.
+    var processing: Binding<ChannelProcessing>? = nil
+    @State private var isToneOpen = false
 
     var body: some View {
         VStack(spacing: 6) {
@@ -89,6 +94,14 @@ private struct ChannelStrip: View {
                 .foregroundColor(isMuted ? Console.textDim : Console.text)
                 .lineLimit(1)
                 .help(help)
+            if let processing {
+                Button(processing.wrappedValue.isOff ? "TONE" : processing.wrappedValue.presetName.uppercased()) { isToneOpen = true }
+                    .buttonStyle(.consoleKey(lit: processing.wrappedValue.isOff ? nil : Console.selected, fillsWidth: true))
+                    .help("Low cut, EQ, compressor and noise gate for \(name)")
+                    .popover(isPresented: $isToneOpen, arrowEdge: .leading) {
+                        ToneControls(name: name, settings: processing).padding(16).frame(width: 300)
+                    }
+            }
 
             HStack(spacing: 6) {
                 ConsoleFader(label: "\(name) volume", value: $volume, range: 0...1.25)
@@ -115,5 +128,54 @@ private struct ChannelStrip: View {
         .frame(width: 84)
         .frame(maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: Console.corner).strokeBorder(Console.edge, lineWidth: 1))
+    }
+}
+
+/// Tone and level for one channel, with simple presets.
+struct ToneControls: View {
+    let name: String
+    @Binding var settings: ChannelProcessing
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(name).font(.system(size: 14, weight: .semibold))
+            Picker("Preset", selection: Binding(
+                get: { settings.presetName },
+                set: { name in
+                    switch name {
+                    case "Speech": settings = .speech
+                    case "Music": settings = .music
+                    case "Off": settings = .off
+                    default: break
+                    }
+                })) {
+                Text("Off").tag("Off")
+                Text("Speech").tag("Speech")
+                Text("Music").tag("Music")
+                if settings.presetName == "Custom" { Text("Custom").tag("Custom") }
+            }
+            .pickerStyle(.segmented)
+            Toggle("Low cut, below \(Int(settings.lowCutHz)) Hz", isOn: $settings.lowCut)
+            if settings.lowCut {
+                Slider(value: $settings.lowCutHz, in: 40...200, step: 10).labelsHidden().accessibilityLabel("Low cut frequency")
+            }
+            gain("Low", $settings.lowGain)
+            gain("Middle", $settings.midGain)
+            gain("High", $settings.highGain)
+            Toggle("Compressor: evens out loud and quiet", isOn: $settings.compressor)
+            Toggle("Noise gate: quiets the room between phrases", isOn: $settings.gate)
+            Text("Speech suits a preacher's microphone. Music only removes rumble.")
+                .font(.system(size: 12)).foregroundColor(.secondary)
+        }
+        .toggleStyle(.checkbox)
+        .font(.system(size: 13))
+    }
+
+    private func gain(_ label: String, _ value: Binding<Double>) -> some View {
+        HStack {
+            Text(label).frame(width: 52, alignment: .leading)
+            Slider(value: value, in: -12...12, step: 1)
+            Text(String(format: "%+.0f dB", value.wrappedValue)).monospacedDigit().frame(width: 52, alignment: .trailing)
+        }
     }
 }

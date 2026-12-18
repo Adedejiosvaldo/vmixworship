@@ -253,6 +253,20 @@ func testSnapshotHarness() throws {
                                  slides: [PresentationSlide(title: "Countdown", bodyText: "Service starts soon", countdownToMinute: 600)])
     try renderSnapshot("item-editor-countdown", width: 1080, height: 740) { ScheduleItemEditor(fusion: state.fusion, target: .edit(countdown)) }
 
+    // Phase 5 checks: tone controls, and a channel set to Speech.
+    AppTheme.apply(.dark)
+    try renderSnapshot("tone-controls", width: 320, height: 420) {
+        ToneControls(name: "Pulpit mic", settings: .constant(.speech)).padding(16).background(BroadcastColors.panelBg)
+    }
+    if let first = state.audio.channels.first {
+        let saved = state.audio.processing(for: first.source)
+        state.audio.setProcessing(.speech, for: first.source)
+        state.activeStudioTab = StudioTab.switcher.rawValue
+        try renderSnapshot("switcher-tone") { MainStudioView(appState: state) }
+        state.audio.setProcessing(saved, for: first.source)
+    }
+    AppTheme.apply(.sanctuary)
+
     // Presentation bar: everything on, faded to black, slides on Program, and a running timer.
     for theme in [AppTheme.dark, .light] {
         AppTheme.apply(theme)
