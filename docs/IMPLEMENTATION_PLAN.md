@@ -112,3 +112,17 @@ same interface; it needs a bundled model and isn't part of this phase.
 - Tested: spoken forms, number words, ranges, one-chapter books, false alarms,
   quotes, suggestion handling, captions. Not tested: a real microphone, because
   macOS asks for permission first. Quotes are matched against KJV only.
+
+### Phase 3: done
+
+- Import Songs (Settings → Songs & Files): OpenLyrics, SongSelect .usr and
+  lyrics .txt, plain text, EasyWorship 6/7 Songs.db + SongWords.db. Songs
+  already in the library aren't doubled.
+- Planning Center: personal access token, service type, upcoming plans; songs
+  use the library copy, then the plan's lyrics, then a placeholder; readings
+  become scripture items; headers are skipped.
+- Song use for CCLI: each song once per day as it goes live; CSV export for a
+  date range.
+- Not tested with real files from EasyWorship or SongSelect, or a real Planning
+  Center account: the formats follow their documentation (and OpenLP's
+  EasyWorship reader), with samples built in the tests.

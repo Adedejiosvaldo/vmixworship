@@ -138,6 +138,8 @@ public final class AppState: ObservableObject {
             }
 
         // Schedule edits are part of the setup, so save them like any other change.
+        // Songs that go live are remembered for the CCLI report (the real app only, not tests).
+        if fusion === FusionEngine.shared { SongUsageLog.shared.watch(fusion) }
         scheduleObserver = fusion.$schedule
             .dropFirst()
             .sink { [weak self] _ in

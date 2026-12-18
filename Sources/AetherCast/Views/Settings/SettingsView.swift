@@ -365,6 +365,38 @@ private struct LibrarySyncSettings: View {
                 Button("Export Song Library…") { Interchange.exportLibraryWithPanel() }
             }
         }
+        SettingsGroup(title: "Songs from other software",
+                      footnote: "OpenLyrics (.xml, from OpenLP and others), CCLI SongSelect (.usr or the lyrics .txt), plain text with Verse 1 / Chorus headings, or an EasyWorship 6 or 7 library: choose its Songs.db. Songs already in your library aren't added twice.") {
+            SettingsRow(label: "Import songs", detail: "One or more files, or a library") {
+                Button("Import Songs…") { SongImport.importWithPanel() }
+            }
+        }
+        SongUseSettings(log: SongUsageLog.shared)
+        PlanningCenterSettings(center: PlanningCenter.shared)
+    }
+}
+
+/// Which songs were used, for the CCLI report.
+private struct SongUseSettings: View {
+    @ObservedObject var log: SongUsageLog
+    @State private var start = Calendar.current.date(byAdding: .month, value: -6, to: Date()) ?? Date()
+    @State private var end = Date()
+
+    var body: some View {
+        SettingsGroup(title: "Song use for CCLI",
+                      footnote: "A song counts once per day, when it first goes live. Export a report for your CCLI copy reporting.") {
+            SettingsRow(label: "Record songs as they go live") {
+                Toggle("", isOn: $log.isRecording).toggleStyle(.switch).labelsHidden()
+            }
+            SettingsRow(label: "Report", detail: "\(log.report(from: start, to: end).count) songs in these dates") {
+                HStack {
+                    DatePicker("From", selection: $start, displayedComponents: .date).labelsHidden()
+                    Text("to").settingsNote()
+                    DatePicker("To", selection: $end, displayedComponents: .date).labelsHidden()
+                    Button("Export…") { log.exportWithPanel(from: start, to: end) }
+                }
+            }
+        }
     }
 }
 
