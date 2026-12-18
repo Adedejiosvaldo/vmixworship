@@ -168,6 +168,20 @@ struct TransitionColumn: View {
                             .accessibilityLabel(style.name.capitalized)
                             .accessibilityAddTraits(isOn ? .isSelected : [])
                     }
+                    let stingerOn = appState.transition.type == .stinger
+                    Button("STINGER") {
+                        if StingerClip.shared.isReady { appState.transition.type = .stinger }
+                        else { Task { await StingerClip.chooseWithPanel() } }
+                    }
+                    .buttonStyle(.consoleKey(lit: stingerOn ? Console.selected : nil, height: unit, fillsWidth: true))
+                    .help(StingerClip.shared.url.map { "Stinger: \($0.lastPathComponent). Right-click to change it." }
+                          ?? "Choose a stinger video to play over the change")
+                    .contextMenu {
+                        Button("Choose Stinger Video…") { Task { await StingerClip.chooseWithPanel() } }
+                        if StingerClip.shared.isReady { Button("Remove Stinger") { StingerClip.forget() } }
+                    }
+                    .accessibilityLabel("Stinger")
+                    .accessibilityAddTraits(stingerOn ? .isSelected : [])
                     Menu {
                         Picker("Rate", selection: $appState.transition.durationMs) {
                             ForEach(rates, id: \.self) { Text(seconds($0)).tag($0) }
@@ -272,6 +286,16 @@ public struct ProgramOutputView: View {
                                 InputRendererView(input: prv, appState: appState, isProgramBus: false)
                                     .scaleEffect(0.3 + 0.7 * p)
                                     .opacity(p)
+                            case .stinger where StingerClip.shared.isReady:
+                                // The clip, over whichever picture is showing at this point.
+                                ZStack {
+                                    if p >= StingerClip.shared.cutPoint {
+                                        InputRendererView(input: prv, appState: appState, isProgramBus: false)
+                                    }
+                                    if let frame = StingerClip.shared.frame(at: p) {
+                                        Image(decorative: frame, scale: 1).resizable()
+                                    }
+                                }
                             case .stinger:
                                 ZStack {
                                     InputRendererView(input: prv, appState: appState, isProgramBus: false)

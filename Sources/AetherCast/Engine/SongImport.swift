@@ -141,7 +141,10 @@ enum OpenLyrics {
         let authors = values("//*[local-name()='author']")
         let ccli = values("//*[local-name()='ccliNo']").first ?? ""
         let verses = (try? doc.nodes(forXPath: "//*[local-name()='verse']")) ?? []
-        var sections: [SongSection] = []
+        // Verses in order; a verse given in two languages (lang="en", lang="yo") becomes one
+        // two-language slide.
+        var order: [String] = []
+        var texts: [String: [String]] = [:]
         for case let verse as XMLElement in verses {
             let name = verse.attribute(forName: "name")?.stringValue ?? "v1"
             let lines = (try? verse.nodes(forXPath: ".//*[local-name()='lines']")) ?? []
@@ -160,8 +163,14 @@ enum OpenLyrics {
             let lyrics = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty }.joined(separator: "\n")
             guard !lyrics.isEmpty else { continue }
+            if texts[name] == nil { order.append(name) }
+            texts[name, default: []].append(lyrics)
+        }
+        let sections = order.map { name -> SongSection in
             let kind = sectionKind(name)
-            sections.append(SongSection(type: kind.0, number: kind.1, lyrics: lyrics))
+            let versions = texts[name] ?? []
+            let lyrics = versions.count > 1 ? versions[0] + "\n\(PresentationSlide.languageBreak)\n" + versions[1] : versions[0]
+            return SongSection(type: kind.0, number: kind.1, lyrics: lyrics)
         }
         return Song(title: title, author: authors.joined(separator: ", "), ccliNumber: ccli, sections: sections, updatedAt: Date())
     }

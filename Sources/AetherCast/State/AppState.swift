@@ -139,7 +139,10 @@ public final class AppState: ObservableObject {
 
         // Schedule edits are part of the setup, so save them like any other change.
         // Songs that go live are remembered for the CCLI report (the real app only, not tests).
-        if fusion === FusionEngine.shared { SongUsageLog.shared.watch(fusion) }
+        if fusion === FusionEngine.shared {
+            SongUsageLog.shared.watch(fusion)
+            StingerClip.restore()
+        }
         scheduleObserver = fusion.$schedule
             .dropFirst()
             .sink { [weak self] _ in
@@ -576,8 +579,10 @@ public final class AppState: ObservableObject {
         transition.isAutoRunning = true
         
         let start = tBarPosition // carry on from a half-pulled fader instead of jumping back
-        let steps = 30
-        let intervalNs = UInt64((transition.durationMs / Double(steps)) * 1_000_000)
+        // A stinger takes as long as its clip, one step per frame so none are skipped.
+        let duration = transition.type == .stinger ? (StingerClip.shared.durationMs ?? transition.durationMs) : transition.durationMs
+        let steps = transition.type == .stinger ? max(30, Int(duration / 1000 * 30)) : 30
+        let intervalNs = UInt64((duration / Double(steps)) * 1_000_000)
         
         transitionTask?.cancel()
         transitionTask = Task { @MainActor [weak self] in

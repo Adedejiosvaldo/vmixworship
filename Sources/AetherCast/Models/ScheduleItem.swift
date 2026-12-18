@@ -136,15 +136,58 @@ public struct PresentationSlide: Identifiable, Hashable, Sendable, Codable {
     public var textStyle: SlideTextStyle?
     /// When set, the slide shows a countdown of this many seconds from when it goes live.
     public var countdownSeconds: Int?
+    /// When set, the countdown runs to this time of day instead (minutes after midnight).
+    public var countdownToMinute: Int?
+
+    /// A line holding only this, inside a slide's words, starts the second language.
+    public static let languageBreak = "//"
+
+    /// The words, and the second language if there is one.
+    public var languages: (first: String, second: String?) {
+        Self.splitLanguages(bodyText)
+    }
+
+    /// Both languages as plain lines, for places with no room to style them (stage, lower third).
+    public var plainText: String {
+        let parts = languages
+        return parts.second.map { parts.first + "\n" + $0 } ?? parts.first
+    }
+
+    static func splitLanguages(_ text: String) -> (first: String, second: String?) {
+        let lines = text.components(separatedBy: "\n")
+        guard let index = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == languageBreak }) else {
+            return (text, nil)
+        }
+        let first = lines[..<index].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        let second = lines[(index + 1)...].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return (first, second.isEmpty ? nil : second)
+    }
+
+    /// Seconds left on a countdown slide that went live at `since` (nil: not counting yet).
+    public func countdownRemaining(since: Date?, now: Date = Date(), calendar: Calendar = .current) -> Int? {
+        if let minute = countdownToMinute {
+            let start = calendar.startOfDay(for: now)
+            var target = start.addingTimeInterval(TimeInterval(minute * 60))
+            // More than an hour past means tomorrow's: Saturday evening counts to Sunday morning,
+            // and a 00:15 countdown started at 23:50 counts to 00:15.
+            if now.timeIntervalSince(target) > 3600 { target = calendar.date(byAdding: .day, value: 1, to: target) ?? target }
+            return max(0, Int(target.timeIntervalSince(now).rounded(.up)))
+        }
+        guard let total = countdownSeconds else { return nil }
+        let elapsed = since.map { Int(now.timeIntervalSince($0)) } ?? 0
+        return max(0, total - elapsed)
+    }
+
+    public var isCountdown: Bool { countdownSeconds != nil || countdownToMinute != nil }
     
     /// Anything that needs a readable background behind it.
     public var hasWords: Bool {
-        countdownSeconds != nil || [bodyText, headerText ?? "", footerText ?? ""].contains { !$0.isEmpty }
+        isCountdown || [bodyText, headerText ?? "", footerText ?? ""].contains { !$0.isEmpty }
     }
 
     /// Imported pages and videos carry their content in the background, so they need no text.
     public var hasContent: Bool {
-        if !bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || countdownSeconds != nil { return true }
+        if !bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isCountdown { return true }
         switch background {
         case .document, .feature, .image, .video: return true
         default: return false
@@ -159,9 +202,11 @@ public struct PresentationSlide: Identifiable, Hashable, Sendable, Codable {
         footerText: String? = nil,
         background: SlideBackground? = nil,
         textStyle: SlideTextStyle? = nil,
-        countdownSeconds: Int? = nil
+        countdownSeconds: Int? = nil,
+        countdownToMinute: Int? = nil
     ) {
         self.id = id
+        self.countdownToMinute = countdownToMinute
         self.title = title
         self.bodyText = bodyText
         self.headerText = headerText
@@ -188,6 +233,9 @@ public struct ScheduleItem: Identifiable, Hashable, Sendable, Codable {
     public var activeSlideIndex: Int
     public var isLiveFOH: Bool // Active on physical sanctuary projector
     public var isLiveStreamOverlay: Bool // Active as the lower third overlay
+    /// Announcement loop: when set, the item moves to its next slide by itself every this many
+    /// seconds while it's live, starting again after the last.
+    public var autoAdvanceSeconds: Int?
 
     public init(
         id: UUID = UUID(),
@@ -267,6 +315,7 @@ public struct ScheduleItem: Identifiable, Hashable, Sendable, Codable {
 
     /// The inverse of `composedSections`: default-numbered slides are written without a label.
     public static func composedText(from slides: [PresentationSlide], prefix: String) -> String {
+        // (A second language stays in the words, after its "//" line.)
         var unnamed = 0
         return slides.map { slide in
             let body = slide.bodyText.trimmingCharacters(in: .whitespacesAndNewlines)

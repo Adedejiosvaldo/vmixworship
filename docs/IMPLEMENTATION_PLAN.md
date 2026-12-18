@@ -126,3 +126,17 @@ same interface; it needs a bundled model and isn't part of this phase.
 - Not tested with real files from EasyWorship or SongSelect, or a real Planning
   Center account: the formats follow their documentation (and OpenLP's
   EasyWorship reader), with samples built in the tests.
+
+### Phase 4: done
+
+- Two languages: a line holding only // starts the second language. It shows
+  smaller, in italics, under the first on the projector; both appear on the
+  stream lower third and the stage. OpenLyrics files with two languages import
+  this way. The Windows app shows the // line as text until it's updated.
+- Announcement loop: "Play slides by themselves, then start again" in the item
+  editor; uses the existing flyer loop, so it stops when anything else goes live.
+- Countdowns to a clock time (Add → Countdown → To the Next Half Hour, or
+  change it in the editor). More than an hour past means tomorrow's.
+- Stinger: STINGER key in the Switcher; right-click to choose the video. It
+  plays over the change and the picture switches halfway; Auto takes the clip's
+  length. Without a clip it stays a wipe. The clip's own sound isn't played.

@@ -398,6 +398,9 @@ final class CompositorEngine: @unchecked Sendable {
                 .concatenating(CGAffineTransform(translationX: size.width / 2, y: size.height / 2)))
             return faded(incoming, p).composited(over: a).cropped(to: bounds)
         case .stinger:
+            if let clip = StingerClip.shared.composite(outgoing: a, incoming: b, progress: p, size: size) {
+                return clip.cropped(to: bounds)
+            }
             let w = size.width * p
             let wiped = b.cropped(to: CGRect(x: 0, y: 0, width: w, height: size.height)).composited(over: a)
             let bar = CIImage(color: .white).cropped(to: CGRect(x: w - size.width * 0.004, y: 0, width: size.width * 0.008, height: size.height))

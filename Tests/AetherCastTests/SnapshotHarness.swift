@@ -241,6 +241,18 @@ func testSnapshotHarness() throws {
     finder.clearSuggestions()
     AppTheme.apply(.sanctuary)
 
+    // Phase 4 checks: a two-language slide, the item editor's loop and countdown, the stinger key.
+    try renderSnapshot("two-languages", width: 1280, height: 720) {
+        SlideCanvas(slide: PresentationSlide(title: "Verse 1", bodyText: "Amazing grace, how sweet the sound\nThat saved a wretch like me\n//\nOore ofe, bi ohun re ti dun to\nTo gba eni bi emi la"), itemType: .song)
+    }
+    var notices = ScheduleItem(title: "Notices", subtitle: "", type: .media, slides: [
+        PresentationSlide(title: "Slide 1", bodyText: "Welcome"), PresentationSlide(title: "Slide 2", bodyText: "Picnic next week")])
+    notices.autoAdvanceSeconds = 8
+    try renderSnapshot("item-editor-loop", width: 1080, height: 740) { ScheduleItemEditor(fusion: state.fusion, target: .edit(notices)) }
+    let countdown = ScheduleItem(title: "Countdown to 10:00", subtitle: "Countdown", type: .countdown,
+                                 slides: [PresentationSlide(title: "Countdown", bodyText: "Service starts soon", countdownToMinute: 600)])
+    try renderSnapshot("item-editor-countdown", width: 1080, height: 740) { ScheduleItemEditor(fusion: state.fusion, target: .edit(countdown)) }
+
     // Presentation bar: everything on, faded to black, slides on Program, and a running timer.
     for theme in [AppTheme.dark, .light] {
         AppTheme.apply(theme)

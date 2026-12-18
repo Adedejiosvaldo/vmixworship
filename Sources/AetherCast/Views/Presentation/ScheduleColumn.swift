@@ -347,7 +347,8 @@ struct ScheduleItemEditor: View {
                 .font(AetherType.content(24, .semibold))
                 .foregroundColor(BroadcastColors.textPrimary)
             Picker("Kind", selection: $item.type) {
-                ForEach(ScheduleItemType.creatable) { Text($0.shortName).tag($0) }
+                // Kinds made another way (countdowns, cues) still show their own name.
+                ForEach(ScheduleItemType.creatable.contains(item.type) ? ScheduleItemType.creatable : ScheduleItemType.creatable + [item.type]) { Text($0.shortName).tag($0) }
             }
             .fixedSize()
             .help("What kind of item this is (sets its icon and default look)")
@@ -391,6 +392,7 @@ struct ScheduleItemEditor: View {
                                 Text("Type or paste the words here.")
                                 Text("Leave a blank line to start a new slide.")
                                 Text("[Chorus]  on its own line names the slide.")
+                                Text("//  on its own line starts a second language.")
                             }
                             .font(AetherType.content(17))
                             .foregroundColor(BroadcastColors.textMuted)
@@ -523,9 +525,63 @@ struct ScheduleItemEditor: View {
             }
             TextField("Footer on every slide, e.g. author · CCLI 1234567", text: $footer)
                 .textFieldStyle(.roundedBorder)
+            if item.slides.count > 1 || item.type == .media {
+                // Announcements before the service: move on by themselves and start again after the last.
+                HStack(spacing: 10) {
+                    Toggle("Play slides by themselves, then start again", isOn: Binding(
+                        get: { item.autoAdvanceSeconds != nil },
+                        set: { item.autoAdvanceSeconds = $0 ? (item.autoAdvanceSeconds ?? 8) : nil }))
+                        .toggleStyle(.checkbox)
+                    if let seconds = item.autoAdvanceSeconds {
+                        Stepper("Every \(seconds) seconds", value: Binding(
+                            get: { seconds }, set: { item.autoAdvanceSeconds = $0 }), in: 3...120)
+                            .fixedSize()
+                    }
+                }
+                .font(AetherType.ui(13))
+            }
+            if item.type == .countdown, var first = item.slides.first {
+                HStack(spacing: 10) {
+                    Picker("", selection: Binding(
+                        get: { first.countdownToMinute != nil },
+                        set: { toTime in
+                            first.countdownToMinute = toTime ? Self.nextHalfHour() : nil
+                            first.countdownSeconds = toTime ? nil : (first.countdownSeconds ?? 300)
+                            item.slides[0] = first
+                        })) {
+                        Text("Count down a length of time").tag(false)
+                        Text("Count down to a time").tag(true)
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    if let minute = first.countdownToMinute {
+                        DatePicker("", selection: Binding(
+                            get: { Calendar.current.startOfDay(for: Date()).addingTimeInterval(TimeInterval(minute * 60)) },
+                            set: { date in
+                                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+                                first.countdownToMinute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+                                item.slides[0] = first
+                            }), displayedComponents: .hourAndMinute)
+                            .labelsHidden()
+                    } else if let seconds = first.countdownSeconds {
+                        Stepper("\(seconds / 60) minutes", value: Binding(
+                            get: { seconds / 60 },
+                            set: { first.countdownSeconds = $0 * 60; item.slides[0] = first }), in: 1...120)
+                            .fixedSize()
+                    }
+                }
+                .font(AetherType.ui(13))
+            }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 14)
+    }
+
+    /// The next :00 or :30, as minutes after midnight.
+    static func nextHalfHour(after now: Date = Date()) -> Int {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: now)
+        let minutes = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+        return ((minutes / 30) + 1) * 30 % (24 * 60)
     }
 
     private func pasteClipboardIntoWords() {
@@ -877,6 +933,8 @@ extension ScheduleColumn {
             ForEach([1, 2, 3, 5, 10, 15], id: \.self) { minutes in
                 Button("\(minutes) minute\(minutes == 1 ? "" : "s")") { addCountdown(minutes: minutes) }
             }
+            Divider()
+            Button("To the Next Half Hour") { addCountdownToTime(ScheduleItemEditor.nextHalfHour()) }
         }
     }
 
@@ -902,6 +960,14 @@ extension ScheduleColumn {
         ))
     }
     
+    fileprivate func addCountdownToTime(_ minute: Int) {
+        let time = String(format: "%d:%02d", minute / 60, minute % 60)
+        fusion.addItem(ScheduleItem(
+            title: "Countdown to \(time)", subtitle: "Countdown", type: .countdown,
+            slides: [PresentationSlide(title: "Countdown", bodyText: "Service starts soon", countdownToMinute: minute)]
+        ))
+    }
+
     fileprivate func addCountdown(minutes: Int) {
         fusion.addItem(ScheduleItem(
             title: "Countdown \(minutes):00", subtitle: "Countdown", type: .countdown,

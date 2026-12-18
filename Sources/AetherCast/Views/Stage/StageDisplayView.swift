@@ -113,7 +113,7 @@ public struct StageDisplayView: View {
                                 
                                 Spacer()
                                 
-                                Text(appState.fusion.activeSlide?.bodyText ?? "No presentation slide currently live")
+                                Text(appState.fusion.activeSlide?.plainText ?? "No presentation slide currently live")
                                     .font(.system(size: min(30, geo.size.height * 0.11), weight: .bold))
                                     .multilineTextAlignment(.center)
                                     .foregroundColor(.white)
@@ -144,7 +144,7 @@ public struct StageDisplayView: View {
                                 
                                 Spacer()
                                 
-                                Text(appState.fusion.activeItem?.nextSlide?.bodyText ?? "(End of current item)")
+                                Text(appState.fusion.activeItem?.nextSlide?.plainText ?? "(End of current item)")
                                     .font(.system(size: min(18, geo.size.height * 0.07), weight: .medium))
                                     .multilineTextAlignment(.center)
                                     .foregroundColor(OutputColors.textSecondary)
