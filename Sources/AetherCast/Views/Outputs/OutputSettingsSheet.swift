@@ -308,7 +308,7 @@ public struct OutputSettingsSheet: View {
                             .foregroundColor(BroadcastColors.textPrimary)
                     }
                     
-                    Text("Destination: \(appState.broadcast.streamPlatform.rawValue)")
+                    Text("Destinations: \(appState.broadcast.readyDestinations.map(\.name).joined(separator: ", ").isEmpty ? "none set up" : appState.broadcast.readyDestinations.map(\.name).joined(separator: ", "))")
                         .font(.system(size: 11))
                         .foregroundColor(BroadcastColors.textSecondary)
                     

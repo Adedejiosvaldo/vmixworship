@@ -212,6 +212,21 @@ func testSnapshotHarness() throws {
         }
     }
 
+    // Phase 1 checks: the stage screen alone, and streaming with two destinations.
+    try renderSnapshot("stage-output", width: 1280, height: 720) { StageDisplayView(appState: state, isOutput: true) }
+    let savedDestinations = state.broadcast.destinations
+    state.broadcast.destinations = [
+        StreamDestination(name: "YouTube", platform: .youtube, streamKey: "abcd-1234"),
+        StreamDestination(name: "Facebook", platform: .facebook, streamKey: ""),
+        StreamDestination(name: "Studio SRT", platform: .customRTMP, serverURL: "srt://192.168.1.40:9000?streamid=church")
+    ]
+    state.settingsSection = .streaming
+    state.activeStudioTab = StudioTab.settings.rawValue
+    AppTheme.apply(.dark)
+    try renderSnapshot("settings-streaming-destinations", height: 1100) { MainStudioView(appState: state) }
+    state.broadcast.destinations = savedDestinations
+    AppTheme.apply(.sanctuary)
+
     // Presentation bar: everything on, faded to black, slides on Program, and a running timer.
     for theme in [AppTheme.dark, .light] {
         AppTheme.apply(theme)

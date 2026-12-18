@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import Network
 import AppKit
 import CoreImage
@@ -30,6 +31,88 @@ public struct LinkResponse: Sendable {
     }
 }
 
+public struct PairedDevice: Codable, Hashable, Identifiable, Sendable {
+    public var id: String { token }
+    public var name: String
+    var token: String
+    public var pairedAt: Date
+}
+
+// MARK: - Access
+
+/// Who may use the remote: paired devices by token, others by PIN, with lockouts so a
+/// short PIN can't be guessed, and no requests from other websites. Used only on the server queue.
+struct LinkGuard {
+    enum Decision: Equatable { case allowed, wrongCredentials, lockedOut(seconds: Int), foreignSite }
+
+    /// Wrong PINs one address may send before it's locked out, and for how long.
+    static let perAddressLimit = 5
+    /// Wrong PINs from everyone together before PINs are refused for a while.
+    static let overallLimit = 20
+    static let lockout: TimeInterval = 600
+    static let overallLockout: TimeInterval = 300
+    static let window: TimeInterval = 600
+
+    var pin = ""
+    var tokens: Set<String> = []
+    private var failures: [String: [Date]] = [:]
+    private var allFailures: [Date] = []
+    private var lockedUntil: [String: Date] = [:]
+    private var pinsLockedUntil: Date?
+
+    /// Requests from a page on another site carry its Origin; this server's own page and
+    /// apps like Companion either send none or this host's.
+    static func isForeign(origin: String?, host: String?) -> Bool {
+        guard let origin, !origin.isEmpty, origin != "null" else { return origin == "null" }
+        guard let host, let url = URL(string: origin), let originHost = url.host else { return true }
+        let port = url.port.map { ":\($0)" } ?? ""
+        return (originHost + port).lowercased() != host.lowercased()
+    }
+
+    mutating func check(pin given: String?, token: String?, address: String, origin: String?, host: String?,
+                        now: Date = Date()) -> Decision {
+        if Self.isForeign(origin: origin, host: host) { return .foreignSite }
+        if let token, !token.isEmpty, tokens.contains(token) { return .allowed }
+        if let until = lockedUntil[address], until > now { return .lockedOut(seconds: Int(until.timeIntervalSince(now).rounded(.up))) }
+        if let until = pinsLockedUntil, until > now { return .lockedOut(seconds: Int(until.timeIntervalSince(now).rounded(.up))) }
+        if !pin.isEmpty, let given, Self.equal(given, pin) {
+            failures[address] = nil
+            return .allowed
+        }
+        guard (given ?? "").isEmpty == false || (token ?? "").isEmpty == false else { return .wrongCredentials }
+        // Count the wrong guess.
+        let recent = (failures[address] ?? []).filter { now.timeIntervalSince($0) < Self.window } + [now]
+        failures[address] = recent
+        allFailures = allFailures.filter { now.timeIntervalSince($0) < Self.window } + [now]
+        if recent.count >= Self.perAddressLimit {
+            lockedUntil[address] = now.addingTimeInterval(Self.lockout)
+            failures[address] = nil
+        }
+        if allFailures.count >= Self.overallLimit {
+            pinsLockedUntil = now.addingTimeInterval(Self.overallLockout)
+            allFailures.removeAll()
+        }
+        return .wrongCredentials
+    }
+
+    /// Compares without stopping at the first difference, so timing doesn't reveal the PIN.
+    static func equal(_ a: String, _ b: String) -> Bool {
+        let x = Array(a.utf8), y = Array(b.utf8)
+        guard x.count == y.count else { return false }
+        return zip(x, y).reduce(0) { $0 | ($1.0 ^ $1.1) } == 0
+    }
+
+    static func newToken() -> String {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        return bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func newPin() -> String {
+        String(format: "%06d", Int.random(in: 0...999_999))
+    }
+}
+
 // MARK: - HTTP server
 
 /// A small HTTP/1.1 server with Server-Sent Events. All networking runs on `queue`;
@@ -39,17 +122,20 @@ final class LinkHTTPServer: @unchecked Sendable {
     private var listener: NWListener?
     private var sseClients: [ObjectIdentifier: NWConnection] = [:]
     private var latestState = "{}"
-    private var pin = ""
+    private var guardrail = LinkGuard()
     private var pingTimer: DispatchSourceTimer?
+    /// Called on the main actor when a device pairs, with its name and token.
+    var onPair: (@Sendable (String, String) -> Void)?
     var handler: (@Sendable (LinkRequest) async -> LinkResponse)?
     var remotePage = Data()
     var info: [String: String] = [:]
 
-    func start(port: UInt16, pin: String, serviceName: String, txt: [String: String],
+    func start(port: UInt16, pin: String, tokens: Set<String>, serviceName: String, txt: [String: String],
                onState: @escaping @Sendable (Bool, String?) -> Void) {
         queue.async { [self] in
             stopLocked()
-            self.pin = pin
+            guardrail.pin = pin
+            guardrail.tokens = tokens
             guard let nwPort = NWEndpoint.Port(rawValue: port) else { onState(false, "That port number isn't valid."); return }
             do {
                 let params = NWParameters.tcp
@@ -85,7 +171,8 @@ final class LinkHTTPServer: @unchecked Sendable {
         pingTimer = nil
     }
 
-    func setPin(_ pin: String) { queue.async { [self] in self.pin = pin } }
+    func setPin(_ pin: String) { queue.async { [self] in guardrail.pin = pin } }
+    func setTokens(_ tokens: Set<String>) { queue.async { [self] in guardrail.tokens = tokens } }
 
     /// Sends the state to every connected remote if it changed.
     func publish(state: String) {
@@ -113,6 +200,11 @@ final class LinkHTTPServer: @unchecked Sendable {
     private func accept(_ conn: NWConnection) {
         conn.start(queue: queue)
         receive(conn, buffer: Data())
+    }
+
+    private static func address(of conn: NWConnection) -> String {
+        if case .hostPort(let host, _) = conn.endpoint { return "\(host)" }
+        return "\(conn.endpoint)"
     }
 
     private func receive(_ conn: NWConnection, buffer: Data) {
@@ -152,13 +244,9 @@ final class LinkHTTPServer: @unchecked Sendable {
                            query: query, headers: headers, body: data[bodyStart..<(bodyStart + length)])
     }
 
-    private func authorized(_ req: LinkRequest) -> Bool {
-        guard !pin.isEmpty else { return false }
-        return (req.query["pin"] ?? req.headers["x-aethercast-pin"] ?? "") == pin
-    }
-
     private func route(_ req: LinkRequest, _ conn: NWConnection) {
-        if req.method == "OPTIONS" { return send(LinkResponse(status: 204, contentType: "text/plain", body: Data()), conn) }
+        // No cross-site access: other websites can't call this, even with a guessed PIN.
+        if req.method == "OPTIONS" { return send(.error("Not allowed", status: 403), conn) }
         switch req.path {
         case "/", "/remote":
             return send(LinkResponse(status: 200, contentType: "text/html; charset=utf-8", body: remotePage), conn)
@@ -169,12 +257,31 @@ final class LinkHTTPServer: @unchecked Sendable {
         default: break
         }
         guard req.path.hasPrefix("/api/") else { return send(.error("Not found", status: 404), conn) }
-        guard authorized(req) else { return send(.error("Wrong or missing PIN", status: 401), conn) }
+        let decision = guardrail.check(pin: req.query["pin"] ?? req.headers["x-aethercast-pin"],
+                                       token: req.query["token"] ?? req.headers["x-aethercast-token"],
+                                       address: Self.address(of: conn), origin: req.headers["origin"], host: req.headers["host"])
+        switch decision {
+        case .allowed: break
+        case .foreignSite: return send(.error("Requests from other websites aren't allowed", status: 403), conn)
+        case .lockedOut(let seconds):
+            return send(.error("Too many wrong PINs. Try again in \(max(1, seconds / 60 + (seconds % 60 > 0 ? 1 : 0))) minutes.", status: 429), conn)
+        case .wrongCredentials: return send(.error("Wrong or missing PIN", status: 401), conn)
+        }
         switch req.path {
+        case "/api/pair":
+            // Swap the PIN for a long token this device keeps.
+            guard req.method == "POST" else { return send(.error("Use POST", status: 400), conn) }
+            let token = LinkGuard.newToken()
+            guardrail.tokens.insert(token)
+            let body = (try? JSONSerialization.jsonObject(with: req.body)) as? [String: Any]
+            let name = (body?["name"] as? String).map { String($0.prefix(60)) } ?? "Phone"
+            let onPair = self.onPair
+            Task { @MainActor in onPair?(name, token) }
+            return send(.json(["ok": true, "token": token]), conn)
         case "/api/state":
             send(LinkResponse(status: 200, contentType: "application/json", body: Data(latestState.utf8)), conn)
         case "/api/events":
-            let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\nAccess-Control-Allow-Origin: *\r\n\r\n"
+            let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n"
             conn.send(content: Data((head + "event: state\ndata: \(latestState)\n\n").utf8), completion: .contentProcessed { _ in })
             let id = ObjectIdentifier(conn)
             sseClients[id] = conn
@@ -195,12 +302,12 @@ final class LinkHTTPServer: @unchecked Sendable {
     }
 
     private func send(_ response: LinkResponse, _ conn: NWConnection) {
-        let reason = [200: "OK", 204: "No Content", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found",
-                      422: "Unprocessable Entity", 503: "Service Unavailable"][response.status] ?? "OK"
+        let reason = [200: "OK", 204: "No Content", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found",
+                      422: "Unprocessable Entity", 429: "Too Many Requests", 503: "Service Unavailable"][response.status] ?? "OK"
         var head = "HTTP/1.1 \(response.status) \(reason)\r\n"
         head += "Content-Type: \(response.contentType)\r\nContent-Length: \(response.body.count)\r\n"
-        head += "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: content-type, x-aethercast-pin\r\n"
-        head += "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
+        head += "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\n"
+        head += "Cache-Control: no-cache\r\nConnection: close\r\n\r\n"
         var data = Data(head.utf8)
         data.append(response.body)
         conn.send(content: data, completion: .contentProcessed { _ in conn.cancel() })
@@ -237,6 +344,8 @@ public final class AetherLink: ObservableObject {
     @Published public private(set) var followConnected = false
     @Published public private(set) var followStatus = ""
     @Published public private(set) var leadName = ""
+    /// Phones and tablets that have paired, by name. Each holds its own token.
+    @Published public private(set) var pairedDevices: [PairedDevice] = []
 
     private let server = LinkHTTPServer()
     private var publishTask: Task<Void, Never>?
@@ -252,7 +361,11 @@ public final class AetherLink: ObservableObject {
     private init() {
         enabled = defaults.bool(forKey: "linkEnabled")
         port = defaults.object(forKey: "linkPort") as? Int ?? 7420
-        pin = defaults.string(forKey: "linkPin") ?? String(Int.random(in: 1000...9999))
+        pin = defaults.string(forKey: "linkPin") ?? LinkGuard.newPin()
+        if let data = defaults.data(forKey: "linkPairedDevices"),
+           let saved = try? JSONDecoder().decode([PairedDevice].self, from: data) {
+            pairedDevices = saved
+        }
         deskName = defaults.string(forKey: "linkName") ?? ""
         leadURL = defaults.string(forKey: "linkLeadURL") ?? ""
         leadPin = defaults.string(forKey: "linkLeadPin") ?? ""
@@ -269,6 +382,9 @@ public final class AetherLink: ObservableObject {
         guard !started else { return }
         started = true
         server.remotePage = Self.loadRemotePage()
+        server.onPair = { name, token in
+            Task { @MainActor in AetherLink.shared.addPairedDevice(name: name, token: token) }
+        }
         server.handler = { [weak self] request in
             guard let self else { return .error("Not ready", status: 503) }
             return await self.handle(request)
@@ -294,7 +410,8 @@ public final class AetherLink: ObservableObject {
         server.info = ["app": "AetherCast Studio", "platform": "macos", "version": version, "name": displayName]
         let txt = ["name": displayName, "platform": "macos", "version": version, "api": "1",
                    "ip": addresses.first ?? "", "port": String(port)]
-        server.start(port: UInt16(clamping: port), pin: pin, serviceName: displayName, txt: txt) { ok, error in
+        server.start(port: UInt16(clamping: port), pin: pin, tokens: Set(pairedDevices.map(\.token)),
+                     serviceName: displayName, txt: txt) { ok, error in
             Task { @MainActor in
                 AetherLink.shared.running = ok
                 AetherLink.shared.errorText = error
@@ -303,8 +420,24 @@ public final class AetherLink: ObservableObject {
     }
 
     public func newPin() {
-        pin = String(Int.random(in: 1000...9999))
+        pin = LinkGuard.newPin()
         server.setPin(pin)
+    }
+
+    func addPairedDevice(name: String, token: String) {
+        pairedDevices.append(PairedDevice(name: name, token: token, pairedAt: Date()))
+        savePairedDevices()
+    }
+
+    /// Phones have to enter the PIN again.
+    public func forgetPairedDevices() {
+        pairedDevices.removeAll()
+        savePairedDevices()
+    }
+
+    private func savePairedDevices() {
+        if let data = try? JSONEncoder().encode(pairedDevices) { defaults.set(data, forKey: "linkPairedDevices") }
+        server.setTokens(Set(pairedDevices.map(\.token)))
     }
 
     public var remoteURLs: [String] {
@@ -418,7 +551,7 @@ public final class AetherLink: ObservableObject {
                 "timer": ["title": timer.title, "running": timer.isRunning, "countDown": timer.isCountDown,
                           "seconds": timer.remainingSeconds, "durationSeconds": timer.targetSeconds] as [String: Any],
             ] as [String: Any],
-            "output": ["recording": app.broadcast.isRecording, "streaming": app.broadcast.isStreaming],
+            "output": ["recording": app.broadcast.isRecording, "streaming": app.broadcast.isStreaming, "reconnecting": app.broadcast.isReconnecting],
         ]
     }
 
@@ -591,9 +724,9 @@ public final class AetherLink: ObservableObject {
         case "record.stop":
             if app.broadcast.isRecording { app.broadcast.toggleRecording() }
         case "stream.start":
-            if !app.broadcast.isStreaming { app.broadcast.toggleStreaming() }
+            if !app.broadcast.isStreamOn { app.broadcast.toggleStreaming() }
         case "stream.stop":
-            if app.broadcast.isStreaming { app.broadcast.toggleStreaming() }
+            if app.broadcast.isStreamOn { app.broadcast.toggleStreaming() }
         default:
             throw CommandError(message: "Unknown command “\(cmd)”", unknown: true)
         }

@@ -6,6 +6,7 @@ import SwiftUI
 import VideoToolbox
 import HaishinKit
 import RTMPHaishinKit
+import SRTHaishinKit
 
 // MARK: - Off-screen rendering flag
 
@@ -54,17 +55,34 @@ public final class BroadcastEngine: ObservableObject {
     @Published public var selectedResolution: VideoResolution { didSet { save(selectedResolution.rawValue, "resolution") } }
     @Published public var targetFps: Int { didSet { save(targetFps, "fps") } }
     @Published public var targetBitrateKbps: Int { didSet { save(targetBitrateKbps, "bitrate") } }
-    @Published public var streamPlatform: StreamPlatform { didSet { save(streamPlatform.rawValue, "platform") } }
-    @Published public var serverURL: String { didSet { save(serverURL, "serverURL") } }
-    /// Stored in the app's preferences (not the keychain) so ad-hoc signed builds don't trigger
-    /// a keychain password prompt on every rebuild.
-    @Published public var streamKey: String { didSet { save(streamKey, "streamKey") } }
+    /// Where the stream goes; every enabled destination gets the same Program at once. Stored in
+    /// the app's preferences (not the keychain) so ad-hoc signed builds don't prompt on every rebuild.
+    @Published public var destinations: [StreamDestination] { didSet { saveDestinations() } }
+    /// One per destination while the stream is on.
+    @Published public private(set) var sessions: [StreamSession] = []
+    /// The stream is on, but at least one destination is waiting to reconnect.
+    @Published public private(set) var isReconnecting = false
+    /// The operator pressed Stream and hasn't stopped it.
+    private var wantsStream = false
+    private var sessionWatch: AnyCancellable?
     @Published public var recordingFolder: URL? { didSet { save(recordingFolder?.path, "recordingFolder") } }
 
     public static let supportedFrameRates = [24, 25, 30]
 
-    public var canStream: Bool {
-        !serverURL.trimmingCharacters(in: .whitespaces).isEmpty && !streamKey.trimmingCharacters(in: .whitespaces).isEmpty
+    public var canStream: Bool { !readyDestinations.isEmpty }
+    /// Stream was pressed and not stopped, whatever each destination is doing.
+    public var isStreamOn: Bool { wantsStream }
+    public var readyDestinations: [StreamDestination] { destinations.filter { $0.isEnabled && $0.isComplete } }
+
+    /// For the top bar: "On Air 00:10:02", or what's wrong while reconnecting.
+    public var streamButtonTitle: String {
+        if isConnectingStream { return "Connecting…" }
+        if isReconnecting {
+            let waiting = sessions.filter { if case .reconnecting = $0.state { return true } else { return false } }
+            let live = sessions.filter { $0.state == .live }
+            return live.isEmpty ? "Reconnecting…" : "On Air, \(waiting.count) reconnecting"
+        }
+        return isStreaming ? "On Air \(formattedStreamTime)" : "Stream"
     }
 
     public var formattedStreamTime: String { Self.format(streamDurationSeconds) }
@@ -76,7 +94,10 @@ public final class BroadcastEngine: ObservableObject {
     /// Program is sent as an NDI source while this is on (Settings → Displays).
     @Published public private(set) var isNDIOutputRunning = false
     private var recorder: ProgramRecorder? { didSet { sinks.set(recorder: recorder) } }
-    private var streamer: LiveStreamer? { didSet { sinks.set(streamer: streamer) } }
+    /// Tests swap in a fake connection.
+    var makeTransport: (StreamProtocol) -> any StreamTransport = { kind in
+        kind == .srt ? SRTTransport() : RTMPTransport()
+    }
     /// Thread-safe view of the active outputs for the compositor and audio threads.
     private let sinks = OutputSinks()
     private var clockTask: Task<Void, Never>?
@@ -90,10 +111,7 @@ public final class BroadcastEngine: ObservableObject {
         targetFps = Self.supportedFrameRates.contains(fps) ? fps : 30
         let bitrate = d.integer(forKey: "broadcast.bitrate")
         targetBitrateKbps = bitrate > 0 ? bitrate : 6000
-        let platform = StreamPlatform(rawValue: d.string(forKey: "broadcast.platform") ?? "") ?? .youtube
-        streamPlatform = platform
-        serverURL = d.string(forKey: "broadcast.serverURL") ?? platform.defaultServerURL
-        streamKey = d.string(forKey: "broadcast.streamKey") ?? ""
+        destinations = Self.loadDestinations(d)
         recordingFolder = d.string(forKey: "broadcast.recordingFolder").map { URL(fileURLWithPath: $0) }
         startClock()
         ndiObserver = OutputRoutingManager.shared.$isNDIOutputActive
@@ -178,7 +196,7 @@ public final class BroadcastEngine: ObservableObject {
     // MARK: Streaming
 
     public func toggleStreaming() {
-        if isStreaming || isConnectingStream {
+        if wantsStream {
             stopStreaming()
         } else {
             startStreaming()
@@ -186,43 +204,91 @@ public final class BroadcastEngine: ObservableObject {
     }
 
     private func startStreaming() {
-        guard canStream else {
-            lastError = "Add your server URL and stream key in Settings → Streaming before going live."
+        let ready = readyDestinations
+        guard !ready.isEmpty else {
+            lastError = destinations.isEmpty
+                ? "Add where to stream in Settings → Streaming before going live."
+                : "Finish setting up a destination in Settings → Streaming before going live."
             return
         }
-        let streamer = LiveStreamer()
-        self.streamer = streamer
-        isConnectingStream = true
-        let url = serverURL.trimmingCharacters(in: .whitespaces)
-        let key = streamKey.trimmingCharacters(in: .whitespaces)
-        let size = outputSize
-        let fps = targetFps
-        let bitrate = targetBitrateKbps
-        Task {
-            do {
-                try await streamer.start(url: url, key: key, size: size, fps: fps, bitrateKbps: bitrate)
-                guard self.streamer === streamer else { return } // stopped while connecting
-                self.isConnectingStream = false
-                self.isStreaming = true
-                self.streamDurationSeconds = 0
-                self.updatePipeline()
-            } catch {
-                guard self.streamer === streamer else { return }
-                self.streamer = nil
-                self.isConnectingStream = false
-                self.lastError = "Couldn't go live: \(Self.describe(error)). Check the server URL and stream key."
-                await streamer.stop()
-            }
+        let sinks = self.sinks
+        let settings = StreamSettings(size: outputSize, fps: targetFps, bitrateKbps: targetBitrateKbps)
+        sessions = ready.map { destination in
+            StreamSession(destination: destination, makeTransport: makeTransport,
+                          attach: { sinks.add(streamer: $0) }, detach: { sinks.remove(streamer: $0) })
         }
+        wantsStream = true
+        streamDurationSeconds = 0
+        sessionWatch = Publishers.MergeMany(sessions.map { $0.$state.map { _ in () } })
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.sessionsChanged() }
+        sessions.forEach { $0.start(settings) }
+        sessionsChanged()
+        updatePipeline()
     }
 
     private func stopStreaming() {
-        let stopping = streamer
-        streamer = nil
-        isStreaming = false
-        isConnectingStream = false
+        wantsStream = false
+        sessions.forEach { $0.stop() }
+        sessionsChanged()
         updatePipeline()
-        Task { await stopping?.stop() }
+    }
+
+    /// Works out the overall state from each destination's.
+    private func sessionsChanged() {
+        guard wantsStream else {
+            isStreaming = false
+            isConnectingStream = false
+            isReconnecting = false
+            return
+        }
+        let states = sessions.map(\.state)
+        let failures = sessions.compactMap { session -> String? in
+            if case .failed(let message) = session.state { return "\(session.destination.name): \(message)" }
+            return nil
+        }
+        if failures.count == sessions.count {
+            // Nothing connected: stop, and say why.
+            wantsStream = false
+            sessionWatch = nil
+            isStreaming = false
+            isConnectingStream = false
+            isReconnecting = false
+            lastError = "Couldn't go live. " + failures.joined(separator: " ") + " Check the server address and stream key."
+            updatePipeline()
+            return
+        }
+        if !failures.isEmpty, failures.count != reportedFailures {
+            lastError = "Some destinations aren't live. " + failures.joined(separator: " ")
+        }
+        reportedFailures = failures.count
+        let live = states.contains(.live)
+        let reconnecting = states.contains { if case .reconnecting = $0 { return true } else { return false } }
+        isConnectingStream = !live && !reconnecting && states.contains(.connecting)
+        isStreaming = !isConnectingStream
+        isReconnecting = reconnecting
+        updatePipeline()
+    }
+    private var reportedFailures = 0
+
+    static func loadDestinationsForTesting(_ d: UserDefaults) -> [StreamDestination] { loadDestinations(d) }
+
+    private static func loadDestinations(_ d: UserDefaults) -> [StreamDestination] {
+        if let data = d.data(forKey: "broadcast.destinations"),
+           let saved = try? JSONDecoder().decode([StreamDestination].self, from: data) {
+            return saved
+        }
+        // Settings from before destinations: one platform, server and key.
+        let platform = StreamPlatform(rawValue: d.string(forKey: "broadcast.platform") ?? "") ?? .youtube
+        let server = d.string(forKey: "broadcast.serverURL") ?? platform.defaultServerURL
+        let key = d.string(forKey: "broadcast.streamKey") ?? ""
+        guard !key.isEmpty || d.string(forKey: "broadcast.serverURL") != nil else { return [] }
+        return [StreamDestination(platform: platform, serverURL: server, streamKey: key)]
+    }
+
+    private func saveDestinations() {
+        if let data = try? JSONEncoder().encode(destinations) { defaults.set(data, forKey: "broadcast.destinations") }
+        for destination in destinations { sessions.first { $0.id == destination.id }?.update(destination) }
     }
 
     // MARK: Pipeline
@@ -239,7 +305,7 @@ public final class BroadcastEngine: ObservableObject {
             sinks.set(ndi: wantsNDI ? NDISender(name: routing.ndiChannelName, fps: targetFps) : nil)
             isNDIOutputRunning = wantsNDI
         }
-        let active = isRecording || isStreaming || isNDIOutputRunning
+        let active = isRecording || wantsStream || isNDIOutputRunning
         if active, compositor == nil {
             let compositor = ProgramCompositor(appState: AppState.shared, size: outputSize, fps: targetFps)
             let sinks = self.sinks
@@ -289,7 +355,7 @@ public final class BroadcastEngine: ObservableObject {
         String(format: "%02d:%02d:%02d", seconds / 3600, (seconds % 3600) / 60, seconds % 60)
     }
 
-    private static func describe(_ error: Error) -> String {
+    static func describe(_ error: Error) -> String {
         if let error = error as? RTMPConnection.Error {
             switch error {
             case .requestFailed(let response): return "server rejected the connection (\(response.status?.code ?? "unknown"))"
@@ -303,6 +369,13 @@ public final class BroadcastEngine: ObservableObject {
             default: return String(describing: error)
             }
         }
+        if let error = error as? SRTConnection.Error {
+            switch error {
+            case .failedToConnect(let reason): return "the SRT server refused the connection (\(reason))"
+            case .unsupportedUri: return "the SRT address isn't valid"
+            default: return "the SRT connection failed"
+            }
+        }
         return error.localizedDescription
     }
 }
@@ -313,24 +386,25 @@ public final class BroadcastEngine: ObservableObject {
 final class OutputSinks: @unchecked Sendable {
     private let lock = NSLock()
     private var recorder: ProgramRecorder?
-    private var streamer: LiveStreamer?
+    private var streamers: [any StreamTransport] = []
     private var ndi: NDISender?
     
     func set(ndi: NDISender?) { lock.lock(); self.ndi = ndi; lock.unlock() }
     func set(recorder: ProgramRecorder?) { lock.lock(); self.recorder = recorder; lock.unlock() }
-    func set(streamer: LiveStreamer?) { lock.lock(); self.streamer = streamer; lock.unlock() }
+    func add(streamer: any StreamTransport) { lock.lock(); streamers.append(streamer); lock.unlock() }
+    func remove(streamer: any StreamTransport) { lock.lock(); streamers.removeAll { $0 === streamer }; lock.unlock() }
     
     func append(video sample: MediaSample) {
-        lock.lock(); let r = recorder, s = streamer, n = ndi; lock.unlock()
+        lock.lock(); let r = recorder, s = streamers, n = ndi; lock.unlock()
         r?.append(video: sample)
-        s?.append(video: sample)
+        s.forEach { $0.append(video: sample) }
         n?.send(video: sample)
     }
     
     func append(audio sample: AudioSample) {
-        lock.lock(); let r = recorder, s = streamer, n = ndi; lock.unlock()
+        lock.lock(); let r = recorder, s = streamers, n = ndi; lock.unlock()
         r?.append(audio: sample)
-        s?.append(audio: sample)
+        s.forEach { $0.append(audio: sample) }
         n?.send(audio: sample)
     }
 }
@@ -469,43 +543,5 @@ final class ProgramRecorder: @unchecked Sendable {
             flags: 0, bufferList: buffer.audioBufferList
         ) == noErr else { return nil }
         return sampleBuffer
-    }
-}
-
-// MARK: - RTMP streamer
-
-/// Publishes Program video/audio to an RTMP(S) server via HaishinKit, which handles H.264/AAC encoding.
-final class LiveStreamer: @unchecked Sendable {
-    private let connection = RTMPConnection()
-    private let stream: RTMPStream
-
-    init() {
-        stream = RTMPStream(connection: connection)
-    }
-
-    func start(url: String, key: String, size: CGSize, fps: Int, bitrateKbps: Int) async throws {
-        try await stream.setVideoSettings(VideoCodecSettings(
-            videoSize: size,
-            bitRate: bitrateKbps * 1000,
-            profileLevel: kVTProfileLevel_H264_High_AutoLevel as String,
-            maxKeyFrameIntervalDuration: 2,
-            expectedFrameRate: Double(fps)
-        ))
-        try await stream.setAudioSettings(AudioCodecSettings(bitRate: 128_000))
-        _ = try await connection.connect(url)
-        _ = try await stream.publish(key)
-    }
-
-    func append(video sample: MediaSample) {
-        Task { await stream.append(sample.buffer) }
-    }
-
-    func append(audio sample: AudioSample) {
-        Task { await stream.append(sample.buffer, when: sample.time) }
-    }
-
-    func stop() async {
-        _ = try? await stream.close()
-        try? await connection.close()
     }
 }

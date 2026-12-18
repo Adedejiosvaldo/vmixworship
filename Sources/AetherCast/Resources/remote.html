@@ -158,7 +158,11 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
-  let pin = params.get('pin') || localStorage.getItem('aethercast-pin') || '';
+  // A PIN pairs this device once; after that it uses its own token.
+  let pin = params.get('pin') || '';
+  let token = localStorage.getItem('aethercast-token') || '';
+  localStorage.removeItem('aethercast-pin');
+  const cred = () => token ? `token=${encodeURIComponent(token)}` : `pin=${encodeURIComponent(pin)}`;
   let state = null;
   let stateAt = 0;
   let source = null;
@@ -175,10 +179,10 @@
   async function send(cmd, args = {}) {
     buzz();
     try {
-      const r = await fetch(`/api/command?pin=${encodeURIComponent(pin)}`, {
+      const r = await fetch(`/api/command?${cred()}`, {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cmd, args }),
       });
-      if (r.status === 401) return showLogin('The PIN changed. Enter the new one.');
+      if (r.status === 401) { forget(); return showLogin('This phone needs pairing again. Enter the PIN.'); }
       const j = await r.json().catch(() => ({}));
       if (!j.ok && j.error) flash(j.error);
     } catch { setConn(false); }
@@ -294,7 +298,7 @@
   function connect() {
     source?.close();
     clearInterval(poll);
-    const q = `pin=${encodeURIComponent(pin)}`;
+    const q = cred();
     if ('EventSource' in window) {
       source = new EventSource(`/api/events?${q}`);
       source.addEventListener('state', (e) => accept(e.data));
@@ -302,7 +306,7 @@
         setConn(false);
         // EventSource can't see status codes: check whether the PIN was refused.
         const r = await fetch(`/api/state?${q}`).catch(() => null);
-        if (r && r.status === 401) { source.close(); showLogin('That PIN is not right.'); }
+        if (r && r.status === 401) { source.close(); forget(); showLogin('This phone needs pairing again. Enter the PIN.'); }
       };
     } else {
       poll = setInterval(async () => {
@@ -322,11 +326,33 @@
     $('pin').focus();
   }
 
+  function forget() { token = ''; localStorage.removeItem('aethercast-token'); }
+
+  async function pair() {
+    const r = await fetch(`/api/pair?pin=${encodeURIComponent(pin)}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: /iPhone|iPad|Android/.exec(navigator.userAgent)?.[0] || 'Browser' }),
+    }).catch(() => null);
+    if (!r) return 'Can\'t reach AetherCast. Check this phone is on the same network.';
+    if (r.status === 429 || r.status === 401) return (await r.json().catch(() => ({}))).error || 'That PIN is not right.';
+    const j = await r.json().catch(() => ({}));
+    if (!j.token) return 'Pairing didn\'t work. Try again.';
+    token = j.token;
+    localStorage.setItem('aethercast-token', token);
+    return '';
+  }
+
   async function start() {
-    const r = await fetch(`/api/state?pin=${encodeURIComponent(pin)}`).catch(() => null);
-    if (!r || r.status === 401) return showLogin(pin && r ? 'That PIN is not right.' : '');
-    localStorage.setItem('aethercast-pin', pin);
-    if (params.has('pin')) history.replaceState(null, '', location.pathname);
+    if (!token) {
+      if (!pin) return showLogin('');
+      const problem = await pair();
+      if (params.has('pin')) history.replaceState(null, '', location.pathname);
+      if (problem) return showLogin(problem);
+    }
+    const r = await fetch(`/api/state?${cred()}`).catch(() => null);
+    if (!r) return showLogin('Can\'t reach AetherCast. Check this phone is on the same network.');
+    if (r.status === 401) { forget(); return showLogin('This phone needs pairing again. Enter the PIN.'); }
+    pin = '';
     $('login').hidden = true;
     $('tabs').hidden = false;
     $('foot').hidden = false;

@@ -203,7 +203,8 @@ public final class AudioMixerEngine: ObservableObject {
     public static let slideVideoChannel = AudioChannelSource.videoInput(UUID(uuidString: "5A1DE000-0000-4000-8000-00000000F00D")!)
     
     /// Routes a slide video's soundtrack to the shared "Slide videos" channel.
-    public func attachSlideVideoAudio(item: AVPlayerItem) {
+    @discardableResult
+    public func attachSlideVideoAudio(item: AVPlayerItem) -> UUID {
         if !channels.contains(where: { $0.source == Self.slideVideoChannel }) {
             channels.append(AudioChannel(source: Self.slideVideoChannel, name: "Slide videos", sourceName: "Presentation", volume: 0.85))
         }
@@ -213,6 +214,12 @@ public final class AudioMixerEngine: ObservableObject {
             guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first else { return }
             core.attachTap(inputID: key, item: item, track: track, channel: Self.slideVideoChannel)
         }
+        return key
+    }
+
+    /// Disconnects a slide video that's no longer in the service.
+    public func detachSlideVideoAudio(key: UUID) {
+        core.removeVideoSource(key)
     }
     
     // MARK: Switching
@@ -595,6 +602,14 @@ final class AudioCore: @unchecked Sendable {
         return Set(videoNodes.keys.filter { key in channelMixers[.videoInput(key)] == nil })
     }
     
+    func removeVideoSource(_ id: UUID) {
+        lock.lock()
+        let node = videoNodes.removeValue(forKey: id)
+        videoRings[id] = nil
+        lock.unlock()
+        if let node { engine.detach(node) }
+    }
+
     func removeVideoSources(except keep: Set<UUID>) {
         lock.lock()
         let removed = videoNodes.filter { !keep.contains($0.key) }

@@ -122,7 +122,7 @@ public final class OutputRoutingManager: ObservableObject {
             stageOutput = .off
         } else if let screen = screen(at: selectedStageScreenIndex) {
             let output = FullscreenOutput(screen: screen,
-                                          content: StageDisplayView(appState: appState).background(OutputColors.background))
+                                          content: StageDisplayView(appState: appState, isOutput: true).background(OutputColors.background))
             stage = output
             stageOutput = output.followScreen()
         }

@@ -5,12 +5,35 @@ public struct StageDisplayView: View {
     @Environment(\.openWindow) private var openWindow
     @State private var alertInputText: String = ""
     
-    public init(appState: AppState) {
+    /// The stage screen itself, without the operator's timer and message controls.
+    public var isOutput = false
+
+    public init(appState: AppState, isOutput: Bool = false) {
         self.appState = appState
+        self.isOutput = isOutput
     }
     
     public var body: some View {
-        VStack(spacing: 12) {
+        if isOutput {
+            // What the stage sees: the picture only, filling the screen.
+            stagePicture
+        } else {
+            VStack(spacing: 12) {
+                stagePicture
+                    .aspectRatio(16/9, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4)
+                            .stroke(OutputColors.border, lineWidth: 1)
+                    )
+                controls
+            }
+            .padding(10)
+            .studioCard()
+        }
+    }
+
+    private var stagePicture: some View {
             // Stage Display Live Screen Canvas
             ZStack {
                 Color.black
@@ -135,13 +158,10 @@ public struct StageDisplayView: View {
                     }
                 }
             }
-            .aspectRatio(16/9, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
-            .overlay(
-                RoundedRectangle(cornerRadius: 4)
-                    .stroke(OutputColors.border, lineWidth: 1)
-            )
             
+    }
+
+    private var controls: some View {
             // STAGE CONTROLS TOOLBAR
             HStack(spacing: 12) {
                 // Timer controls
@@ -356,8 +376,5 @@ public struct StageDisplayView: View {
             .padding(.vertical, 6)
             .background(BroadcastColors.chassisBezel)
             .clipShape(RoundedRectangle(cornerRadius: 4))
-        }
-        .padding(10)
-        .studioCard()
     }
 }

@@ -8,11 +8,19 @@ HTTP request.
 - Default port **7420** (change it in Settings › Remote & link).
 - Off until you turn it on. When on, it listens on every network interface of
   the computer, so phones on the church Wi-Fi can reach it.
-- Every `/api/*` call except `/api/info` needs the **PIN** shown in Settings,
-  as `?pin=1234` or an `X-AetherCast-Pin` header. Wrong or missing PIN → `401`.
-- Both apps advertise themselves with Bonjour / mDNS as `_aethercast._tcp`
-  (TXT: `name`, `platform`, `version`, `ip`, `api=1`) so other desks find them.
-- Responses are JSON with `Access-Control-Allow-Origin: *`.
+- Every `/api/*` call except `/api/info` needs either the **PIN** shown in
+  Settings (`?pin=482913` or an `X-AetherCast-Pin` header) or a **paired
+  token** (`?token=…` or `X-AetherCast-Token`). Wrong or missing → `401`.
+- Phones pair once: `POST /api/pair?pin=…` with `{"name": "iPhone"}` returns
+  `{ "ok": true, "token": "…" }`. The remote page does this by itself and keeps
+  the token. Settings → Remote Control → Forget Paired Phones cancels them all.
+- After 5 wrong PINs in 10 minutes, that address gets `429` for 10 minutes.
+  After 20 wrong PINs from anywhere, PINs are refused for 5 minutes; paired
+  tokens keep working.
+- Requests from a web page on another site (an `Origin` header that isn't this
+  server) get `403`. There are no CORS headers. Companion, curl and other
+  desks send no `Origin`, so they work as before.
+- New PINs have 6 digits. Existing PINs are kept.
 
 ## Endpoints
 

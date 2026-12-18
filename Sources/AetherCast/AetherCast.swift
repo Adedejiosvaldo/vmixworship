@@ -27,6 +27,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppState.shared.saveSessionNow()
     }
 
+    /// Arrow keys, and the Page Down / Page Up most presentation clickers send.
+    static func slideStep(forKeyCode code: UInt16) -> Int? {
+        switch code {
+        case 124, 121: return 1   // Right arrow, Page Down
+        case 123, 116: return -1  // Left arrow, Page Up
+        default: return nil
+        }
+    }
+
     @MainActor
     private static func handleHotkey(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .control, .option])
@@ -60,10 +69,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 appState.backToCamera()
             }
             appState.clearAllOverlays()
-        case 124: // Right arrow
-            appState.fusion.nextSlide()
-        case 123: // Left arrow
-            appState.fusion.previousSlide()
+        case _ where Self.slideStep(forKeyCode: event.keyCode) != nil:
+            if Self.slideStep(forKeyCode: event.keyCode) == 1 { appState.fusion.nextSlide() } else { appState.fusion.previousSlide() }
         default:
             // 1–9 on the Switcher: put that input in Preview.
             guard appState.activeStudioTab == StudioTab.switcher.rawValue,
@@ -186,9 +193,8 @@ struct AetherCastApp: App {
         
         // Stage Display / Foldback Confidence Monitor Window
         Window("AetherCast - Stage Display", id: "stage-window") {
-            StageDisplayView(appState: appState)
-                .padding(16)
-                .background(BroadcastColors.canvasBg)
+            StageDisplayView(appState: appState, isOutput: true)
+                .background(OutputColors.background)
                 .preferredColorScheme(.dark)
         }
         

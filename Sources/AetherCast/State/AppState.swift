@@ -134,12 +134,16 @@ public final class AppState: ObservableObject {
                 VideoPlayerEngine.shared.setOnAir(self.onAirVideoIDs)
                 // Covers every way Program can change, including removing the live input.
                 self.audio.handleAudioFollowVideo(programInputID: self.programInput?.id)
+                self.releaseUnusedVideos()
             }
 
         // Schedule edits are part of the setup, so save them like any other change.
         scheduleObserver = fusion.$schedule
             .dropFirst()
-            .sink { [weak self] _ in self?.triggerAutoSave() }
+            .sink { [weak self] _ in
+                self?.triggerAutoSave()
+                DispatchQueue.main.async { self?.releaseUnusedVideos() }
+            }
         // So are these, whichever screen changed them.
         let routing = OutputRoutingManager.shared
         setupObserver = Publishers.MergeMany([
@@ -355,6 +359,26 @@ public final class AppState: ObservableObject {
     // Bus fallback is predictable, never silent-but-arbitrary: the live input hands off to
     // the cued preview input; the cued preview falls back to whatever is live. The removal
     // is recorded so ⌘Z (undoLastRemoval) restores the exact previous state.
+    /// Every video file a slide, theme or live item still uses.
+    var videoMediaInUse: Set<URL> {
+        var slides = fusion.schedule.flatMap(\.slides)
+        slides += fusion.activeItem?.slides ?? []
+        slides += fusion.cuedItem?.slides ?? []
+        var backgrounds = slides.compactMap(\.background)
+        backgrounds += [ThemeStore.shared.scripture.background, ThemeStore.shared.slides.background]
+        return Set(backgrounds.compactMap { background -> URL? in
+            switch background {
+            case .video(let url), .feature(let url): return url
+            default: return nil
+            }
+        })
+    }
+
+    func releaseUnusedVideos() {
+        let videos = Dictionary(inputs.filter { $0.type == .videoFile }.map { ($0.id, $0.fileURL) }, uniquingKeysWith: { a, _ in a })
+        VideoPlayerEngine.shared.release(keepingInputs: videos, media: videoMediaInUse)
+    }
+
     public func removeInput(id: UUID) {
         guard let removeIdx = inputs.firstIndex(where: { $0.id == id }), !isLockedByTransition() else { return }
         let removed = inputs[removeIdx]

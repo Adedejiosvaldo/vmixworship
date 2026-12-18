@@ -193,13 +193,15 @@ struct StudioToolbar: ToolbarContent {
             .accessibilityLabel("Screens. \(screens.help)")
 
             Button { broadcast.toggleStreamingFromUI() } label: {
-                Text(broadcast.isStreaming ? "On Air \(broadcast.formattedStreamTime)"
-                     : (broadcast.isConnectingStream ? "Connecting…" : "Stream"))
+                Text(broadcast.streamButtonTitle)
                     .monospacedDigit()
             }
-            .buttonStyle(.consoleKey(lit: broadcast.isStreaming ? Console.red
-                                     : (broadcast.isConnectingStream ? Console.amber : nil)))
-            .help(broadcast.isStreaming ? "Stop the live stream (⇧⌘L)" : "Start the live stream (⇧⌘L)")
+            // Amber whenever any destination isn't live yet, so a drop can't go unnoticed.
+            .buttonStyle(.consoleKey(lit: broadcast.isReconnecting || broadcast.isConnectingStream ? Console.amber
+                                     : (broadcast.isStreaming ? Console.red : nil)))
+            .help(broadcast.isStreamOn
+                  ? broadcast.sessions.map { "\($0.destination.name): \($0.statusText)" }.joined(separator: "\n") + "\nClick to stop (⇧⌘L)."
+                  : "Start the live stream (⇧⌘L)")
 
             Button { broadcast.toggleRecordingFromUI() } label: {
                 Text(broadcast.isRecording ? "Rec \(broadcast.formattedRecordTime)" : "Record")

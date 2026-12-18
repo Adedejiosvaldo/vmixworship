@@ -1,0 +1,102 @@
+# Sunday-ready: implementation plan
+
+Branch: `feature/sunday-ready`, from `main` at `c51f522` (v1.2.0). Mac app first;
+Windows follows where noted. Each phase lands as its own commits, with tests, and
+the full suite must pass before the next phase starts.
+
+Rules that apply to every phase:
+
+- Nothing reaches the projector or stream without the operator choosing it.
+  Suggestions go to Preview.
+- Every number shown is real. No invented readouts.
+- Anything running on air asks before stopping, and recovers by itself when it can.
+- Settings that need an account or key (Planning Center, online Bibles, update
+  signing) work without one and say plainly what is missing.
+
+## Phase 1: Reliability
+
+| Item | What changes | Tests |
+| --- | --- | --- |
+| Stream reconnects by itself | A dropped connection retries with growing waits (2, 4, 8, 15, then every 30 seconds) until it works or the operator stops it. The top bar shows Reconnecting and the count. Recording carries on throughout. | Fake connection that drops and fails: retries, waits, gives up only on Stop, and never starts twice. |
+| Several destinations | YouTube and Facebook (or any RTMP/RTMPS/SRT server) at once. Each has its own state; one failing doesn't stop the others. Old single-destination settings move over. | Settings migration; one destination failing while another stays live. |
+| SRT on Mac | `srt://` addresses use HaishinKit's SRT support. | Address parsing picks the right transport. |
+| Phone remote security | Pairing gives each phone its own long random token; the PIN is only used to pair, with a lockout after repeated wrong PINs. Browsers on other sites can't call it. | Wrong PIN lockout, token check, cross-site request refused. |
+| Known bugs | Song lower third shows all lines; Page Up/Down move slides; the stage window shows only the stage picture; remove the unused file with the invented GPU figure. | One test per bug. |
+
+## Phase 2: Scripture you hear
+
+| Item | What changes | Tests |
+| --- | --- | --- |
+| Verse finder | Listens to a chosen microphone on the Mac itself (Apple's on-device speech recognition; nothing is sent anywhere). Spoken references such as "John chapter three verse sixteen", "First Corinthians thirteen four to seven" or "turn with me to Romans eight" appear as a suggestion. One click cues it in Preview. Never goes live by itself. | A parser test suite of spoken forms, numbers as words, ranges, false alarms ("in the first place"). |
+| Quoted verses | When the speaker quotes a verse without the reference, the finder matches the words against the open translation and suggests it, with a confidence threshold. | Quotes with small differences still match; ordinary speech doesn't. |
+| Live captions | The same speech, as a lower-third caption on the stream only, switched on and off from the Switcher. | Caption text is trimmed to two lines and clears after a pause. |
+
+Parakeet (NVIDIA's speech model) can replace Apple's recognizer later through the
+same interface; it needs a bundled model and isn't part of this phase.
+
+## Phase 3: Bring your church's data in
+
+| Item | What changes | Tests |
+| --- | --- | --- |
+| Song import | OpenLyrics (`.xml`), CCLI SongSelect text and `.usr` files, and plain text. Duplicates are matched by title and author. | Real-format samples for each. |
+| EasyWorship songs | Reads an EasyWorship 6/7 `Songs.db` library. | Sample database built in the test. |
+| Planning Center | Paste a personal access token; choose a service type and plan; its songs (from the library or as placeholders), readings and headers become the order of service. | Responses from Planning Center's documented format, parsed into items. |
+| CCLI report | Records which songs went live on which date; Export Song Use writes a CSV with CCLI numbers for a date range. | Counting once per song per service; CSV contents. |
+
+## Phase 4: Services
+
+| Item | What changes | Tests |
+| --- | --- | --- |
+| Two-language lyrics | A song can hold a second language per section, shown under the first, smaller, on the projector and stream. | Rendering and file round trip. |
+| Announcement loop | A slides item can advance by itself every N seconds and loop until stopped. | Timer advances and loops; stops when another item goes live. |
+| Countdown to a time | Countdown slides can count to a clock time (10:00) as well as a length. | Time maths across midnight. |
+| Real stinger | Stinger plays your own video with transparency, cutting at its midpoint. Without a file it stays a wipe. | Cut point and fallback. |
+
+## Phase 5: Sound
+
+| Item | What changes | Tests |
+| --- | --- | --- |
+| Per-channel tone and level | Low cut, three-band EQ, compressor and noise gate per input, with simple presets (Speech, Music, Off). | Settings round trip; processing chain built in order. |
+| Real meters | Meters in dBFS with peak hold. | Level maths. |
+
+## Phase 6: Bibles
+
+| Item | What changes | Tests |
+| --- | --- | --- |
+| Online translations | API.Bible with the church's own key: list the Bibles its key allows and fetch passages on demand, keeping only what the licence allows. Copyrighted versions such as NIV, MSG or TPT appear only if that key is licensed for them. | Response parsing; the cache limit. |
+| Import a Bible | Zefania XML and OSIS files the church owns or is licensed to use. | Sample files. |
+
+## Phase 7: Cameras and graphics
+
+| Item | What changes | Tests |
+| --- | --- | --- |
+| PTZ cameras | VISCA over IP: pan, tilt, zoom and nine presets per camera, from Input Settings and number keys. | Exact VISCA byte sequences. |
+| Graphics window | Name and title lower thirds and a QR code graphic (giving, connect card) from the Graphics manager. | Rendering. |
+
+## Phase 8: Updates and signing
+
+| Item | What changes | Needs from you |
+| --- | --- | --- |
+| Automatic updates | Sparkle checks the release feed, verifies the signature and offers the update; never installs while anything is live. | A Sparkle signing key (secret) and its public key. |
+| Developer ID signing | Already in the release workflow. | Apple Developer account and the five secrets listed in `release.yml`. |
+
+## Not in this branch
+
+- Remote guests (video calls into the switcher): a large WebRTC project of its own.
+- Per-input recording and instant replay.
+- ProPresenter import: its file format is not documented.
+- Windows: these features need building and testing on a Windows PC.
+
+## Status
+
+### Phase 1: done
+
+- Stream: several destinations, SRT, automatic reconnecting (2, 4, 8, 15, then
+  every 30 s), amber Reconnecting in the top bar, old settings moved over.
+- Remote: pairing tokens, lockouts, other websites refused, 6-digit PINs,
+  Forget Paired Phones. The Windows app's remote still uses the PIN alone.
+- Fixed: four-line lyrics on the stream, Page Up/Down clickers, the stage
+  screen showing operator controls, videos never released, and the unused file
+  with an invented GPU figure.
+- Not tested against real servers: the reconnect logic is tested with a fake
+  connection; YouTube, Facebook and SRT need a real test stream.

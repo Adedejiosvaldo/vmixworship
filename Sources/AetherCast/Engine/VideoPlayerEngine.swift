@@ -13,6 +13,11 @@ public final class VideoPlayerEngine: ObservableObject {
     private var players: [String: AVPlayer] = [:]
     private var videoOutputs: [String: AVPlayerItemVideoOutput] = [:]
     private var lastFrames: [String: CGImage] = [:]
+    /// What each player was opened from, and its end-of-video observer, so it can be released.
+    private var sources: [String: URL] = [:]
+    private var endObservers: [String: NSObjectProtocol] = [:]
+    /// Sound connections for slide videos, by player key.
+    private var slideAudioKeys: [String: UUID] = [:]
     private let ciContext = CIContext()
     private var onAir: Set<UUID> = []
     private var nonLooping: Set<UUID> = []
@@ -96,7 +101,9 @@ public final class VideoPlayerEngine: ObservableObject {
     
     private func player(key inputId: String, url: URL?, muted: Bool) -> AVPlayer? {
         if let existing = players[inputId] {
-            return existing
+            // An input pointed at a different file gets a new player.
+            guard let url, let source = sources[inputId], source != url else { return existing }
+            release(inputId)
         }
         guard let fileURL = url else { return nil }
         
@@ -110,7 +117,8 @@ public final class VideoPlayerEngine: ObservableObject {
         player.isMuted = muted
         player.actionAtItemEnd = .none
         
-        NotificationCenter.default.addObserver(
+        sources[inputId] = fileURL
+        endObservers[inputId] = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
             object: item,
             queue: .main
@@ -142,8 +150,39 @@ public final class VideoPlayerEngine: ObservableObject {
         let player = AVPlayer(playerItem: item)
         player.actionAtItemEnd = .pause // holds the last frame
         players[key] = player
-        AudioMixerEngine.shared.attachSlideVideoAudio(item: item)
+        sources[key] = url
+        slideAudioKeys[key] = AudioMixerEngine.shared.attachSlideVideoAudio(item: item)
         return player
+    }
+
+    // MARK: Releasing
+
+    /// Number of loaded videos, for tests.
+    var loadedCount: Int { players.count }
+
+    /// Lets go of videos nothing uses any more: removed inputs, and slide backgrounds and
+    /// slide videos no longer in the service. Anything on screen is kept.
+    public func release(keepingInputs inputs: [UUID: URL?], media: Set<URL>) {
+        for key in Array(players.keys) {
+            if let id = UUID(uuidString: key) {
+                if let url = inputs[id], url == sources[key] || url == nil { continue }
+                if onAir.contains(id), inputs[id] != nil { continue }
+            } else if let source = sources[key], media.contains(source) {
+                continue
+            }
+            release(key)
+        }
+    }
+
+    private func release(_ key: String) {
+        players[key]?.pause()
+        players[key]?.replaceCurrentItem(with: nil)
+        players[key] = nil
+        videoOutputs[key] = nil
+        lastFrames[key] = nil
+        sources[key] = nil
+        if let observer = endObservers.removeValue(forKey: key) { NotificationCenter.default.removeObserver(observer) }
+        if let tap = slideAudioKeys.removeValue(forKey: key) { AudioMixerEngine.shared.detachSlideVideoAudio(key: tap) }
     }
     
     /// Starts a slide video from the beginning.

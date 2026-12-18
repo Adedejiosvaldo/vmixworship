@@ -519,6 +519,16 @@ public struct OverlayRenderLayer: View {
 /// Broadcast-grade lower third overlay for live lyrics and scripture.
 /// Scaled proportionally to frame height so it appears crisp and identical across monitors, stream, and recording.
 public struct BroadcastLowerThirdView: View {
+    /// Enough for a four-line verse plus wrapping; words are never cut off before that.
+    static let maxLines = 6
+
+    /// Smaller text for longer words, so a whole section fits without growing past the lower third.
+    static func textScale(for text: String) -> Double {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+            .reduce(0) { $0 + max(1, Int((Double($1.count) / 58).rounded(.up))) }
+        return lines <= 3 ? 1 : max(0.62, 3.4 / Double(lines))
+    }
+
     @ObservedObject public var fusion: FusionEngine
     // Position, size, reference and opacity are set from the Scriptures panel.
     @ObservedObject private var themes = ThemeStore.shared
@@ -597,11 +607,11 @@ public struct BroadcastLowerThirdView: View {
                             
                             // Main Lyric / Scripture Text (Fades smoothly across verse changes)
                             Text(fusion.lowerThirdTitle)
-                                .font(.system(size: h * 0.040, weight: .bold))
+                                .font(.system(size: h * 0.040 * Self.textScale(for: fusion.lowerThirdTitle), weight: .bold))
                                 .foregroundColor(.white)
                                 .lineSpacing(h * 0.006)
                                 .multilineTextAlignment(centered ? .center : .leading)
-                                .lineLimit(3)
+                                .lineLimit(Self.maxLines)
                                 .minimumScaleFactor(0.65)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .shadow(color: Color.black.opacity(0.9), radius: h * 0.008, x: 0, y: h * 0.002)

@@ -291,10 +291,11 @@ private struct ServiceCheck: View {
     }
 
     private var streaming: (Mark, String) {
+        if broadcast.isReconnecting { return (.attention, "Reconnecting. Check the internet connection.") }
         if broadcast.isStreaming { return (.ready, "Streaming now.") }
-        return broadcast.canStream
-            ? (.ready, "The server and stream key for \(broadcast.streamPlatform.rawValue) are filled in.")
-            : (.off, "Add your stream key first.")
+        let ready = broadcast.readyDestinations.map(\.name)
+        if ready.isEmpty { return (.off, "Add where to stream, with its stream key.") }
+        return (.ready, "Ready for \(ready.joined(separator: " and ")).")
     }
 
     private var recording: (Mark, String) {
@@ -392,11 +393,17 @@ private struct RemoteLinkSettings: View {
                     .textFieldStyle(.roundedBorder).frame(width: 90)
                     .onSubmit { link.applyServer() }
             }
-            SettingsRow(label: "PIN") {
+            SettingsRow(label: "PIN", detail: "Each phone uses it once to pair. Bitfocus Companion and linked desks use it every time. After 5 wrong tries, that device waits 10 minutes.") {
                 HStack {
                     Text(link.pin).font(.system(size: 16, weight: .semibold, design: .monospaced)).foregroundColor(BroadcastColors.textPrimary)
                     Button("New PIN") { link.newPin() }
                 }
+            }
+            SettingsRow(label: "Paired phones",
+                        detail: link.pairedDevices.isEmpty ? "None yet." : link.pairedDevices.map(\.name).joined(separator: ", ")) {
+                Button("Forget Paired Phones") { link.forgetPairedDevices() }
+                    .disabled(link.pairedDevices.isEmpty)
+                    .help("Every phone will need the PIN again. Do this if a phone is lost or someone shouldn't have access.")
             }
             if link.running, let first = link.remoteURLs.first {
                 HStack(alignment: .top, spacing: 16) {
@@ -693,49 +700,38 @@ private struct NDISettings: View {
 
 private struct StreamingSettings: View {
     @ObservedObject var broadcast: BroadcastEngine
-    @State private var isKeyVisible = false
 
     var body: some View {
-        SettingsGroup(title: "Destination",
-                      footnote: "Find the server URL and stream key in your platform's live dashboard (e.g. YouTube Studio → Go Live → Stream).") {
-            SettingsRow(label: "Platform") {
-                Picker("Platform", selection: $broadcast.streamPlatform) {
-                    ForEach(StreamPlatform.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .labelsHidden()
-                .frame(width: 260, alignment: .trailing)
-                .onChange(of: broadcast.streamPlatform) { _, platform in
-                    broadcast.serverURL = platform.defaultServerURL
-                }
+        SettingsGroup(title: "Destinations",
+                      footnote: "Program goes to every destination that's on. Each one encodes separately, so more destinations use more of your Mac and your upload. Find the server and stream key in your platform's live dashboard (for YouTube: YouTube Studio → Go Live → Stream).") {
+            ForEach($broadcast.destinations) { $destination in
+                DestinationEditor(destination: $destination,
+                                  session: broadcast.sessions.first { $0.id == destination.id },
+                                  onRemove: { broadcast.destinations.removeAll { $0.id == destination.id } })
             }
-            SettingsRow(label: "Server URL") {
-                TextField("rtmp://…", text: $broadcast.serverURL)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 320)
-            }
-            SettingsRow(label: "Stream key", detail: "Required. Keep this private: anyone with it can stream to your channel.") {
-                HStack(spacing: 6) {
-                    Group {
-                        if isKeyVisible {
-                            TextField("Paste your stream key", text: $broadcast.streamKey)
-                        } else {
-                            SecureField("Paste your stream key", text: $broadcast.streamKey)
-                        }
+            HStack {
+                Menu("Add Destination") {
+                    ForEach(StreamPlatform.allCases) { platform in
+                        Button(platform.title) { broadcast.destinations.append(StreamDestination(platform: platform)) }
                     }
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 280)
-                    Button(action: { isKeyVisible.toggle() }) {
-                        Image(systemName: isKeyVisible ? "eye.slash" : "eye")
-                    }
-                    .help(isKeyVisible ? "Hide key" : "Show key")
-                    .accessibilityLabel(isKeyVisible ? "Hide stream key" : "Show stream key")
                 }
+                .menuStyle(.button)
+                .buttonStyle(.themed)
+                .fixedSize()
+                if broadcast.destinations.isEmpty { Text("Nothing set up yet.").settingsNote() }
+                Spacer()
             }
+            .padding(12)
         }
-        .disabled(broadcast.isStreaming || broadcast.isConnectingStream)
+        .disabled(broadcast.isStreamOn)
+
+        SettingsGroup(title: "If the connection drops",
+                      footnote: "AetherCast keeps trying: after 2, 4, 8 and 15 seconds, then every 30 seconds, until it's back or you stop it. Stream turns amber meanwhile. Recording carries on.") {
+            EmptyView()
+        }
 
         SettingsGroup(title: "Quality") {
-            SettingsRow(label: "Video bitrate", detail: "6,000 kbps suits 1080p on most connections.") {
+            SettingsRow(label: "Video bitrate", detail: "6,000 kbps suits 1080p on most connections. With several destinations, your upload needs this much for each.") {
                 HStack {
                     Slider(value: Binding(
                         get: { Double(broadcast.targetBitrateKbps) },
@@ -749,12 +745,77 @@ private struct StreamingSettings: View {
                 }
             }
         }
-        .disabled(broadcast.isStreaming || broadcast.isConnectingStream)
+        .disabled(broadcast.isStreamOn)
 
-        Text(broadcast.canStream ? "Ready. Start and stop with Stream, at the top right of the window."
-             : "Add your server URL and stream key. Then use Stream, at the top right of the window.")
+        Text(broadcast.isStreamOn ? "Stop the stream to change these settings."
+             : (broadcast.canStream ? "Ready. Start and stop with Stream, at the top right of the window."
+                : "Add a destination with its stream key. Then use Stream, at the top right of the window."))
             .settingsNote()
     }
+}
+
+/// One destination: on/off, name, platform, server and key.
+private struct DestinationEditor: View {
+    @Binding var destination: StreamDestination
+    var session: StreamSession?
+    var onRemove: () -> Void
+    @State private var isKeyVisible = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Toggle(isOn: $destination.isEnabled) { EmptyView() }
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                    .accessibilityLabel("Stream to \(destination.name)")
+                TextField("Name", text: $destination.name)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 180)
+                Picker("Platform", selection: $destination.platform) {
+                    ForEach(StreamPlatform.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .frame(width: 250)
+                .onChange(of: destination.platform) { old, platform in
+                    destination.serverURL = platform.defaultServerURL
+                    if destination.name == old.shortName { destination.name = platform.shortName }
+                }
+                Spacer()
+                Button("Remove", role: .destructive, action: onRemove)
+                    .buttonStyle(.themed)
+            }
+            HStack(spacing: 10) {
+                TextField("rtmp://, rtmps:// or srt://", text: $destination.serverURL)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 300)
+                Group {
+                    if isKeyVisible {
+                        TextField(keyPrompt, text: $destination.streamKey)
+                    } else {
+                        SecureField(keyPrompt, text: $destination.streamKey)
+                    }
+                }
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 240)
+                Button(action: { isKeyVisible.toggle() }) {
+                    Image(systemName: isKeyVisible ? "eye.slash" : "eye")
+                }
+                .help(isKeyVisible ? "Hide key" : "Show key")
+                .accessibilityLabel(isKeyVisible ? "Hide stream key" : "Show stream key")
+            }
+            if let session, session.state != .idle {
+                Text(session.statusText).settingsNote()
+            } else if destination.isEnabled, let problem = destination.problem {
+                Text(problem).settingsNote()
+            } else {
+                Text(destination.protocolKind == .srt ? "SRT. Put any stream ID or passphrase in the address."
+                     : "Keep the stream key private: anyone with it can stream to your channel.").settingsNote()
+            }
+        }
+        .padding(12)
+    }
+
+    private var keyPrompt: String { destination.protocolKind == .srt ? "Not needed for SRT" : "Stream key" }
 }
 
 // MARK: - Recording
