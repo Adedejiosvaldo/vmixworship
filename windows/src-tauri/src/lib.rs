@@ -5,10 +5,12 @@
 //! save the library to disk, write recordings, push the program feed to an
 //! RTMP/SRT server through ffmpeg, and place output windows on monitors.
 
+mod bibles;
 mod files;
 mod guard;
 mod link;
 mod ndi;
+mod ptz;
 mod system;
 
 use std::{
@@ -105,7 +107,7 @@ fn query_passage(
     end: i64,
 ) -> rusqlite::Result<Vec<Verse>> {
     let mut stmt = c.prepare_cached(
-        "SELECT b.name, v.chapter, v.verse, v.text FROM verses v
+        "SELECT b.name, v.chapter, v.verse, v.text FROM all_verses v
          JOIN books b ON v.book_id = b.id
          WHERE v.translation = ?1 AND LOWER(b.name) = LOWER(?2)
            AND v.chapter = ?3 AND v.verse BETWEEN ?4 AND ?5
@@ -140,7 +142,7 @@ fn query_search(
         return Ok(vec![]);
     }
     let mut sql = String::from(
-        "SELECT b.name, v.chapter, v.verse, v.text FROM verses v
+        "SELECT b.name, v.chapter, v.verse, v.text FROM all_verses v
          JOIN books b ON v.book_id = b.id WHERE v.translation = ?1",
     );
     for i in 0..words.len() {
@@ -558,8 +560,14 @@ pub fn run() {
         .manage(Sinks::default())
         .manage(system::Cpu::new())
         .manage(ndi::Ndi::default())
+        .manage(ptz::Ptz::default())
         .setup(|app| {
+            let store = bibles::Store::new(app.path().app_data_dir()?.join("bibles.sqlite"));
             let conn = open_bible(app.handle());
+            if let Some(c) = &conn {
+                store.attach(c)?;
+            }
+            app.manage(store);
             app.manage(Bible(Mutex::new(conn)));
             app.manage(link::Link::new(app.handle().clone()));
             main_window(app.handle())?;
@@ -587,6 +595,13 @@ pub fn run() {
             bible_translations,
             bible_passage,
             bible_search,
+            bibles::bible_added,
+            bibles::bible_import,
+            bibles::bible_remove,
+            bibles::bible_online_list,
+            bibles::bible_online_add,
+            bibles::bible_online_chapter,
+            ptz::ptz_send,
             data_load,
             data_save,
             rec_start,
@@ -630,6 +645,7 @@ pub fn run() {
             link::link_reply,
             link::link_discover,
             link::link_qr,
+            link::qr_matrix,
             link::link_follow,
             link::link_unfollow,
             link::link_lead_command,
@@ -662,7 +678,9 @@ mod tests {
     fn db() -> Connection {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../Sources/AetherCast/Resources/bible.sqlite");
-        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).expect("bible.sqlite")
+        let c = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).expect("bible.sqlite");
+        c.execute_batch("CREATE TEMP VIEW all_verses AS SELECT * FROM main.verses").unwrap();
+        c
     }
 
     #[test]

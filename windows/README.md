@@ -8,8 +8,8 @@ that ships with Windows 10/11 — no bundled browser, ~5 MB executable.
 
 | Workspace | |
 | --- | --- |
-| **Live** | Preview / Program monitors with tally, CUT, AUTO, T-bar, Fade · Dip · Wipe · Slide · Zoom, Fade-to-black. Inputs: cameras & capture cards, screen/window share, video files (with audio), images, full-screen slides, motion backgrounds, countdown, colour bars, solid colour. Overlays: lyrics lower third (follows the live slide), logo bug, ticker, picture-in-picture. Audio mixer with meters, mute, audio-follow-video and headphone monitor. |
-| **Present** | Service order, song library (paste lyrics; blank lines = slides), Bible lookup in 11 offline translations (`jn 3:16`, `1 cor 13 4-7`, or words to search), slide grid, clear text, black, background and text style, projector and stage window placement. |
+| **Live** | Preview / Program monitors with tally, CUT, AUTO, T-bar, Fade · Dip · Wipe · Slide · Zoom, Fade-to-black. Inputs: cameras & capture cards, screen/window share, video files (with audio), images, full-screen slides, motion backgrounds, countdown, colour bars, solid colour. Overlays: lyrics lower third (follows the live slide), logo bug, ticker, QR code, picture-in-picture. Network PTZ cameras move from Input Settings (VISCA). Audio mixer with meters, mute, audio-follow-video and headphone monitor. |
+| **Present** | Service order, song library (paste lyrics; blank lines = slides), Bible lookup in 11 offline translations, plus ones the church adds (Zefania, OSIS or API.Bible) (`jn 3:16`, `1 cor 13 4-7`, or words to search), slide grid, clear text, black, background and text style, projector and stage window placement. |
 | **Stage** | Confidence monitor with current/next slide, clock, sermon timer (amber in the last minute, red when over) and messages to the stage. |
 | **Settings** | Stream platform/server/key/bitrate, ffmpeg location, resolution and frame rate, lines per lyric slide, shortcut list. |
 

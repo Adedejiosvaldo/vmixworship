@@ -79,7 +79,7 @@ including songs and slide images, so it can be emailed or put on a USB stick.
 | Item type | Fields |
 | --- | --- |
 | `song` | `song` (a full Song). Opening the service adds the song to the library if it isn't there. |
-| `scripture` | `translation` and the `verses` text, so the service shows the same words on any computer. |
+| `scripture` | `translation` (its short code) and the `verses` text, so the service shows the same words on any computer, even one without that translation. Optional `copyright` is the line its licence asks for, shown under the verses. |
 | `slides` | Text slides, image slides (imported PDF / PowerPoint / Keynote pages) or both. `image` is a `data:` URL (JPEG or PNG). Optional `countdownSeconds` makes a countdown slide. |
 
 Readers skip item types they don't understand.

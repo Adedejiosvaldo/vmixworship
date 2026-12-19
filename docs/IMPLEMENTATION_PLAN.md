@@ -243,3 +243,28 @@ One meaning each, so the eye knows where to go:
 The phone remote uses the Sanctuary colours. Windows messages sit over the
 status bar, never over an input. Service Check's Sound row goes green only after
 it hears something louder than -45 dBFS, and back after 10 quiet seconds.
+
+### QR graphics, PTZ cameras and added Bibles on Windows: done
+
+- Switcher → Graphics → QR Code: link, words, position and size. Sits above the
+  ticker and shrinks to fit the frame. Apple's QR reader read the link from a
+  screenshot of Program.
+- Input Settings on a camera or NDI input: the same VISCA control as the Mac
+  (`src-tauri/src/ptz.rs`), beside the live picture. A preset on the live
+  camera needs a second press. Commands go in order, so Stop can't overtake a
+  move, and closing the window stops the camera. The address is saved with the
+  input.
+- Settings → Songs & Files → More Bibles: Zefania, OSIS and API.Bible
+  (`src-tauri/src/bibles.rs`). Word search works on imported Bibles, not online
+  ones. Same open question about API.Bible's usage reporting as Phase 6.
+- Fixed on Windows: Return on a verse that couldn't be loaded took whatever was
+  cued before live. Now nothing changes and it says why.
+- Fixed on the Mac: a service file now carries an added translation's code and
+  copyright separately (`copyright` in FORMAT.md). It wrote both as the name, and
+  a translation that wasn't installed was labelled KJV when opened.
+- Tested: Rust tests with a pretend camera and API.Bible server, and every new
+  command called from the page in the real app on a Mac. Not yet tried: a real
+  PTZ camera, a real API.Bible key, a full-size Bible file, a Windows PC.
+- Still missing on Windows: listening for verses, captions, TONE, stingers,
+  name straps, song files from other software, Planning Center, streaming to
+  several places.

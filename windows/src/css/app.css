@@ -99,6 +99,7 @@
 [data-size='extraLarge'] { --ts: 4px; }
 
 * { box-sizing: border-box; }
+input[type='range'], input[type='checkbox'], progress { accent-color: var(--brass); }
 html, body { height: 100%; margin: 0; }
 body {
   background: var(--canvas);
@@ -696,3 +697,21 @@ kbd { font: 600 11px/1 var(--ui); padding: 3px 6px; border-radius: 4px; backgrou
 .sig-grid button[aria-selected=true] canvas { border: 3px solid var(--brass); }
 .sig-grid span { font: 400 13px/1.2 var(--ui); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sig-grid button[aria-selected=true] span { font-weight: 600; }
+
+/* Camera Control (PTZ) and added Bibles */
+.cam-sheet { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+.cam-sheet canvas { width: 100%; aspect-ratio: 16/9; border-radius: 6px; background: #000; display: block; margin-bottom: 12px; }
+.ptz-addr { display: flex; gap: 6px; }
+.ptz-addr input { flex: 1; min-width: 0; }
+.ptz .hint { margin: 0 0 10px; min-height: 2.7em; }
+.ptz .hint.bad { color: var(--red-line); }
+.ptz-move { display: flex; gap: 20px; align-items: center; margin-bottom: 12px; }
+.ptz-pad { display: grid; grid-template-columns: repeat(3, 34px); gap: 4px; }
+.ptz-pad .key { width: 34px; height: 34px; font-size: 15px; touch-action: none; }
+.ptz-side { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.ptz .row { display: flex; align-items: center; gap: 6px; }
+.ptz .row > span:first-child { width: 56px; color: var(--text-2); }
+.ptz .row input[type='range'] { flex: 1; min-width: 0; }
+.ptz-side .key { width: 34px; height: 30px; font-size: 15px; touch-action: none; }
+.bible-list { max-height: 260px; overflow: auto; border-top: 1px solid var(--line-1); }
+.bible-list .hint { padding: 0 14px; }

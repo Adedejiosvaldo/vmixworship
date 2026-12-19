@@ -5,6 +5,8 @@ import { saveData } from './bridge.js';
 import { BACKGROUNDS, formatDuration } from './render.js';
 import { INPUT_FILTERS, INPUT_TYPES, Input, RATES, TRANSITIONS, inputGroup } from './switcher.js';
 import { pres, settings, notice } from './store.js';
+import { ptzPanel } from './ptz-ui.js';
+import { QR_POSITIONS, makeQr } from './qr.js';
 import { confirmSheet, el, icon, popMenu, promptSheet, sheet, toast } from './ui.js';
 import { imageToDataUrl, setSendMode, toggleBlack, toggleClear, SEND_MODES } from './present.js';
 import { NDI_TRADEMARK, ndiAvailable, ndiInfo, ndiShortName, ndiSources, openNdiLink, watchNdiSources } from './ndi.js';
@@ -277,13 +279,15 @@ export function renderBusPanel() {
   pipWrap.append(pip, pipMenu);
   left.append(pipWrap, el('span', 'hair'));
 
-  const gfx = el('button', `key${ov.logo.on || ov.ticker.on ? ' lit-red' : ''}`, 'Graphics…');
+  const gfx = el('button', `key${ov.logo.on || ov.ticker.on || ov.qr.on ? ' lit-red' : ''}`, 'Graphics…');
   gfx.addEventListener('click', () => popMenu(gfx, [
     { label: 'Logo', checked: ov.logo.on, action: () => { sw.toggleOverlay('logo'); saveLive(); } },
     { label: 'Ticker', checked: ov.ticker.on, action: () => { sw.toggleOverlay('ticker'); saveLive(); } },
+    { label: 'QR Code', checked: ov.qr.on, action: () => { if (ov.qr.link) { sw.toggleOverlay('qr'); saveLive(); } else editQr(ov.qr); } },
     '-',
     { label: 'Edit Logo…', action: () => editGraphic(ov.logo) },
     { label: 'Edit Ticker…', action: () => editGraphic(ov.ticker) },
+    { label: 'Edit QR Code…', action: () => editQr(ov.qr) },
   ]));
   const clear = el('button', 'key', 'Clear');
   clear.title = 'Take every overlay off (Esc)';
@@ -312,6 +316,36 @@ function assignPip(id) {
   const pip = sw.overlays.find((o) => o.id === 'pip');
   pip.inputId = id;
   if (!id) pip.on = false;
+  sw.onChange('overlays');
+  saveLive();
+}
+
+async function editQr(o) {
+  const field = (label, control) => el('div', 'field', [el('label', null, label), control]);
+  const text = (value, placeholder) => Object.assign(el('input', 'tf'), { value: value || '', placeholder, spellcheck: false });
+  const link = text(o.link, 'https://');
+  const caption = text(o.caption, 'e.g. Scan to give');
+  const position = el('select', 'tf');
+  position.append(...QR_POSITIONS.map(([v, l]) => new Option(l, v)));
+  position.value = o.position;
+  const size = Object.assign(el('input'), { type: 'range', min: 0.08, max: 0.4, step: 0.01 });
+  size.value = String(o.size);
+  const ok = await sheet({
+    title: 'QR Code',
+    message: 'People scan it with their phone to give, fill in a connect card or get the notes. Try it with yours before the service.',
+    body: el('div', null, [field('Link', link), field('Words under it', caption), field('Position', position), field('Size', size)]),
+    cls: 'alert-sheet', buttons: [{ label: 'Cancel', value: false }, { label: 'Save', value: true, kind: 'prominent' }],
+  });
+  if (!ok) return;
+  const next = link.value.trim();
+  try {
+    if (next) await makeQr(next);
+  } catch (e) {
+    toast(String(e.message || e), true);
+    return;
+  }
+  Object.assign(o, { link: next, caption: caption.value.trim(), position: position.value, size: Number(size.value) });
+  if (!next) o.on = false;
   sw.onChange('overlays');
   saveLive();
 }
@@ -580,9 +614,17 @@ async function inputSettings(input) {
     extra.loop = loop;
     body.append(el('div', 'srow', [el('div', 'lbl', el('b', null, 'Loop')), loop]));
   }
+  let ptz;
+  if (['camera', 'ndi'].includes(input.type)) {
+    ptz = ptzPanel({ input, isLive: () => sw.pgm === input.id, picture: () => tiles.get(input.id)?.canvas, save: saveLive });
+    const side = el('div', null, [ptz.view, ...body.childNodes]);
+    body.className = 'cam-sheet';
+    body.append(side, ptz.node);
+  }
   const buttons = [{ label: 'Cancel', value: false }, { label: 'Done', value: true, kind: 'prominent' }];
   if (['camera', 'screen', 'ndi'].includes(input.type)) buttons.unshift({ label: 'Reconnect', value: 'reconnect', left: true });
-  const v = await sheet({ title: 'Input Settings', body, buttons, width: 420 });
+  const v = await sheet({ title: 'Input Settings', body, buttons, width: ptz ? 800 : 420 });
+  ptz?.close(Boolean(v));
   if (v === 'reconnect') { await input.start(); return; }
   if (!v) return;
   input.name = name.value.trim().slice(0, 40) || input.name;

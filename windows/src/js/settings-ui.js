@@ -8,8 +8,9 @@ import { PLATFORMS } from './outputs.js';
 import { BACKGROUNDS, FONTS, bgName, drawSlide, normalizeStyle } from './render.js';
 import { appearance, notify, pres, pushPres, saveSettings, setAppearance, settings } from './store.js';
 import { chooseLibraryFolder, libraryFolder, onSyncStatus, stopSharing, syncNow, syncStatus } from './sync.js';
-import { el, icon, popMenu, segmented, toast } from './ui.js';
-import { artControls, artMenuItems, artworkStyle, imageToDataUrl, refreshSlides } from './present.js';
+import { addedBibles } from './bibles.js';
+import { el, icon, popMenu, segmented, sheet, toast } from './ui.js';
+import { biblesChanged, artControls, artMenuItems, artworkStyle, imageToDataUrl, refreshSlides } from './present.js';
 import { ARTWORKS, artwork, artworkInfo, drawArtwork } from './artwork.js';
 import { NDI_TRADEMARK, ndiInfo, ndiOut, ndiSources, ndiStatusText, openNdiLink, setNdiAddresses, watchNdiSources } from './ndi.js';
 
@@ -411,9 +412,74 @@ const BUILD = {
           button('Export Song Library…', exportLibraryFile),
         ])]),
       ], 'Service and library files open in AetherCast on Mac and Windows.'),
+      biblesGroup(),
     ];
   },
 };
+
+// ---- More Bibles (Mac BibleSettings)
+
+let onlineBibles = null; // what the key can read, after Show Bibles
+
+function biblesGroup() {
+  const changed = async () => { await biblesChanged(); if (currentSection() === 'library') show('library'); };
+  const attempt = async (work) => {
+    try {
+      await work();
+    } catch (e) {
+      toast(String(e.message || e), true);
+    }
+  };
+  const key = Object.assign(el('input'), { type: 'password', value: settings.apiBibleKey || '', placeholder: 'Key' });
+  key.addEventListener('change', () => { settings.apiBibleKey = key.value.trim(); saveSettings(); });
+  const list = el('div', 'bible-list');
+  const renderOnline = () => {
+    list.hidden = !onlineBibles;
+    if (!onlineBibles) return;
+    list.replaceChildren(...onlineBibles.map((b) => {
+      const code = b.abbreviation.toUpperCase();
+      const add = button('Add', () => attempt(async () => {
+        await invoke('bible_online_add', { id: b.id, code, name: b.name });
+        await changed();
+        toast(`${code} is in the translation menu`);
+      }));
+      add.disabled = addedBibles().some((a) => a.code === code);
+      return row(`${code}  ${b.name}`, b.language, add);
+    }));
+    if (!onlineBibles.length) list.append(el('p', 'hint', 'This key can’t read any Bibles yet. Choose some at api.bible.'));
+  };
+  renderOnline();
+  return group('More Bibles', [
+    ...addedBibles().map((b) => row(`${b.code}  ${b.name}`, b.kind === 'online' ? 'Online, from API.Bible' : 'Imported file',
+      button('Remove', () => attempt(async () => { await invoke('bible_remove', { code: b.code }); await changed(); }), 'btn danger'))),
+    row('Import a Bible file', 'Zefania XML or OSIS', button('Import Bible…', () => attempt(() => importBible(changed)))),
+    row('API.Bible key', 'Free for churches at api.bible', el('div', 'ctl', [key, button('Show Bibles', () => attempt(async () => {
+      settings.apiBibleKey = key.value.trim();
+      saveSettings();
+      if (!settings.apiBibleKey) throw new Error('Paste your API.Bible key first.');
+      onlineBibles = await invoke('bible_online_list', { key: settings.apiBibleKey });
+      renderOnline();
+    }))])),
+    list,
+  ], 'Only add Bibles your church owns or is licensed to use. NIV, ESV, NKJV and other copyrighted versions need permission from their publishers; API.Bible shows only those your key is licensed for. Online chapters are fetched when you open them and aren’t kept, except verses you add to a service.');
+}
+
+async function importBible(changed) {
+  const path = await invoke('pick_open', { title: 'Choose a Bible your church owns or is licensed to use', filters: [{ name: 'Zefania XML or OSIS', extensions: ['xml', 'osis'] }], directory: null });
+  if (!path) return;
+  const file = path.split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
+  const code = Object.assign(el('input', 'tf'), { placeholder: 'e.g. NIV', maxLength: 16 });
+  const name = Object.assign(el('input', 'tf'), { value: file });
+  const ok = await sheet({
+    title: 'Name this translation', cls: 'alert-sheet',
+    body: el('div', null, [el('div', 'field', [el('label', null, 'Short code'), code]), el('div', 'field', [el('label', null, 'Full name'), name])]),
+    buttons: [{ label: 'Cancel', value: false }, { label: 'Import', value: true, kind: 'prominent' }],
+  });
+  if (!ok) return;
+  const count = await invoke('bible_import', { path, code: code.value, name: name.value });
+  await changed();
+  toast(`Added ${code.value.trim().toUpperCase()}: ${count.toLocaleString()} verses`);
+}
 
 const SEND_MODES_LOCAL = [['both', 'Projector + Stream'], ['foh', 'Projector Only'], ['stream', 'Stream Only']];
 

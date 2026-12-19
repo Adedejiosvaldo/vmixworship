@@ -46,6 +46,7 @@ export const settings = {
   },
   audioDevice: '',
   recordFolder: '',
+  apiBibleKey: '',
 };
 
 let pending = false;

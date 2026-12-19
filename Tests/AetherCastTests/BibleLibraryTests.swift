@@ -58,6 +58,22 @@ struct BibleLibraryTests {
         #expect(BibleTranslation.builtIn.count == 11)
     }
 
+    @Test("A service keeps a translation's name and copyright, even where it isn't installed")
+    func interchange() throws {
+        let nip = BibleTranslation(rawValue: "NIP")
+        var item = try #require(ScheduleItem.scripture([ScriptureVerse(book: "John", chapter: 3, verse: 16, text: "Words", translation: nip)]))
+        for i in item.slides.indices { item.slides[i].footerText = "NIP · © Some · Publisher" }
+        let shared = try #require(Interchange.item(from: item, includeImages: false))
+        #expect(shared.translation == "NIP" && shared.copyright == "© Some · Publisher")
+        let back = try #require(Interchange.scheduleItem(from: shared))
+        #expect(back.slides.first?.footerText == "NIP · © Some · Publisher")
+        // A plain one is unchanged.
+        let kjv = try #require(ScheduleItem.scripture([ScriptureVerse(book: "John", chapter: 3, verse: 16, text: "Words", translation: .kjv)]))
+        let plain = try #require(Interchange.item(from: kjv, includeImages: false))
+        #expect(plain.translation == "KJV" && plain.copyright == nil)
+        #expect(Interchange.scheduleItem(from: plain)?.slides.first?.footerText == "KJV")
+    }
+
     @Test("API.Bible: chapters come back as verses, with the copyright, using the church's key")
     func online() async throws {
         let content = "  [16] For God so loved the world, that he gave his only Son. [17] For God did not send his Son "

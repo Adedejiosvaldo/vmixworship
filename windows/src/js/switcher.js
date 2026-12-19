@@ -1,6 +1,7 @@
 // Video switcher: inputs, preview/program buses, transitions and overlays.
 // Everything is drawn with Canvas 2D (GPU-accelerated in WebView2), which is
 // plenty for a 720p/1080p church stream and keeps the app tiny.
+import { drawQr } from './qr.js';
 import {
   drawBackground, drawContain, drawCover, drawLowerThird, drawProjector, drawServiceCountdown,
   roundRect, timerValue, BACKGROUNDS,
@@ -259,6 +260,7 @@ export const DEFAULT_OVERLAYS = () => [
   { id: 'logo', n: 2, name: 'Logo', on: false, text: 'Grace Church', image: null },
   { id: 'ticker', n: 3, name: 'Ticker', on: false, text: 'Welcome! Connect with us at the welcome desk after the service.' },
   { id: 'pip', n: 4, name: 'PiP', on: false, inputId: null },
+  { id: 'qr', n: 5, name: 'QR Code', on: false, link: '', caption: 'Scan to give', position: 'bottomRight', size: 0.16 },
 ];
 
 export class Switcher {
@@ -564,6 +566,8 @@ export class Switcher {
     if (A.lyrics > 0 && showLyrics) {
       drawLowerThird(ctx, w, h, pres, A.lyrics, A.ticker > 0 ? tickerH * A.ticker : 0);
     }
+    // 5: QR code, above the ticker
+    if (A.qr > 0) drawQr(ctx, w, h, o.qr, A.qr, A.ticker > 0 ? tickerH * A.ticker : 0);
     // 2: logo bug (top-left so it never collides with PiP)
     if (A.logo > 0 && (o.logo.text || o.logo.image)) {
       ctx.save();

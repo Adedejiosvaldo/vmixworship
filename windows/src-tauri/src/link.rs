@@ -470,6 +470,23 @@ pub fn link_qr(text: String) -> Result<String, String> {
         .build())
 }
 
+#[derive(Serialize)]
+pub struct QrMatrix {
+    size: usize,
+    /// One character per square, row by row: '1' is dark.
+    squares: String,
+}
+
+/// QR code for the giving / connect-card graphic, drawn by the page at any size.
+/// Level M survives a little blur or glare on a projected screen.
+#[tauri::command]
+pub fn qr_matrix(text: String) -> Result<QrMatrix, String> {
+    let code = qrcode::QrCode::with_error_correction_level(text.trim().as_bytes(), qrcode::EcLevel::M)
+        .map_err(|_| "That's too long for a QR code. Use a shorter link.".to_string())?;
+    let squares = code.to_colors().iter().map(|c| if *c == qrcode::Color::Dark { '1' } else { '0' }).collect();
+    Ok(QrMatrix { size: code.width(), squares })
+}
+
 // ---------------------------------------------------------------- following another desk
 
 fn client() -> reqwest::Client {
@@ -636,6 +653,14 @@ mod tests {
     fn lead_urls_carry_the_pin() {
         assert_eq!(lead_url("http://10.0.0.2:7420/", "/api/events", "12 34"), "http://10.0.0.2:7420/api/events?pin=12%2034");
         assert_eq!(lead_url("http://h:1", "/api/service?images=0", "1"), "http://h:1/api/service?images=0&pin=1");
+    }
+
+    #[test]
+    fn qr_squares() {
+        let m = qr_matrix(" https://example.church/give ".into()).unwrap();
+        assert_eq!(m.squares.len(), m.size * m.size);
+        assert!(m.squares.starts_with("11111110")); // a finder square's top edge, then its gap
+        assert!(qr_matrix("x".repeat(4000)).is_err());
     }
 
     #[test]

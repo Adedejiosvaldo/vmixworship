@@ -88,6 +88,20 @@ async function mock(cmd, args = {}) {
       return null;
     case 'bible_translations':
       return ['KJV'];
+    case 'bible_added':
+      return JSON.parse(localStorage.getItem('mock-bibles') || '[]');
+    case 'ptz_send':
+      (globalThis.mockPtz ??= []).push(args);
+      return null;
+    case 'bible_import':
+    case 'bible_remove':
+    case 'bible_online_list':
+    case 'bible_online_add':
+    case 'bible_online_chapter':
+      throw new Error('Adding Bibles needs the desktop app.');
+    case 'qr_matrix':
+      if (localStorage.getItem('mock-qr')) return JSON.parse(localStorage.getItem('mock-qr'));
+      throw new Error('QR codes need the desktop app.');
     case 'bible_books': {
       const { CANONICAL_BOOKS } = await import('./bible-ref.js');
       return CANONICAL_BOOKS.map((name, i) => ({ id: i + 1, name, testament: i < 39 ? 'OT' : 'NT', chapters: 150 }));

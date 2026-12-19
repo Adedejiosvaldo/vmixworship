@@ -131,6 +131,7 @@ export async function serviceToInterchange(schedule, songs, { title, date, creat
         type: 'scripture',
         title: entry.ref,
         translation: entry.translation,
+        ...(entry.copyright && { copyright: entry.copyright }),
         verses: (entry.verses || []).map(({ book, chapter, verse, text }) => ({ book, chapter, verse, text })),
       });
     } else if (entry.type === 'text') {
@@ -191,7 +192,7 @@ export async function serviceFromInterchange(doc, library, { saveImage } = {}) {
         schedule.push({ id: uid(), type: 'song', songId: songs[idx].id });
       }
     } else if (item.type === 'scripture' && Array.isArray(item.verses) && item.verses.length) {
-      schedule.push({ id: uid(), type: 'scripture', ref: item.title, translation: item.translation || '', verses: item.verses });
+      schedule.push({ id: uid(), type: 'scripture', ref: item.title, translation: item.translation || '', verses: item.verses, ...(item.copyright && { copyright: item.copyright }) });
     } else if (item.type === 'slides' && Array.isArray(item.slides)) {
       const hasImages = item.slides.some((s) => s.image);
       const count = item.slides.length === 1 && !hasImages ? Number(item.slides[0].countdownSeconds) : 0;

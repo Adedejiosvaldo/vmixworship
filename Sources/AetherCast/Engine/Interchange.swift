@@ -55,6 +55,8 @@ public struct InterchangeItem: Codable, Hashable, Sendable {
     public var title: String?
     public var song: InterchangeSong?
     public var translation: String?
+    /// The line the translation's licence asks for, when it has one.
+    public var copyright: String?
     public var verses: [InterchangeVerse]?
     public var slides: [InterchangeSlide]?
 }
@@ -211,8 +213,12 @@ public enum Interchange {
                 return InterchangeVerse(book: String(parts[..<space]), chapter: chapter, verse: verse, text: slide.bodyText)
             }
             guard !verses.isEmpty else { return nil }
+            // "NIV · © Biblica": the code, then the line an added translation must show.
+            let footer = scheduleItem.slides.first?.footerText ?? "KJV"
+            let divider = footer.range(of: " · ")
             return InterchangeItem(type: "scripture", title: scheduleItem.title,
-                                   translation: scheduleItem.slides.first?.footerText ?? "KJV", verses: verses)
+                                   translation: divider.map { String(footer[..<$0.lowerBound]) } ?? footer,
+                                   copyright: divider.map { String(footer[$0.upperBound...]) }, verses: verses)
         default:
             let slides = scheduleItem.slides.map { slide -> InterchangeSlide in
                 var image: String?
@@ -237,11 +243,17 @@ public enum Interchange {
             let song = SongStore.shared.merge(song(from: incoming))
             return ScheduleItem.song(song)
         case "scripture":
-            let translation = BibleTranslation.allCases.first { $0.code == item.translation } ?? .kjv
+            // One that isn't installed here keeps its own name; the words came with the service.
+            let code = item.translation ?? ""
+            let translation = BibleTranslation.withCode(code) ?? (code.isEmpty ? .kjv : BibleTranslation(rawValue: code))
             let verses = (item.verses ?? []).map {
                 ScriptureVerse(book: $0.book, chapter: $0.chapter, verse: $0.verse, text: $0.text, translation: translation)
             }
-            return ScheduleItem.scripture(verses)
+            guard var scripture = ScheduleItem.scripture(verses) else { return nil }
+            if let copyright = item.copyright, translation.copyright == nil {
+                for i in scripture.slides.indices { scripture.slides[i].footerText = "\(code) · \(copyright)" }
+            }
+            return scripture
         case "slides":
             let raw = item.slides ?? []
             let title = item.title ?? "Slides"

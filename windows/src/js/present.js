@@ -1,6 +1,7 @@
 // Presentation page — the Mac app's PresentationView: Order of Service, the
 // resource dock (Bible / Songs / Media / Flyers), "On the projector" over
 // "Preview", and the stream strip. Cue in Preview, check it, press Go Live.
+import { addedBible, addedBibles, loadAdded, readChapter, verseFooter } from './bibles.js';
 import { invoke, loadData, saveData } from './bridge.js';
 import { CANONICAL_BOOKS, parseReference, resolveBook } from './bible-ref.js';
 import {
@@ -106,13 +107,14 @@ export function citation(verses) {
 
 function scriptureItem(entry) {
   const tr = entry.translation || translation;
+  const footer = verseFooter(tr, entry.copyright || addedBible(tr)?.copyright);
   return {
     key: `bible:${entry.ref}:${tr}`,
     kind: 'scripture',
     title: entry.ref || citation(entry.verses),
     subtitle: tr,
     slides: entry.verses.map((v) => ({
-      label: verseRef(v), title: verseRef(v), header: verseRef(v), text: v.text, footer: tr, ref: `${verseRef(v)} ${tr}`, type: 'scripture',
+      label: verseRef(v), title: verseRef(v), header: verseRef(v), text: v.text, footer, ref: `${verseRef(v)} ${tr}`, type: 'scripture',
     })),
     scheduleId: entry.id,
     bg: entry.bg,
@@ -747,9 +749,13 @@ function bibleDock(body) {
   const bar = el('div', 'inbar');
   const row1 = el('div', 'row');
   const trans = el('button', 'trans-btn', [translation, icon('chevDown', 'chev')]);
-  trans.addEventListener('click', () => popMenu(trans, translations.map((t) => ({
-    label: t, checked: t === translation, action: () => { translation = t; loadChapter(); renderDock(); },
-  }))));
+  const choose = (code, label) => ({ label, checked: code === translation, action: () => { translation = code; loadChapter(); } });
+  trans.addEventListener('click', () => popMenu(trans, [
+    ...translations.map((t) => choose(t, t)),
+    ...(addedBibles().length ? ['-', ...addedBibles().map((b) => choose(b.code, `${b.code}  ${b.name}`))] : []),
+    '-',
+    { label: 'Add a Bible…', action: () => document.dispatchEvent(new CustomEvent('open-settings', { detail: 'library' })) },
+  ]));
   const ref = el('input', 'ref-box');
   ref.id = 'refBox';
   ref.placeholder = 'Type a book, then Space…';
@@ -783,7 +789,11 @@ function bibleDock(body) {
   const list = el('div', 'verses');
   list.id = 'verseList';
   if (bible.found) {
-    if (!bible.found.length) list.append(nothing('search', 'No verses found', `Nothing in ${translation} matches “${bible.find}”.`));
+    if (!bible.found.length) {
+      list.append(addedBible(translation)?.kind === 'online'
+        ? nothing('search', 'Can’t search this one', `${translation} is read online a chapter at a time. Type a reference, or choose another translation to search.`)
+        : nothing('search', 'No verses found', `Nothing in ${translation} matches “${bible.find}”.`));
+    }
     for (const v of bible.found) {
       const r = el('div', 'verse wide', [el('span', 'vn', verseRef(v)), el('span', 'vt', v.text)]);
       r.addEventListener('click', () => {
@@ -795,6 +805,10 @@ function bibleDock(body) {
       });
       list.append(r);
     }
+  } else if (bible.loading) {
+    list.append(nothing('book', `Getting ${bible.book} ${bible.chapter}`, `${translation} is read online.`));
+  } else if (bible.problem) {
+    list.append(nothing('book', `${bible.book} ${bible.chapter} isn’t available`, bible.problem));
   } else if (!bible.verses.length) {
     list.append(nothing('book', 'Type a reference', 'For example John 3:16 or Psalm 23. Press Space to jump from the book to the chapter and verse.'));
   } else {
@@ -835,7 +849,8 @@ function bibleDock(body) {
   add.addEventListener('click', () => {
     const verses = selectedVerses();
     if (!verses.length) return;
-    addToSchedule({ type: 'scripture', ref: citation(verses), translation, verses }, { cueIt: false });
+    const copyright = addedBible(translation)?.copyright;
+    addToSchedule({ type: 'scripture', ref: citation(verses), translation, verses, ...(copyright && { copyright }) }, { cueIt: false });
     toast(`Added ${citation(verses)} to the service`);
   });
   foot.append(add);
@@ -906,9 +921,31 @@ function cueBibleSelection() {
   } else cue(scriptureItem({ ref: citation(sel), translation, verses: sel }), 0);
 }
 
+/** Reads the chapter showing. False when another one was asked for meanwhile. */
+let chapterRequest = 0;
+async function fetchChapter() {
+  const request = ++chapterRequest;
+  if (addedBible(translation)?.kind === 'online') {
+    Object.assign(bible, { verses: [], problem: '', loading: true });
+    bible.sel.clear();
+    if (dockTab === 'bible') renderDockKeepingFocus();
+  }
+  const { verses, problem } = await readChapter(translation, bible.book, bible.chapter);
+  if (request !== chapterRequest) return false;
+  Object.assign(bible, { verses, problem, loading: false });
+  return true;
+}
+
+/** The church added or removed a Bible in Settings. */
+export async function biblesChanged() {
+  await loadAdded();
+  if (!translations.includes(translation) && !addedBible(translation)) translation = translations.includes('KJV') ? 'KJV' : translations[0];
+  loadChapter();
+}
+
 async function loadChapter(select) {
-  const verses = await invoke('bible_passage', { translation, book: bible.book, chapter: bible.chapter, start: 1, end: 999 }).catch(() => []);
-  bible.verses = verses;
+  if (!(await fetchChapter())) return;
+  const { verses } = bible;
   bible.sel = new Set(select || []);
   bible.anchor = select?.[0] ?? null;
   if (select?.length) cueBibleSelection();
@@ -931,10 +968,7 @@ function onRefInput(text) {
     const hasVerse = /:\s*\d/.test(text);
     const range = [];
     if (hasVerse) for (let v = q.start; v <= Math.min(q.end, q.start + 200); v++) range.push(v);
-    if (changed) {
-      const verses = await invoke('bible_passage', { translation, book: q.book, chapter: q.chapter, start: 1, end: 999 }).catch(() => []);
-      bible.verses = verses;
-    }
+    if (changed && !(await fetchChapter())) return;
     bible.sel = new Set(range.filter((v) => bible.verses.some((x) => x.verse === v)));
     bible.anchor = range[0] ?? null;
     if (bible.sel.size) cueBibleSelection();
@@ -966,14 +1000,17 @@ function onRefKey(e) {
     (async () => {
       bible.book = q.book;
       bible.chapter = q.chapter;
-      bible.verses = await invoke('bible_passage', { translation, book: q.book, chapter: q.chapter, start: 1, end: 999 }).catch(() => []);
+      if (!(await fetchChapter())) return;
       const hasVerse = /:\s*\d/.test(box.value);
       const pick = [];
       for (let v = hasVerse ? q.start : 1; v <= (hasVerse ? q.end : 1); v++) pick.push(v);
       bible.sel = new Set(pick);
       bible.anchor = pick[0];
-      cueBibleSelection();
-      takeCued();
+      // Only what was asked for goes live, never whatever was cued before.
+      if (selectedVerses().length) {
+        cueBibleSelection();
+        takeCued();
+      } else toast(bible.problem || `${bible.book} ${bible.chapter} doesn’t have that verse.`, true);
       renderDock();
     })();
     return;
@@ -1855,6 +1892,7 @@ export async function initPresent(opts) {
   } catch {
     toast('Bible database not found — reinstall to restore it.', true);
   }
+  await loadAdded();
 
   build($('page-presentation'));
   // A linked lead desk changed the live slide.

@@ -537,6 +537,7 @@ async function start() {
   $('btnStream').addEventListener('click', () => toggleStreaming());
   $('btnRecord').addEventListener('click', toggleRecording);
   addEventListener('keydown', onKey);
+  document.addEventListener('open-settings', (e) => { showTab('settings'); showSettings(e.detail); });
   if (isNative) addEventListener('contextmenu', (e) => { if (!e.target.closest('input, textarea')) e.preventDefault(); });
 
   listen('output-closed', (label) => {
