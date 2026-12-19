@@ -98,7 +98,7 @@ struct FooterButton: View {
     var body: some View {
         if primary {
             Button(title, action: action)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.themed(.primary))
                 .fixedSize()
         } else {
             Button(title, action: action)

@@ -16,7 +16,7 @@ struct GraphicsManagerSheet: View {
                     .font(.system(size: 15, weight: .semibold))
                 Spacer()
                 Button("Done") { dismiss() }
-                    .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.accent, isActive: true))
+                    .buttonStyle(.themed(.primary))
                     .keyboardShortcut(.defaultAction)
             }
             .padding(14)

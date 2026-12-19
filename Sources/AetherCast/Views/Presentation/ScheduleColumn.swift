@@ -475,7 +475,7 @@ struct ScheduleItemEditor: View {
                     .buttonStyle(.themed)
                     .keyboardShortcut(.cancelAction)
                 Button(isNew ? "Add to Service" : "Save") { save() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.themed(.primary))
                     .disabled(!canSave)
                     .keyboardShortcut("s", modifiers: .command)
                     .help(canSave ? "⌘S" : "Add a title and some words first")
@@ -645,7 +645,7 @@ struct ScheduleItemEditor: View {
                     .buttonStyle(.themed)
                     .keyboardShortcut(.cancelAction)
                 Button(isNew ? "Add to Service" : "Save") { save() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.themed(.primary))
                     .disabled(!canSave)
                     .keyboardShortcut("s", modifiers: .command)
                     .help(canSave ? "⌘S" : "Give it a title and at least one slide with text")
@@ -727,7 +727,7 @@ struct ScheduleItemEditor: View {
                     pastedText = ""
                     isPastingText = false
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.themed(.primary))
                 .disabled(pastedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }

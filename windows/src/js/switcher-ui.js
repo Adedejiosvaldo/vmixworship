@@ -150,11 +150,11 @@ function transitionColumn() {
 
   const take = el('div', 'take');
   take.style.marginTop = '14px';
-  const cut = el('button', 'key', 'CUT');
+  const cut = el('button', 'key primary', 'CUT');
   cut.style.height = '42px';
   cut.title = 'Cut Preview to Program (Space)';
   cut.addEventListener('click', () => sw.cut());
-  const auto = el('button', 'key', 'AUTO');
+  const auto = el('button', 'key primary', 'AUTO');
   auto.id = 'btnAuto';
   auto.style.height = '42px';
   auto.title = 'Run the transition (Ctrl+F)';
@@ -265,7 +265,6 @@ export function renderBusPanel() {
     el('span', null, 'PiP'), el('span', null, pipInput ? pipInput.name : 'No input'),
   ]);
   pip.style.gap = '8px';
-  if (!pipInput) pip.querySelector('span:last-child').style.opacity = '0.55';
   pip.disabled = !pipInput;
   pip.addEventListener('click', () => { sw.toggleOverlay('pip'); saveLive(); });
   const pipMenu = el('button', 'key icon', icon('chevDown', 'chev'));

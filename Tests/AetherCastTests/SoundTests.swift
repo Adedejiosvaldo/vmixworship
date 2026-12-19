@@ -86,6 +86,22 @@ struct SoundProcessingTests {
         #expect(ChannelProcessing.off.isOff)
     }
 
+    @Test("Service Check hears only real sound, and holds through pauses")
+    func soundHeard() {
+        var heard = SoundHeard()
+        let now = Date()
+        heard.update(0, now: now)
+        #expect(!heard.isHeard)
+        heard.update(0.001, now: now) // -60 dBFS: room hiss
+        #expect(!heard.isHeard)
+        heard.update(0.1, now: now)
+        #expect(heard.isHeard)
+        heard.update(0, now: now.addingTimeInterval(9))
+        #expect(heard.isHeard)
+        heard.update(0, now: now.addingTimeInterval(11))
+        #expect(!heard.isHeard)
+    }
+
     @Test("Meters read in dBFS, and the highest peak holds for a moment")
     func meters() {
         #expect(MeterScale.position(1) == 1)

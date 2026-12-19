@@ -202,12 +202,12 @@ struct TransitionColumn: View {
 
                 HStack(spacing: 4) {
                     Button("CUT") { appState.performCut() }
-                        .buttonStyle(.consoleKey(height: unit * 1.8, fillsWidth: true, fontSize: 14))
+                        .buttonStyle(.consoleKey(height: unit * 1.8, fillsWidth: true, fontSize: 14, isPrimary: true))
                         .disabled(!isReady)
                         .help("Swap Preview and Program right away (Space)")
                         .accessibilityLabel("Cut")
                     Button("AUTO") { appState.performAutoTransition() }
-                        .buttonStyle(.consoleKey(lit: isAuto ? Console.amber : nil, height: unit * 1.8, fillsWidth: true, fontSize: 14))
+                        .buttonStyle(.consoleKey(lit: isAuto ? Console.amber : nil, height: unit * 1.8, fillsWidth: true, fontSize: 14, isPrimary: true))
                         .disabled(isAuto || !isReady)
                         .help("Bring Preview in with the chosen style (⌘F)")
                         .accessibilityLabel("Auto")

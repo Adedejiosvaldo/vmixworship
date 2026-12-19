@@ -69,7 +69,7 @@ public struct AddInputSheet: View {
                     .lineLimit(1)
                 Spacer()
                 Button("Done") { dismiss() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.themed(.primary))
                     .keyboardShortcut(.cancelAction)
                     .controlSize(.large)
             }

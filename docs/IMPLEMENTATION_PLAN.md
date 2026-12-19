@@ -230,3 +230,16 @@ Windows build and a real PC still have the last word.
 - Tested: unit tests on both; killing and quitting the packaged Windows app on a
   Mac; the question and Put It Back in a browser. Not yet tried: the question in
   the real Mac app, a restored stream, two screens, a Windows PC.
+
+### Colour rule, on both apps and the phone remote
+
+One meaning each, so the eye knows where to go:
+
+- **Paper with dark text** (`--primary`, `primaryActionBg`): the main action on
+  a screen. CUT, AUTO, Go Live, Done, Next on the phone.
+- **Quiet brass** (soft fill, brass text and edge): what's selected.
+- **Solid red, green, amber**: on air, Preview, overlays and transitions.
+
+The phone remote uses the Sanctuary colours. Windows messages sit over the
+status bar, never over an input. Service Check's Sound row goes green only after
+it hears something louder than -45 dBFS, and back after 10 quiet seconds.

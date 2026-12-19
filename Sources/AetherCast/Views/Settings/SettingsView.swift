@@ -313,10 +313,11 @@ private struct ServiceCheck: View {
     /// Sound, with a real level, so you can speak and see it move.
     private struct SoundCheck: View {
         @ObservedObject private var audio = AudioMixerEngine.shared
+        @State private var heard = SoundHeard()
 
         var body: some View {
             let isOutMuted = audio.isMasterMuted || audio.masterVolume < 0.01
-            let mark: Mark = audio.problem != nil || isOutMuted ? .attention : .ready
+            let mark: Mark = audio.problem != nil || isOutMuted ? .attention : heard.isHeard ? .ready : .off
             HStack(spacing: 14) {
                 Image(systemName: mark.symbol)
                     .font(.system(size: 18))
@@ -325,12 +326,17 @@ private struct ServiceCheck: View {
                     .accessibilityLabel(mark.spoken)
                 SettingsRow(label: "Sound", detail: audio.problem
                             ?? (isOutMuted ? "Main is muted or turned all the way down, so nothing goes out."
-                                : "Speak or play something. This is the level going to your stream and recording.")) {
+                                : heard.isHeard ? "Hearing sound. This is the level going to your stream and recording."
+                                : "Nothing heard yet. Speak or play something.")) {
                     HStack(spacing: 12) {
                         ConsoleMeter(level: max(audio.masterPeakLeft, audio.masterPeakRight)).frame(width: 150)
                         Button("Open Audio") { AppState.shared.settingsSection = .audio }
                     }
                 }
+            }
+            // Checked on a clock too, because silence sends no changes.
+            .onReceive(Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()) { now in
+                heard.update(max(audio.masterPeakLeft, audio.masterPeakRight), now: now)
             }
         }
     }
@@ -683,7 +689,7 @@ private struct NDISettings: View {
                             detail: "NDI Tools doesn't include the copy other apps can use. Download it from NDI, run the installer, then reopen AetherCast.") {
                     HStack(spacing: 8) {
                         Button("Download from NDI") { NSWorkspace.shared.open(NDIRuntime.downloadURL) }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.themed(.primary))
                         Link("ndi.video", destination: NDIRuntime.websiteURL)
                     }
                 }
@@ -932,7 +938,7 @@ private struct DisplaySettings: View {
                 Button(routing.isFOHFullscreenActive ? "Stop Projecting" : "Project Full Screen") {
                     routing.toggleFOHFullscreen(appState: appState)
                 }
-                .buttonStyle(.themed(routing.isFOHFullscreenActive ? .live : .selected))
+                .buttonStyle(.themed(routing.isFOHFullscreenActive ? .live : .primary))
                 Button("Open in a Window") { openWindow(id: "foh-window") }
             }
         }
@@ -949,7 +955,7 @@ private struct DisplaySettings: View {
                     Button(routing.isStageFullscreenActive ? "Stop Stage Display" : "Show Full Screen") {
                         routing.toggleStageFullscreen(appState: appState)
                     }
-                    .buttonStyle(.themed(routing.isStageFullscreenActive ? .live : .selected))
+                    .buttonStyle(.themed(routing.isStageFullscreenActive ? .live : .primary))
                     Button("Open in a Window") { openWindow(id: "stage-window") }
                 }
             }
@@ -1032,7 +1038,7 @@ private struct UpdateSettings: View {
                 switch updates.status {
                 case .available(let release):
                     Button("Download \(release.version)") { updates.download(release) }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.themed(.primary))
                 default:
                     Button("Check Now") { Task { await updates.check() } }
                         .disabled(updates.status == .checking || updates.currentVersion == nil)

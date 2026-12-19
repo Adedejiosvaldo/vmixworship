@@ -538,7 +538,7 @@ function renderBar() {
     } else sign.append(icon('video'), 'No Camera');
     bar.append(sign);
   }
-  const go = el('button', `btn selected go-live`, 'Go Live');
+  const go = el('button', 'btn prominent go-live', 'Go Live');
   go.title = 'Show what is in Preview (Enter)';
   go.disabled = !cued || Boolean(slideForwarder);
   go.addEventListener('click', takeCued);

@@ -1,6 +1,7 @@
 // Settings page — the Mac SettingsView: a sidebar of grouped sections and a
 // page of titled groups with a line between rows. Remote Control keeps the
 // markup in index.html for link-ui.js.
+import { SoundHeard } from './sound-check.js';
 import { invoke } from './bridge.js';
 import { exportLibraryFile, importLibraryFile, openServiceFile, saveServiceFile } from './files.js';
 import { PLATFORMS } from './outputs.js';
@@ -72,13 +73,18 @@ function button(label, fn, cls = 'btn') {
   return b;
 }
 
+const CHECK_ICONS = { ready: 'checkCircle', attention: 'warn', off: 'circle' };
+
 function checkRow(mark, label, detail, action) {
-  const sym = { ready: 'checkCircle', attention: 'warn', off: 'circle' }[mark];
   const r = row(label, detail, action);
   r.classList.add('check-row', mark);
-  r.prepend(el('span', 'ic', icon(sym)));
+  r.prepend(el('span', 'ic', icon(CHECK_ICONS[mark])));
   return r;
 }
+
+const soundHeard = new SoundHeard();
+const SOUND_WAITING = 'Nothing heard yet. Speak or play something.';
+const SOUND_HEARD = 'Hearing sound. This is the level going to your stream and recording.';
 
 const open = (id, label) => button(label || `Open ${SECTIONS.flatMap((g) => g.items).find((i) => i[0] === id)[1]}`, () => show(id));
 
@@ -100,10 +106,10 @@ const BUILD = {
     const streamReady = Boolean(settings.server && (settings.key || settings.platform === 'custom'));
     return [
       group('Coming in', [
-        checkRow(broken || outMuted ? 'attention' : 'ready', 'Sound',
+        Object.assign(checkRow(broken || outMuted ? 'attention' : 'off', 'Sound',
           broken ? `${broken.name} isn’t sending sound.` : outMuted ? 'Main is muted or turned all the way down, so nothing goes out.'
-            : 'Speak or play something. This is the level going to your stream and recording.',
-          el('div', 'ctl', [meter, open('audio')])),
+            : SOUND_WAITING,
+          el('div', 'ctl', [meter, open('audio')])), { id: 'checkSound' }),
         checkRow(lost || ndiMissing ? 'attention' : cams.length ? 'ready' : 'off', 'Cameras and video',
           ndiMissing ? 'You have an NDI input, but NDI’s library isn’t installed. See Settings → NDI.' : lost ? `${lost.name}: ${lost.status}.` : cams.length ? cams.map((c) => c.name).join(', ') : 'No camera has been added.',
           button('Open Switcher', () => document.querySelector('[data-tab=switcher]').click())),
@@ -555,6 +561,13 @@ export function tickSettings(level) {
   if (!meter) return;
   const n = Number.isFinite(level) ? Math.round(Math.max(0, Math.min(24, ((level + 60) / 60) * 24))) : 0;
   [...meter.children].forEach((c, i) => { c.className = i < n ? (i >= 22 ? 'r' : i >= 17 ? 'a' : 'g') : ''; });
+  const r = $('checkSound');
+  const mark = soundHeard.update(level) ? 'ready' : 'off';
+  if (!r || r.classList.contains('attention') || r.classList.contains(mark)) return;
+  r.classList.remove('ready', 'off');
+  r.classList.add(mark);
+  r.querySelector('.ic').replaceChildren(icon(CHECK_ICONS[mark]));
+  r.querySelector('.lbl span').textContent = mark === 'ready' ? SOUND_HEARD : SOUND_WAITING;
 }
 
 export function initSettingsUi(opts) {

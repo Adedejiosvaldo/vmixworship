@@ -106,7 +106,7 @@ public struct InputSettingsSheet: View {
                 .buttonStyle(.themed)
                 Spacer()
                 Button("Done") { dismiss() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.themed(.primary))
                     .keyboardShortcut(.cancelAction)
             }
             .controlSize(.large)

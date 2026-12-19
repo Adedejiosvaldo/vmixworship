@@ -30,7 +30,10 @@ enum Console {
     static let red = rgb(0xCF2323)            // Program, recording, streaming, muted
     static let green = rgb(0x157A3A)          // Preview
     static let amber = rgb(0xE08A1E)          // overlays, and a transition in progress
+    /// A quiet brass face and edge, so it never competes with the main action or a tally.
     static var selected: Color { BroadcastColors.brass }
+    /// The main action (CUT, AUTO): solid, with dark text.
+    static var primary: Color { BroadcastColors.primaryActionBg }
     static var redLine: Color { isLight ? rgb(0xB91C1C) : rgb(0xF0524F) }
     static var greenLine: Color { isLight ? rgb(0x157A3A) : rgb(0x35B765) }
     static var amberLine: Color { isLight ? rgb(0x8A4B00) : rgb(0xF0A03C) }
@@ -40,7 +43,6 @@ enum Console {
 
     static func legend(on color: Color) -> Color {
         if color == amber { return .black }
-        if color == selected { return isLight ? .white : .black }
         return .white
     }
 }
@@ -51,6 +53,7 @@ struct ConsoleKeyStyle: ButtonStyle {
     var width: CGFloat? = nil
     var fillsWidth = false
     var fontSize: CGFloat = 12
+    var isPrimary = false
 
     func makeBody(configuration: Configuration) -> some View {
         KeyBody(configuration: configuration, style: self)
@@ -62,20 +65,35 @@ struct ConsoleKeyStyle: ButtonStyle {
         @Environment(\.isEnabled) private var isEnabled
         @State private var isHovered = false
 
+        /// Lit with the selection colour, whatever the theme. In Black, brass is near white.
+        private var isSelected: Bool { style.lit == Console.selected }
+
+        private var legend: Color {
+            if isSelected { return Console.selected }
+            if let lit = style.lit { return Console.legend(on: lit) }
+            return style.isPrimary ? BroadcastColors.primaryActionFg : Console.text
+        }
+
+        private var face: Color {
+            if isSelected { return BroadcastColors.brassSoft }
+            if let lit = style.lit { return lit }
+            if style.isPrimary { return Console.primary.opacity(isHovered && isEnabled ? 0.88 : 1) }
+            return isHovered && isEnabled ? Console.keyHover : Console.key
+        }
+
         var body: some View {
             let cap = RoundedRectangle(cornerRadius: Console.corner)
             configuration.label
-                .font(.system(size: style.fontSize, weight: .semibold))
+                .font(.system(size: style.fontSize, weight: style.isPrimary ? .bold : .semibold))
                 .lineLimit(1)
-                .foregroundStyle((style.lit.map(Console.legend(on:)) ?? Console.text).opacity(isEnabled ? 1 : 0.45))
+                .foregroundStyle(legend.opacity(isEnabled ? 1 : 0.6))
                 .padding(.horizontal, style.fillsWidth || style.width != nil ? 2 : 8)
                 .frame(width: style.width)
                 .frame(maxWidth: style.fillsWidth ? .infinity : nil)
                 .frame(height: style.height)
-                .background(cap.fill(style.lit ?? (isHovered && isEnabled ? Console.keyHover : Console.key))
-                    .opacity(isEnabled ? 1 : 0.5))
+                .background(cap.fill(face).opacity(isEnabled ? 1 : 0.6))
                 .overlay(cap.fill(Color.black.opacity(configuration.isPressed ? 0.3 : 0)).allowsHitTesting(false))
-                .overlay(cap.strokeBorder(Console.edge, lineWidth: 1).allowsHitTesting(false))
+                .overlay(cap.strokeBorder(isSelected ? Console.selected.opacity(0.65) : Console.edge, lineWidth: 1).allowsHitTesting(false))
                 .contentShape(cap)
                 .onHover { isHovered = $0 }
         }
@@ -121,8 +139,8 @@ struct MenuLegend: View {
 
 extension ButtonStyle where Self == ConsoleKeyStyle {
     static func consoleKey(lit: Color? = nil, height: CGFloat = 26, width: CGFloat? = nil,
-                           fillsWidth: Bool = false, fontSize: CGFloat = 12) -> ConsoleKeyStyle {
-        ConsoleKeyStyle(lit: lit, height: height, width: width, fillsWidth: fillsWidth, fontSize: fontSize)
+                           fillsWidth: Bool = false, fontSize: CGFloat = 12, isPrimary: Bool = false) -> ConsoleKeyStyle {
+        ConsoleKeyStyle(lit: lit, height: height, width: width, fillsWidth: fillsWidth, fontSize: fontSize, isPrimary: isPrimary)
     }
 }
 
