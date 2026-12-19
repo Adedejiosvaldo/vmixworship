@@ -94,7 +94,7 @@ same interface; it needs a bundled model and isn't part of this phase.
 - Stream: several destinations, SRT, automatic reconnecting (2, 4, 8, 15, then
   every 30 s), amber Reconnecting in the top bar, old settings moved over.
 - Remote: pairing tokens, lockouts, other websites refused, 6-digit PINs,
-  Forget Paired Phones. The Windows app's remote still uses the PIN alone.
+  Forget Paired Phones. (Windows: see Both platforms, below.)
 - Fixed: four-line lyrics on the stream, Page Up/Down clickers, the stage
   screen showing operator controls, videos never released, and the unused file
   with an invented GPU figure.
@@ -196,4 +196,19 @@ same interface; it needs a bundled model and isn't part of this phase.
   sign and notarize in build_app.sh, generate Sparkle's key (kept off GitHub),
   publish an appcast with each release, then swap the download button for
   "Install when the service is over".
-- docs/AETHERLINK.md now says the Windows remote still uses the PIN alone.
+
+## Both platforms
+
+AetherCast is Mac first, not Mac only. A feature isn't finished, or advertised,
+until it works on both. The Windows app also runs on a Mac for development
+(`cd windows && npx tauri dev`, needs Rust), but on Safari's engine, so GitHub's
+Windows build and a real PC still have the last word.
+
+### Phone pairing on Windows: done
+
+- Pairing tokens, lockouts, the Origin check, no CORS and 6-digit PINs now match
+  the Mac (`windows/src-tauri/src/guard.rs`). The shared phone page asks to pair,
+  so without this the remote couldn't connect to the Windows app.
+- Fixed on both: a linked desk with a wrong PIN kept retrying and would lock
+  itself out; Forget Paired Phones left open phones connected.
+- Tested in the running app on a Mac and by unit tests. Not yet on a Windows PC.

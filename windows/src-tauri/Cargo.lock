@@ -14,6 +14,7 @@ version = "1.0.0"
 dependencies = [
  "axum",
  "futures-util",
+ "getrandom 0.4.3",
  "hostname",
  "jpeg-encoder",
  "libloading 0.8.9",

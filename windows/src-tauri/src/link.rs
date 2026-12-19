@@ -1,7 +1,7 @@
 //! AetherLink: the local-network API shared with the Mac app (docs/AETHERLINK.md).
 //!
 //! - An HTTP server (default port 7420) serving the phone remote, state as JSON
-//!   and Server-Sent Events, and commands. Every /api call but /api/info needs the PIN.
+//!   and Server-Sent Events, and commands. `guard.rs` decides who may use it.
 //! - Bonjour/mDNS advertising and discovery of other AetherCast desks.
 //! - A follower connection for linked desks.
 //!
@@ -11,7 +11,7 @@
 use std::{
     collections::HashMap,
     convert::Infallible,
-    net::IpAddr,
+    net::{IpAddr, SocketAddr},
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc, Mutex, RwLock,
@@ -22,7 +22,7 @@ use std::{
 use axum::{
     body::Bytes,
     extract::{Path, Query, State},
-    http::{header, HeaderMap, HeaderValue, StatusCode},
+    http::{header, StatusCode},
     response::{
         sse::{Event, KeepAlive, Sse},
         IntoResponse, Response,
@@ -40,6 +40,8 @@ use tauri::{
 use tokio::sync::{broadcast, oneshot};
 use tokio_stream::wrappers::BroadcastStream;
 
+use crate::guard::{protect, Access};
+
 const SERVICE_TYPE: &str = "_aethercast._tcp.local.";
 const REMOTE_PAGE: &str = include_str!("../../../Sources/AetherCast/Resources/remote.html");
 
@@ -52,7 +54,7 @@ pub struct Link {
 
 struct Inner {
     app: AppHandle,
-    pin: RwLock<String>,
+    access: Arc<Access>,
     name: RwLock<String>,
     state: RwLock<String>,
     image: RwLock<Option<(String, Vec<u8>)>>,
@@ -64,10 +66,15 @@ struct Inner {
 impl Link {
     pub fn new(app: AppHandle) -> Self {
         let (tx, _) = broadcast::channel(64);
+        let ui = app.clone();
+        // The web UI keeps the list of paired phones with the other settings.
+        let access = Arc::new(Access::new(move |name, token| {
+            let _ = ui.emit_to("main", "link-paired", json!({ "name": name, "token": token }));
+        }));
         Link {
             inner: Arc::new(Inner {
                 app,
-                pin: RwLock::new(String::new()),
+                access,
                 name: RwLock::new(computer_name()),
                 state: RwLock::new("{}".into()),
                 image: RwLock::new(None),
@@ -125,23 +132,6 @@ pub fn lan_addresses() -> Vec<String> {
     ips
 }
 
-fn authorized(inner: &Inner, query: &HashMap<String, String>, headers: &HeaderMap) -> bool {
-    let pin = inner.pin.read().unwrap();
-    if pin.is_empty() {
-        return false;
-    }
-    let given = query
-        .get("pin")
-        .map(String::as_str)
-        .or_else(|| headers.get("x-aethercast-pin").and_then(|v| v.to_str().ok()))
-        .unwrap_or("");
-    given == pin.as_str()
-}
-
-fn unauthorized() -> Response {
-    (StatusCode::UNAUTHORIZED, Json(json!({ "ok": false, "error": "Wrong or missing PIN" }))).into_response()
-}
-
 /// Asks the web UI to do something and waits for its answer.
 async fn ask_ui(inner: &Inner, payload: Value, timeout: Duration) -> Result<Value, String> {
     let id = inner.next_id.fetch_add(1, Ordering::Relaxed);
@@ -166,7 +156,7 @@ async fn ask_ui(inner: &Inner, payload: Value, timeout: Duration) -> Result<Valu
 fn query_args(query: &HashMap<String, String>) -> Value {
     let mut args = serde_json::Map::new();
     for (k, v) in query {
-        if k == "pin" {
+        if k == "pin" || k == "token" {
             continue;
         }
         let value = if let Ok(n) = v.parse::<i64>() {
@@ -202,23 +192,22 @@ async fn info(State(inner): State<Shared>) -> impl IntoResponse {
     }))
 }
 
-async fn state(State(inner): State<Shared>, Query(q): Q, headers: HeaderMap) -> Response {
-    if !authorized(&inner, &q, &headers) {
-        return unauthorized();
-    }
+async fn state(State(inner): State<Shared>) -> Response {
     let body = inner.state.read().unwrap().clone();
     ([(header::CONTENT_TYPE, "application/json")], body).into_response()
 }
 
-async fn events(State(inner): State<Shared>, Query(q): Q, headers: HeaderMap) -> Response {
-    if !authorized(&inner, &q, &headers) {
-        return unauthorized();
-    }
+async fn events(State(inner): State<Shared>) -> Response {
     let first = inner.state.read().unwrap().clone();
     let updates = BroadcastStream::new(inner.tx.subscribe()).filter_map(|r| async move { r.ok() });
     let events = stream::once(async move { first })
         .chain(updates)
         .map(|data| Ok::<_, Infallible>(Event::default().event("state").data(data)));
+    // Ends when paired phones are forgotten; anyone still allowed reconnects by themselves.
+    let mut revoked = inner.access.revocations();
+    let events = events.take_until(Box::pin(async move {
+        let _ = revoked.recv().await;
+    }));
     Sse::new(events)
         .keep_alive(KeepAlive::new().interval(Duration::from_secs(15)).text("ping"))
         .into_response()
@@ -234,10 +223,7 @@ async fn run_command(inner: &Inner, cmd: String, args: Value) -> Response {
     }
 }
 
-async fn command_post(State(inner): State<Shared>, Query(q): Q, headers: HeaderMap, body: Bytes) -> Response {
-    if !authorized(&inner, &q, &headers) {
-        return unauthorized();
-    }
+async fn command_post(State(inner): State<Shared>, body: Bytes) -> Response {
     let parsed: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
     let Some(cmd) = parsed.get("cmd").and_then(Value::as_str) else {
         return (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": "Send JSON like {\"cmd\": \"slide.next\"}" }))).into_response();
@@ -246,18 +232,12 @@ async fn command_post(State(inner): State<Shared>, Query(q): Q, headers: HeaderM
     run_command(&inner, cmd.to_string(), args).await
 }
 
-async fn command_get(State(inner): State<Shared>, Path(cmd): Path<String>, Query(q): Q, headers: HeaderMap) -> Response {
-    if !authorized(&inner, &q, &headers) {
-        return unauthorized();
-    }
+async fn command_get(State(inner): State<Shared>, Path(cmd): Path<String>, Query(q): Q) -> Response {
     let args = query_args(&q);
     run_command(&inner, cmd, args).await
 }
 
-async fn file_doc(inner: Shared, q: HashMap<String, String>, headers: HeaderMap, kind: &str) -> Response {
-    if !authorized(&inner, &q, &headers) {
-        return unauthorized();
-    }
+async fn file_doc(inner: Shared, q: HashMap<String, String>, kind: &str) -> Response {
     let images = q.get("images").map(|v| v != "0").unwrap_or(true);
     match ask_ui(&inner, json!({ "kind": kind, "images": images }), Duration::from_secs(60)).await {
         Ok(doc) => Json(doc).into_response(),
@@ -265,47 +245,36 @@ async fn file_doc(inner: Shared, q: HashMap<String, String>, headers: HeaderMap,
     }
 }
 
-async fn service(State(inner): State<Shared>, Query(q): Q, headers: HeaderMap) -> Response {
-    file_doc(inner, q, headers, "service").await
+async fn service(State(inner): State<Shared>, Query(q): Q) -> Response {
+    file_doc(inner, q, "service").await
 }
 
-async fn library(State(inner): State<Shared>, Query(q): Q, headers: HeaderMap) -> Response {
-    file_doc(inner, q, headers, "library").await
+async fn library(State(inner): State<Shared>, Query(q): Q) -> Response {
+    file_doc(inner, q, "library").await
 }
 
-async fn slide_image(State(inner): State<Shared>, Query(q): Q, headers: HeaderMap) -> Response {
-    if !authorized(&inner, &q, &headers) {
-        return unauthorized();
-    }
+async fn slide_image(State(inner): State<Shared>) -> Response {
     match inner.image.read().unwrap().clone() {
         Some((kind, bytes)) => ([(header::CONTENT_TYPE, kind)], bytes).into_response(),
         None => (StatusCode::NOT_FOUND, "No image slide is live").into_response(),
     }
 }
 
-async fn cors(mut res: Response) -> Response {
-    let h = res.headers_mut();
-    h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
-    h.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("content-type, x-aethercast-pin"));
-    h.insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("GET, POST, OPTIONS"));
-    res
-}
-
 fn router(inner: Shared) -> Router {
-    let preflight = || async { StatusCode::NO_CONTENT };
-    Router::new()
+    let access = inner.access.clone();
+    let routes = Router::new()
         .route("/", get(remote_page))
         .route("/remote", get(remote_page))
         .route("/api/info", get(info))
         .route("/api/state", get(state))
         .route("/api/events", get(events))
-        .route("/api/command", axum::routing::post(command_post).options(preflight))
-        .route("/api/command/{cmd}", get(command_get).post(command_get).options(preflight))
+        .route("/api/command", axum::routing::post(command_post))
+        .route("/api/command/{cmd}", get(command_get).post(command_get))
         .route("/api/service", get(service))
         .route("/api/library", get(library))
         .route("/api/slide-image", get(slide_image))
-        .layer(axum::middleware::map_response(cors))
-        .with_state(inner)
+        .with_state(inner);
+    protect(routes, access)
 }
 
 // ---------------------------------------------------------------- commands for the web UI
@@ -326,9 +295,11 @@ pub async fn link_configure(
     enabled: bool,
     port: u16,
     pin: String,
+    tokens: Vec<String>,
     name: Option<String>,
 ) -> Result<LinkStatus, String> {
-    *link.inner.pin.write().unwrap() = pin.trim().to_string();
+    link.inner.access.set_pin(pin.trim());
+    link.inner.access.set_tokens(tokens);
     if let Some(n) = name.filter(|n| !n.trim().is_empty()) {
         *link.inner.name.write().unwrap() = n.trim().to_string();
     }
@@ -358,7 +329,7 @@ pub async fn link_configure(
         }
     };
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
-    let app = router(link.inner.clone());
+    let app = router(link.inner.clone()).into_make_service_with_connect_info::<SocketAddr>();
     tauri::async_runtime::spawn(async move {
         let _ = axum::serve(listener, app)
             .with_graceful_shutdown(async {
@@ -390,6 +361,12 @@ pub async fn link_configure(
         }
     }
     Ok(LinkStatus { running: true, port, name: display_name, addresses, error: None })
+}
+
+/// The phones that may connect without the PIN. Removing one disconnects it.
+#[tauri::command]
+pub fn link_set_tokens(link: tauri::State<'_, Link>, tokens: Vec<String>) {
+    link.inner.access.set_tokens(tokens);
 }
 
 /// The web UI pushes the current state; connected remotes get it if it changed.
@@ -530,7 +507,13 @@ pub fn link_follow(app: AppHandle, link: tauri::State<'_, Link>, url: String, pi
             let res = http.get(lead_url(&url, "/api/events", &pin)).send().await;
             match res {
                 Ok(resp) if resp.status() == reqwest::StatusCode::UNAUTHORIZED => {
-                    let _ = app.emit("link-follow-status", json!({ "connected": false, "error": "The lead desk refused the PIN." }));
+                    let _ = app.emit("link-follow-status", json!({ "connected": false, "error": "The lead desk refused the PIN. Check it and press Follow again." }));
+                    // Trying the same PIN again would only lock this desk out.
+                    return;
+                }
+                Ok(resp) if resp.status() == reqwest::StatusCode::TOO_MANY_REQUESTS => {
+                    let _ = app.emit("link-follow-status", json!({ "connected": false, "error": "Too many wrong PINs. The lead desk will accept this one again within 10 minutes." }));
+                    tokio::time::sleep(Duration::from_secs(57)).await;
                 }
                 Ok(resp) if resp.status().is_success() => {
                     let _ = app.emit("link-follow-status", json!({ "connected": true }));
@@ -641,11 +624,12 @@ mod tests {
         q.insert("on".to_string(), "true".to_string());
         q.insert("text".to_string(), "Wrap up".to_string());
         q.insert("pin".to_string(), "1234".to_string());
+        q.insert("token".to_string(), "abc".to_string());
         let v = query_args(&q);
         assert_eq!(v["number"], json!(2));
         assert_eq!(v["on"], json!(true));
         assert_eq!(v["text"], json!("Wrap up"));
-        assert!(v.get("pin").is_none());
+        assert!(v.get("pin").is_none() && v.get("token").is_none());
     }
 
     #[test]

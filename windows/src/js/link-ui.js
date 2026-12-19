@@ -3,7 +3,8 @@
 import { invoke, isNative } from './bridge.js';
 import { importServiceDoc } from './files.js';
 import {
-  applyServer, fetchLeadDoc, followState, linkSettings, onFollowChange, startFollowing, stopFollowing,
+  applyServer, fetchLeadDoc, followState, forgetPaired, linkSettings, newPin, onFollowChange, onPairedChange,
+  startFollowing, stopFollowing,
 } from './link.js';
 import { saveSettings } from './store.js';
 import { toast } from './ui.js';
@@ -127,8 +128,25 @@ export async function initLinkUi(initialStatus) {
   };
   for (const id of ['lkEnabled', 'lkName', 'lkPort', 'lkPin']) $(id).addEventListener('change', apply);
   $('lkNewPin').addEventListener('click', () => {
-    $('lkPin').value = String(Math.floor(1000 + Math.random() * 9000));
+    $('lkPin').value = newPin();
     apply();
+  });
+  const renderPaired = () => {
+    const n = l.paired.length;
+    $('lkPairedCount').textContent = n
+      ? `${n} paired. They connect without the PIN.`
+      : 'None yet. A phone pairs the first time it connects with the PIN.';
+    $('lkForget').disabled = !n;
+  };
+  onPairedChange(renderPaired);
+  renderPaired();
+  $('lkForget').addEventListener('click', async () => {
+    try {
+      await forgetPaired();
+      toast('Phones forgotten. Each needs the PIN to connect again.');
+    } catch (e) {
+      toast(`Couldn't forget the phones: ${e.message || e}`, true);
+    }
   });
   $('lkFind').addEventListener('click', findDesks);
   $('lkFollow').addEventListener('click', () => {

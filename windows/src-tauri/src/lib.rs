@@ -6,6 +6,7 @@
 //! RTMP/SRT server through ffmpeg, and place output windows on monitors.
 
 mod files;
+mod guard;
 mod link;
 mod ndi;
 mod system;
@@ -623,6 +624,7 @@ pub fn run() {
             files::media_import,
             files::media_file,
             link::link_configure,
+            link::link_set_tokens,
             link::link_publish_state,
             link::link_publish_image,
             link::link_reply,

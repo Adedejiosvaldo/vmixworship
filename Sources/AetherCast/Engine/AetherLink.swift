@@ -172,7 +172,17 @@ final class LinkHTTPServer: @unchecked Sendable {
     }
 
     func setPin(_ pin: String) { queue.async { [self] in guardrail.pin = pin } }
-    func setTokens(_ tokens: Set<String>) { queue.async { [self] in guardrail.tokens = tokens } }
+    /// The phones that may connect without the PIN. Removing any closes the open connections;
+    /// whoever is still allowed reconnects by itself.
+    func setTokens(_ tokens: Set<String>) {
+        queue.async { [self] in
+            let lostSome = !guardrail.tokens.isSubset(of: tokens)
+            guardrail.tokens = tokens
+            guard lostSome else { return }
+            for client in sseClients.values { client.cancel() }
+            sseClients.removeAll()
+        }
+    }
 
     /// Sends the state to every connected remote if it changed.
     func publish(state: String) {
@@ -584,7 +594,7 @@ public final class AetherLink: ObservableObject {
         case let path where path.hasPrefix("/api/command/"):
             let cmd = String(path.dropFirst("/api/command/".count))
             var args: [String: Any] = [:]
-            for (k, v) in req.query where k != "pin" {
+            for (k, v) in req.query where k != "pin" && k != "token" {
                 if let n = Int(v) { args[k] = n } else if let d = Double(v) { args[k] = d }
                 else if v == "true" || v == "false" { args[k] = v == "true" } else { args[k] = v }
             }
@@ -791,8 +801,8 @@ public final class AetherLink: ObservableObject {
         followTask?.cancel()
         followTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
-                await self?.followOnce()
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                guard let wait = await self?.followOnce() else { return }
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
             }
         }
     }
@@ -808,8 +818,19 @@ public final class AetherLink: ObservableObject {
         AppState.shared.fusion.showLinked(item: nil, clear: false, black: false)
     }
 
-    private func followOnce() async {
-        guard let url = leadEndpoint("/api/events") else { followStatus = "That address isn't valid."; return }
+    /// Seconds to wait before trying the lead desk again after this answer, or nil to stop:
+    /// repeating a wrong PIN would only lock this desk out.
+    nonisolated static func followRetry(status: Int) -> Double? {
+        switch status {
+        case 401: return nil
+        case 429: return 60
+        default: return 3
+        }
+    }
+
+    /// Follows until the connection ends, then says how long to wait, or nil to stop.
+    private func followOnce() async -> Double? {
+        guard let url = leadEndpoint("/api/events") else { followStatus = "That address isn't valid."; return nil }
         var request = URLRequest(url: url)
         request.timeoutInterval = 60 * 60 * 24
         do {
@@ -817,14 +838,18 @@ public final class AetherLink: ObservableObject {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard status == 200 else {
                 followConnected = false
-                followStatus = status == 401 ? "The lead desk refused the PIN." : "The lead desk answered \(status)."
-                return
+                switch status {
+                case 401: followStatus = "The lead desk refused the PIN. Check it and press Follow again."
+                case 429: followStatus = "Too many wrong PINs. The lead desk will accept this one again within 10 minutes."
+                default: followStatus = "The lead desk answered \(status)."
+                }
+                return Self.followRetry(status: status)
             }
             followConnected = true
             followStatus = ""
             var event = ""
             for try await line in bytes.lines {
-                if Task.isCancelled { return }
+                if Task.isCancelled { return nil }
                 if line.hasPrefix("event:") {
                     event = line.dropFirst(6).trimmingCharacters(in: .whitespaces)
                 } else if line.hasPrefix("data:"), event == "state" {
@@ -834,10 +859,11 @@ public final class AetherLink: ObservableObject {
             followConnected = false
             followStatus = "Lost the connection to the lead desk. Retrying…"
         } catch {
-            if Task.isCancelled { return }
+            if Task.isCancelled { return nil }
             followConnected = false
             followStatus = "Can't reach the lead desk. Retrying…"
         }
+        return 3
     }
 
     private func applyLead(_ json: String) async {

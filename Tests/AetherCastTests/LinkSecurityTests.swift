@@ -96,5 +96,21 @@ struct LinkServerTests {
         for _ in 0..<5 { _ = try await call("/api/state?pin=000000") }
         #expect(try await call("/api/state?pin=482913").0 == 429)      // this address is locked out
         #expect(try await call("/api/state?token=\(token)").0 == 200)  // the paired phone still works
+
+        // Forgetting phones closes a connection that's already open.
+        let (events, _) = try await URLSession.shared.bytes(from: URL(string: "\(base)/api/events?token=\(token)")!)
+        let closed = Task { do { for try await _ in events.lines {} } catch {}; return true }
+        server.setTokens([])
+        let timeout = Task { try await Task.sleep(nanoseconds: 10_000_000_000); closed.cancel(); Issue.record("The phone stayed connected") }
+        _ = await closed.value
+        timeout.cancel()
+        #expect(try await call("/api/state?token=\(token)").0 != 200)
+    }
+
+    @Test("A linked desk with a wrong PIN stops instead of locking itself out")
+    func followRetries() {
+        #expect(AetherLink.followRetry(status: 401) == nil)
+        #expect(AetherLink.followRetry(status: 429) == 60)
+        #expect(AetherLink.followRetry(status: 503) == 3)
     }
 }
