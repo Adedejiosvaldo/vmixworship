@@ -1774,6 +1774,21 @@ export function gotoSlide(index) {
   if (!isStreamShowingPresentation() && settings.scriptureSendMode !== 'lowerThird') showSlidesOnProgram();
 }
 
+/** The live slide, for crash recovery (recovery.js). */
+export function liveSnapshot() {
+  return live ? { item: live.item, index: live.index, since: pres.since } : { item: null, index: 0, since: 0 };
+}
+
+/** Puts a slide back exactly as it was. One still in the service order is used from there. */
+export function restoreLive(saved) {
+  const entry = schedule.find((e) => e.id === saved.item.scheduleId);
+  const current = entry && itemFromSchedule(entry);
+  selectSlide(current?.slides[saved.index] ? current : saved.item, saved.index);
+  // Countdowns keep counting from when the slide first went live.
+  if (saved.since) pres.since = saved.since;
+  pushPres();
+}
+
 /** What's live, for the remote control and linked desks. */
 export function liveInfo() {
   return {

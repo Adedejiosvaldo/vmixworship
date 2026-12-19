@@ -1,18 +1,19 @@
 // AetherCast Studio — window shell: toolbar (setup title, page tabs, Screens,
 // Stream, Record), status bar, keyboard map, the main render loop and the
 // output windows. The pages live in switcher-ui, present, stage-ui and settings-ui.
-import { invoke, isNative, listen, loadData } from './bridge.js';
+import { invoke, isNative, listen, loadData, saveData } from './bridge.js';
 import { Mixer } from './mixer.js';
 import { Outputs } from './outputs.js';
 import {
-  backToCamera, drawPresent, initPresent, isStreamShowingPresentation, nextSlide, prevSlide, renderPresentation,
+  backToCamera, drawPresent, initPresent, isStreamShowingPresentation, liveSnapshot, nextSlide, prevSlide, renderPresentation, restoreLive,
   setSchedule, takeCued, toggleBlack, toggleClear, undoScheduleRemoval,
 } from './present.js';
 import { formatDuration, setSlideVideoAudio } from './render.js';
 import { ndiInfo, ndiOut, setNdiAddresses } from './ndi.js';
 import { drawMultiview, isMultiviewOpen, openMultiview } from './multiview.js';
 import { GpuCompositor } from './gpu.js';
-import { initStage, tickStageUi } from './stage-ui.js';
+import { interrupted, makeNoter, monitorFor, summary } from './recovery.js';
+import { initStage, restoreTimer, tickStageUi } from './stage-ui.js';
 import {
   drawMeters, drawSwitcher, forgetUndo, initSwitcherUi, renderAudio, renderBusPanel, renderInputs, renderTally, saveLive, syncPgmStatus, undoRemoval,
 } from './switcher-ui.js';
@@ -156,6 +157,9 @@ function tickClocks() {
 // ------------------------------------------------------------------ output windows (Screens)
 
 const openOutputs = new Set();
+const outputMonitors = {}; // kind -> name of the monitor it's on, or null for a window
+
+const listMonitors = () => (isNative ? invoke('list_monitors').catch(() => []) : Promise.resolve([]));
 
 async function toggleOutput(kind) {
   if (openOutputs.has(kind)) {
@@ -165,6 +169,7 @@ async function toggleOutput(kind) {
     const key = kind === 'foh' ? 'fohMonitor' : 'stageMonitor';
     const monitor = settings[key] === '' || settings[key] == null ? null : Number(settings[key]);
     try {
+      outputMonitors[kind] = monitor == null ? null : (await listMonitors()).find((m) => m.index === monitor)?.name ?? null;
       if (isNative) await invoke('open_output', { kind, monitor });
       else window.open(kind === 'foh' ? 'output.html' : 'stage.html', kind, 'width=960,height=540');
       openOutputs.add(kind);
@@ -403,6 +408,80 @@ function undoInput() {
   return undoRemoval();
 }
 
+// ------------------------------------------------------------------ crash recovery
+
+function liveSession() {
+  const s = liveSnapshot();
+  const t = pres.stage.timer;
+  const output = (kind) => (openOutputs.has(kind) ? { monitor: outputMonitors[kind] ?? null } : null);
+  return {
+    savedAt: Date.now(),
+    ...s,
+    clear: pres.clear,
+    black: pres.black,
+    logoOn: Boolean(pres.logoOn),
+    pgm: sw.pgm,
+    pvw: sw.pvw,
+    pgmName: sw.get(sw.pgm)?.name || '',
+    ftb: sw.ftb.on,
+    overlays: sw.overlays.filter((o) => o.on).map((o) => o.id),
+    timer: t.running ? { ...t } : null,
+    projector: output('foh'),
+    stage: output('stage'),
+    streaming: outputs.live.running,
+    recording: outputs.rec.running,
+  };
+}
+
+async function restoreSession(s) {
+  const missing = [];
+  if (s.item) restoreLive(s);
+  Object.assign(pres, { clear: s.clear, black: s.black, logoOn: s.logoOn });
+  if (s.timer) restoreTimer(s.timer);
+  // The switcher before the outputs, so they open on the right picture.
+  if (sw.get(s.pgm)) sw.pgm = s.pgm;
+  else if (s.pgmName) missing.push(`“${s.pgmName}”`);
+  if (sw.get(s.pvw)) sw.pvw = s.pvw;
+  sw.ftb.on = Boolean(s.ftb);
+  for (const o of sw.overlays) o.on = s.overlays.includes(o.id);
+  sw.onChange('overlays');
+  pushPres();
+
+  const monitors = await listMonitors();
+  for (const [kind, output, key, name] of [['foh', s.projector, 'fohMonitor', 'the projector'], ['stage', s.stage, 'stageMonitor', 'the stage display']]) {
+    if (!output || openOutputs.has(kind)) continue;
+    const monitor = monitorFor(output, monitors);
+    if (monitor === undefined) {
+      missing.push(name);
+      continue;
+    }
+    settings[key] = monitor == null ? '' : String(monitor);
+    await toggleOutput(kind);
+  }
+  if (s.recording && !outputs.rec.running) await toggleRecording();
+  if (s.streaming && !outputs.live.running) await toggleStreaming(true);
+  if (missing.length) toast(`Back, except ${missing.join(' and ')}. Check the connection, then turn it on again.`, true);
+  else toast('What was live is back');
+}
+
+/** Offers back what was live if the last run ended unexpectedly, then starts keeping the note. */
+async function startRecovery() {
+  const s = interrupted(await loadData('live-session', null));
+  // The note stays on disk until the answer, so a second crash here loses nothing.
+  if (s) {
+    const answer = await choose({
+      title: 'Put back what was live?',
+      message: `AetherCast closed unexpectedly. This was live:\n\n${summary(s).map((l) => `•  ${l}`).join('\n')}`,
+      buttons: [{ label: 'Put It Back', value: 'restore', primary: true }, { label: 'Start With Nothing Live', value: 'cancel' }],
+    });
+    if (answer === 'restore') await restoreSession(s);
+    else sw.clearOverlays();
+  }
+  const note = makeNoter((session) => saveData('live-session', session));
+  note(liveSession());
+  setInterval(() => note(liveSession()), 1000);
+}
+
 // ------------------------------------------------------------------ start
 
 async function start() {
@@ -477,6 +556,7 @@ async function start() {
   tickClocks();
   renderAudio();
   showTab('switcher');
+  await startRecovery();
 }
 
 const settingsDefaults = structuredClone(settings);

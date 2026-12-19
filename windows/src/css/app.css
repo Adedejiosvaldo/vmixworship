@@ -627,6 +627,7 @@ kbd { font: 600 11px/1 var(--ui); padding: 3px 6px; border-radius: 4px; backgrou
 .field input:focus, .field textarea:focus, .tf:focus { border-color: color-mix(in srgb, var(--brass) 60%, transparent); }
 .field textarea { resize: vertical; font-family: var(--content); font-size: calc(15px + var(--ts)); line-height: 1.5; }
 .alert-sheet { width: 440px; }
+.alert-sheet p { white-space: pre-line; } /* messages can have lines and lists */
 .alert-sheet .ic-warn { font-size: 30px; color: var(--amber); }
 
 .add-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }

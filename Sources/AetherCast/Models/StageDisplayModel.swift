@@ -1,6 +1,6 @@
 import Foundation
 
-public struct StageCountdownTimer: Sendable, Hashable {
+public struct StageCountdownTimer: Codable, Sendable, Hashable {
     public var title: String
     public var targetSeconds: Int // e.g. 300 for 5 minutes
     public var elapsedSeconds: Int

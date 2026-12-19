@@ -20,11 +20,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in
             AetherLink.shared.start()
             LibrarySync.shared.start()
+            CrashRecovery.shared.start(AppState.shared)
         }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         AppState.shared.saveSessionNow()
+        CrashRecovery.shared.finish()
     }
 
     /// Arrow keys, and the Page Down / Page Up most presentation clickers send.

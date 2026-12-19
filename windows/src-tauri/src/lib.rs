@@ -641,6 +641,10 @@ pub fn run() {
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
+            // A normal quit: there is nothing to put back next time (src/js/recovery.js).
+            if let Ok(note) = data_file(handle, "live-session") {
+                let _ = fs::remove_file(note);
+            }
             handle.state::<link::Link>().shutdown();
             handle.state::<ndi::Ndi>().shutdown();
             stop_stream(&handle.state::<Sinks>());

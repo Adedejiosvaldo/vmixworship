@@ -212,3 +212,21 @@ Windows build and a real PC still have the last word.
 - Fixed on both: a linked desk with a wrong PIN kept retrying and would lock
   itself out; Forget Paired Phones left open phones connected.
 - Tested in the running app on a Mac and by unit tests. Not yet on a Windows PC.
+
+### Crash recovery: done on both
+
+- While anything is live, a note of it is kept on disk (`live-session.json`):
+  slide, loop, text/black/logo, Program and Preview, overlays, graphics,
+  projector and stage screens, sermon timer, stream and recording. A normal quit
+  deletes it. After a crash, force quit or power cut, the next launch (within
+  4 hours) lists what was live and asks "Put back what was live?". Nothing goes
+  on air before the answer. A camera or projector that's gone is named, never
+  swapped for another, and a projector never opens on the operator's screen.
+- Mac recordings are now playable up to the last 2 seconds if the app dies.
+  Before, a recording that wasn't stopped normally couldn't be opened at all.
+- Doesn't do: reopen the app by itself; resume a video part-way (it starts
+  again); reload the Windows app's page if only WebView2 crashes; bring back
+  video-file inputs on Windows, which aren't saved between launches.
+- Tested: unit tests on both; killing and quitting the packaged Windows app on a
+  Mac; the question and Put It Back in a browser. Not yet tried: the question in
+  the real Mac app, a restored stream, two screens, a Windows PC.

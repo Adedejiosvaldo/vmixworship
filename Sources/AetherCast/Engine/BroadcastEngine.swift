@@ -423,6 +423,9 @@ final class ProgramRecorder: @unchecked Sendable {
 
     init(url: URL, size: CGSize, fps: Int, codec: EncoderCodec, bitrateKbps: Int) throws {
         writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        // Makes the file playable every 2 seconds, so a crash or power cut loses only the last
+        // moment. Without this, a recording that isn't stopped normally can't be opened at all.
+        writer.movieFragmentInterval = CMTime(value: 2, timescale: 1)
         var settings: [String: Any] = [
             AVVideoWidthKey: Int(size.width),
             AVVideoHeightKey: Int(size.height)

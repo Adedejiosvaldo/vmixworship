@@ -250,6 +250,15 @@ public final class FusionEngine: ObservableObject {
         updateLowerThirdFormatted()
     }
     
+    /// Puts a slide back exactly as it was, after a crash. An item that's still in the service
+    /// order is used from there, so the arrow keys carry on through the service.
+    func restoreLive(item saved: ScheduleItem, slideIndex: Int, startedAt: Date?, loopSeconds: Int?) {
+        selectSlide(item: schedule.first { $0.id == saved.id } ?? saved, slideIndex: slideIndex)
+        if activeItem?.id != saved.id { selectSlide(item: saved, slideIndex: slideIndex) }
+        if let startedAt { activeSlideStartedAt = startedAt }
+        if self.loopSeconds != loopSeconds { self.loopSeconds = loopSeconds }
+    }
+
     public func nextSlide() {
         if let forward = slideForwarder { forward("slide.next"); return }
         guard let item = activeItem else { return }

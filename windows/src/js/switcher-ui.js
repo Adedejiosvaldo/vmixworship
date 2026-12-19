@@ -1057,10 +1057,12 @@ export async function initSwitcherUi(opts) {
       // Microphones need a running AudioContext; restore them on the first click.
       const restore = async () => {
         removeEventListener('pointerdown', restore, true);
+        removeEventListener('keydown', restore, true);
         mixer.ensure();
         for (const m of mics) await mixer.addMic(m);
       };
       addEventListener('pointerdown', restore, true);
+      addEventListener('keydown', restore, true);
       notice('Click anywhere to reconnect the microphones', 10000);
     }
   }
