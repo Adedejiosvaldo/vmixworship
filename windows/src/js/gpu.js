@@ -8,6 +8,8 @@
 // If WebGL 2 isn't available, or the GPU resets, app.js falls back to the Canvas 2D
 // renderer in switcher.js, which draws the same picture.
 
+import { DEFAULT_PICTURE, framing, pictureOf } from './picture.js';
+
 const VERT = `#version 300 es
 in vec2 a;
 uniform vec4 uDest;   // x, y, w, h in pixels
@@ -28,14 +30,21 @@ uniform sampler2D uTex;
 uniform float uAlpha;
 uniform vec4 uColor;
 uniform bool uSolid;
+uniform vec3 uAdj; // brightness, contrast, colour (picture.js)
 out vec4 o;
 void main() {
   vec4 c = uSolid ? uColor : texture(uTex, vUv);
+  if (!uSolid && uAdj != vec3(1.0)) {
+    // The same steps as the CSS filters Canvas 2D uses. Captured pictures are never see-through.
+    c.rgb = clamp(c.rgb * uAdj.x, 0.0, 1.0);
+    c.rgb = clamp((c.rgb - 0.5) * uAdj.y + 0.5, 0.0, 1.0);
+    c.rgb = clamp(mix(vec3(dot(c.rgb, vec3(0.213, 0.715, 0.072))), c.rgb, uAdj.z), 0.0, 1.0);
+  }
   o = c * uAlpha;
 }`;
 
 const EASE = (p) => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
-const CAPTURED = new Set(['camera', 'screen', 'video']);
+const CAPTURED = new Set(['camera', 'screen', 'web', 'video']);
 
 /** True when this computer can composite on the GPU. */
 export function gpuAvailable() {
@@ -84,7 +93,7 @@ export class GpuCompositor {
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
     gl.useProgram(prog);
-    this.u = Object.fromEntries(['uDest', 'uSrc', 'uView', 'uTex', 'uAlpha', 'uColor', 'uSolid'].map((n) => [n, gl.getUniformLocation(prog, n)]));
+    this.u = Object.fromEntries(['uDest', 'uSrc', 'uView', 'uTex', 'uAlpha', 'uColor', 'uSolid', 'uAdj'].map((n) => [n, gl.getUniformLocation(prog, n)]));
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -92,6 +101,7 @@ export class GpuCompositor {
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     gl.uniform1i(this.u.uTex, 0);
+    gl.uniform3f(this.u.uAdj, 1, 1, 1);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -141,7 +151,7 @@ export class GpuCompositor {
   }
 
   /**
-   * An input's picture as a texture: { tex, fit, sw, sh }.
+   * An input's picture as a texture: { tex, pic, sw, sh }, with how it's framed (picture.js).
    * Captured pictures go straight to the GPU; everything else is painted first.
    */
   source(input, w, h, t, env) {
@@ -149,12 +159,12 @@ export class GpuCompositor {
     const el = input.el;
     if (CAPTURED.has(input.type) && el && el.readyState >= 2 && el.videoWidth) {
       const tx = this.upload(`in:${input.id}`, el, el.videoWidth, el.videoHeight);
-      return { tex: tx.tex, fit: input.type === 'screen' ? 'contain' : 'cover', sw: el.videoWidth, sh: el.videoHeight };
+      return { tex: tx.tex, pic: pictureOf(input), sw: el.videoWidth, sh: el.videoHeight };
     }
     if (input.type === 'ndi' && el?.naturalWidth && input.ndiStatus?.connected !== false) {
       // A network camera: the newest picture every frame.
       const tx = this.upload(`in:${input.id}`, el, el.naturalWidth, el.naturalHeight);
-      return { tex: tx.tex, fit: 'cover', sw: el.naturalWidth, sh: el.naturalHeight };
+      return { tex: tx.tex, pic: pictureOf(input), sw: el.naturalWidth, sh: el.naturalHeight };
     }
     if (input.type === 'image' && el?.naturalWidth) {
       // A still: upload once.
@@ -162,7 +172,7 @@ export class GpuCompositor {
       const have = this.textures.get(key);
       const tx = have && have.src === el.src ? have : this.upload(key, el, el.naturalWidth, el.naturalHeight);
       tx.src = el.src;
-      return { tex: tx.tex, fit: 'contain', sw: el.naturalWidth, sh: el.naturalHeight };
+      return { tex: tx.tex, pic: pictureOf(input), sw: el.naturalWidth, sh: el.naturalHeight };
     }
     let c = this.scratch.get(input.id);
     if (!c) {
@@ -175,7 +185,7 @@ export class GpuCompositor {
     }
     input.draw(c.getContext('2d'), w, h, t, env);
     const tx = this.upload(`in:${input.id}`, c, w, h);
-    return { tex: tx.tex, fit: 'fill', sw: w, sh: h };
+    return { tex: tx.tex, pic: DEFAULT_PICTURE, sw: w, sh: h };
   }
 
   quad(tex, dx, dy, dw, dh, u, v, du, dv, alpha) {
@@ -198,32 +208,20 @@ export class GpuCompositor {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  /** Lay a source into the box (x, y, w, h): cover crops, contain letterboxes on black. */
+  /** Lay a source into the box (x, y, w, h), framed and coloured; black where it doesn't reach. */
   layer(src, x, y, w, h, alpha = 1) {
     if (alpha <= 0) return;
     if (!src) {
       this.solid(0, 0, 0, x, y, w, h, alpha);
       return;
     }
-    const sa = src.sw / src.sh;
-    const da = w / h;
-    if (src.fit === 'cover') {
-      if (sa > da) {
-        const du = da / sa;
-        this.quad(src.tex, x, y, w, h, (1 - du) / 2, 0, du, 1, alpha);
-      } else {
-        const dv = sa / da;
-        this.quad(src.tex, x, y, w, h, 0, (1 - dv) / 2, 1, dv, alpha);
-      }
-    } else if (src.fit === 'contain') {
-      this.solid(0, 0, 0, x, y, w, h, alpha);
-      let dw = w;
-      let dh = h;
-      if (sa > da) dh = w / sa; else dw = h * sa;
-      this.quad(src.tex, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh, 0, 0, 1, 1, alpha);
-    } else {
-      this.quad(src.tex, x, y, w, h, 0, 0, 1, 1, alpha);
-    }
+    const f = framing(src.sw, src.sh, x, y, w, h, src.pic);
+    if (!f?.whole) this.solid(0, 0, 0, x, y, w, h, alpha);
+    if (!f) return;
+    const p = src.pic;
+    this.gl.uniform3f(this.u.uAdj, 1 + p.brightness, p.contrast, p.saturation);
+    this.quad(src.tex, f.dx, f.dy, f.dw, f.dh, f.u, f.v, f.du, f.dv, alpha);
+    this.gl.uniform3f(this.u.uAdj, 1, 1, 1);
   }
 
   /** Program: the switcher's picture, transition, overlays and fade to black. */
@@ -266,6 +264,14 @@ export class GpuCompositor {
           this.layer(to, (w - w * s) / 2, (h - h * s) / 2, w * s, h * s, p);
           break;
         }
+        case 'stinger':
+          if (sw.stinger) {
+            this.layer(a.p < 0.5 ? from : to, 0, 0, w, h);
+            const clip = sw.stinger.at(a.p);
+            this.quad(this.upload('stinger', clip, clip.width, clip.height).tex, 0, 0, w, h, 0, 0, 1, 1, 1);
+            break;
+          }
+        // falls through: no clip chosen
         case 'fade':
         default:
           this.layer(from, 0, 0, w, h);

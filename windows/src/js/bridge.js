@@ -33,7 +33,7 @@ export function listen(event, handler) {
 
 /** A URL the page can stream a file on disk from (Tauri asset protocol). */
 export function fileSrc(path) {
-  return T.core.convertFileSrc(path);
+  return isNative ? T.core.convertFileSrc(path) : URL.createObjectURL(picked.get(path));
 }
 
 let versionPromise;
@@ -105,6 +105,12 @@ async function mock(cmd, args = {}) {
     case 'songs_import':
     case 'planning_get':
       throw new Error('This needs the desktop app.');
+    case 'stinger_import': // draws one: a brass band crossing the frame
+      return mockStinger(args.folder);
+    case 'video_allow':
+    case 'web_open':
+    case 'web_close':
+      return null;
     case 'deck_pdf':
       return args.path;
     case 'deck_done':
@@ -207,6 +213,19 @@ async function mock(cmd, args = {}) {
     default:
       throw new Error(`no mock for ${cmd}`);
   }
+}
+
+async function mockStinger(folder) {
+  const cache = await caches.open('aethercast-media');
+  const c = new OffscreenCanvas(640, 360);
+  const ctx = c.getContext('2d');
+  for (let n = 1; n <= 30; n++) {
+    ctx.clearRect(0, 0, 640, 360);
+    ctx.fillStyle = 'rgba(201,161,89,0.95)';
+    ctx.fillRect(-900 + (n - 1) * 60, 0, 900, 360);
+    await cache.put(`/media/${folder}/${String(n).padStart(3, '0')}.png`, new Response(await c.convertToBlob()));
+  }
+  return 30;
 }
 
 // Browser preview: a hidden file input stands in for the native open dialog.

@@ -6,6 +6,7 @@
 //! RTMP/SRT server through ffmpeg, and place output windows on monitors.
 
 mod bibles;
+mod clips;
 mod decks;
 mod files;
 mod guard;
@@ -610,6 +611,10 @@ pub fn run() {
             songs::songs_import,
             songs::easyworship_folder,
             songs::planning_get,
+            clips::stinger_import,
+            clips::video_allow,
+            clips::web_open,
+            clips::web_close,
             decks::deck_pdf,
             decks::deck_done,
             data_load,

@@ -1,6 +1,8 @@
 // Settings page — the Mac SettingsView: a sidebar of grouped sections and a
 // page of titled groups with a line between rows. Remote Control keeps the
 // markup in index.html for link-ui.js.
+import { slider } from './input-panels.js';
+import { saveLive } from './switcher-ui.js';
 import { SoundHeard } from './sound-check.js';
 import { invoke } from './bridge.js';
 import { exportLibraryFile, importLibraryFile, openServiceFile, saveServiceFile } from './files.js';
@@ -173,6 +175,8 @@ const BUILD = {
     vol.max = '125';
     vol.value = String(Math.round(mixer.master.vol * 100));
     const pct = el('span', 'hint', `${vol.value}%`);
+    const delay = slider('Sound delay', { min: 0, max: 500, step: 10, value: mixer.master.delay || 0, show: (v) => `${v} ms` }, (v) => { mixer.master.delay = v; mixer.applyMaster(); saveLive(); });
+    delay.node.firstChild.remove(); // the row has the name
     vol.addEventListener('input', () => { mixer.master.vol = Number(vol.value) / 100; mixer.applyMaster(); pct.textContent = `${vol.value}%`; });
     return [
       group('Microphone or sound desk', [
@@ -181,6 +185,7 @@ const BUILD = {
       ]),
       group('What you send out', [
         row('Main level', null, el('div', 'ctl', [vol, pct])),
+        row('Sound delay', 'If lips move after the words, add delay until they match.', delay.node),
         row('Listen on this PC', 'Play Main through this computer’s speakers or headphones.',
           sw(mixer.master.monitor, (v) => { mixer.ensure(); mixer.master.monitor = v; mixer.applyMaster(); })),
       ]),

@@ -2,6 +2,7 @@
 // audio, each with fader, mute, audio-follow-video and a peak meter.
 // The master bus feeds recording/streaming; speakers only when "Listen" is on.
 import { uid } from './songs.js';
+import { TONE_OFF, buildTone, toneName } from './tone.js';
 
 const dbFromGain = (g) => (g <= 0.0001 ? -Infinity : 20 * Math.log10(g));
 
@@ -9,8 +10,9 @@ export class Mixer {
   constructor() {
     this.ctx = null;
     this.channels = [];
-    this.master = { vol: 1, mute: false, monitor: false, level: -Infinity, peak: -Infinity };
+    this.master = { vol: 1, mute: false, monitor: false, delay: 0, level: -Infinity, peak: -Infinity };
     this.onChange = () => {};
+    this.remembered = new Map(); // input id -> its sound settings, kept between launches
     this.buf = null;
   }
 
@@ -27,9 +29,12 @@ export class Mixer {
     this.dest = ctx.createMediaStreamDestination();
     this.monitorGain = ctx.createGain();
     this.monitorGain.gain.value = 0;
-    this.masterGain.connect(this.masterAnalyser);
-    this.masterGain.connect(this.dest);
-    this.masterGain.connect(this.monitorGain).connect(ctx.destination);
+    // Everything after the delay hears Main as the stream does.
+    this.out = ctx.createDelay(0.5);
+    this.masterGain.connect(this.out);
+    this.out.connect(this.masterAnalyser);
+    this.out.connect(this.dest);
+    this.out.connect(this.monitorGain).connect(ctx.destination);
     this.buf = new Float32Array(1024);
     this.applyMaster();
     return ctx;
@@ -44,17 +49,51 @@ export class Mixer {
   wire(ch, sourceNode) {
     const ctx = this.ctx;
     ch.src = sourceNode;
+    ch.entry = ctx.createGain();
     ch.gain = ctx.createGain();
     ch.analyser = ctx.createAnalyser();
     ch.analyser.fftSize = 1024;
-    sourceNode.connect(ch.gain);
+    sourceNode.connect(ch.entry);
+    this.applyTone(ch);
     ch.gain.connect(ch.analyser);
     ch.gain.connect(this.masterGain);
   }
 
-  async addMic({ deviceId, name, vol = 1, mute = false, afv = false, id } = {}) {
+  /** Puts a channel's tone settings to work. The old ones play on until the new are ready. */
+  async applyTone(ch) {
+    if (!ch.entry) return;
+    const job = (ch.toneJob = {});
+    let next;
+    try {
+      next = await buildTone(this.ctx, ch.entry, ch.gain, ch.tone);
+    } catch (e) {
+      console.warn('tone', e);
+      next = await buildTone(this.ctx, ch.entry, ch.gain, TONE_OFF);
+    }
+    if (ch.toneJob !== job) return;
+    ch.toneNodes?.disconnect();
+    next.connect();
+    ch.toneNodes = next;
+  }
+
+  setTone(ch, tone) {
+    ch.tone = tone;
+    if (!ch.toneNodes?.update(tone)) this.applyTone(ch);
+  }
+
+  /** The settings an input's sound had last time, over the usual ones. */
+  recall(inputId, usual) {
+    return { ...usual, ...this.remembered.get(inputId) };
+  }
+
+  soundOf(ch) {
+    const { vol, mute, afv, tone } = ch;
+    return { vol, mute, afv, ...(tone && toneName(tone) !== 'Off' && { tone }) };
+  }
+
+  async addMic({ deviceId, name, vol = 1, mute = false, afv = false, tone, id } = {}) {
     this.ensure();
-    const ch = { id: id || uid(), kind: 'mic', name: name || 'Microphone', deviceId, vol, mute, afv, inputId: null, level: -Infinity, peak: -Infinity };
+    const ch = { id: id || uid(), kind: 'mic', name: name || 'Microphone', deviceId, vol, mute, afv, tone, inputId: null, level: -Infinity, peak: -Infinity };
     try {
       const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
       if (deviceId) audio.deviceId = { exact: deviceId };
@@ -74,8 +113,20 @@ export class Mixer {
   /** Audio from a video-file input. Follows video by default: only heard when on air. */
   addMedia(input) {
     this.ensure();
-    const ch = { id: uid(), kind: 'media', name: input.name, inputId: input.id, vol: 1, mute: false, afv: true, level: -Infinity, peak: -Infinity };
+    const ch = { id: uid(), kind: 'media', name: input.name, inputId: input.id, ...this.recall(input.id, { vol: 1, mute: false, afv: true }), level: -Infinity, peak: -Infinity };
     this.wire(ch, this.ctx.createMediaElementSource(input.el));
+    this.channels.push(ch);
+    this.onChange();
+    return ch;
+  }
+
+  /** Sound that comes with a captured web page. Follows video, like a video file. */
+  addStream(input) {
+    this.removeForInput(input.id);
+    if (!input.stream?.getAudioTracks().length) return null;
+    this.ensure();
+    const ch = { id: uid(), kind: 'media', name: input.name, inputId: input.id, ...this.recall(input.id, { vol: 1, mute: false, afv: true }), level: -Infinity, peak: -Infinity };
+    this.wire(ch, this.ctx.createMediaStreamSource(new MediaStream(input.stream.getAudioTracks())));
     this.channels.push(ch);
     this.onChange();
     return ch;
@@ -91,7 +142,7 @@ export class Mixer {
     // One strip for every slide video.
     const existing = this.channels.find((c) => c.slideVideo);
     if (existing) {
-      this.ctx.createMediaElementSource(el).connect(existing.gain);
+      this.ctx.createMediaElementSource(el).connect(existing.entry);
       return existing;
     }
     const ch = { id: uid(), kind: 'media', name, inputId: null, vol: 1, mute: false, afv: false, level: -Infinity, peak: -Infinity, slideVideo: true };
@@ -119,7 +170,7 @@ export class Mixer {
     this.ensure();
     let ch = this.channels.find((c) => c.ndi && c.inputId === input.id);
     if (!ch) {
-      ch = { id: uid(), kind: 'media', ndi: true, name: input.name, inputId: input.id, vol: 1, mute: true, afv: true, level: -Infinity, peak: -Infinity };
+      ch = { id: uid(), kind: 'media', ndi: true, name: input.name, inputId: input.id, ...this.recall(input.id, { vol: 1, mute: true, afv: true }), level: -Infinity, peak: -Infinity };
       ch.push = (data) => ch.node?.port.postMessage(data, [data.buffer]);
       this.channels.push(ch);
       this.worklet().then(() => {
@@ -143,13 +194,13 @@ export class Mixer {
     const node = new AudioWorkletNode(this.ctx, 'ndi-tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
     const silent = this.ctx.createGain();
     silent.gain.value = 0;
-    this.masterGain.connect(node);
+    this.out.connect(node);
     node.connect(silent).connect(this.ctx.destination); // keeps the worklet running
     const tap = { onData: null };
     node.port.onmessage = (e) => tap.onData?.(e.data);
     tap.stop = () => {
       node.port.onmessage = null;
-      try { this.masterGain.disconnect(node); node.disconnect(); silent.disconnect(); } catch { /* gone */ }
+      try { this.out.disconnect(node); node.disconnect(); silent.disconnect(); } catch { /* gone */ }
     };
     return tap;
   }
@@ -157,8 +208,10 @@ export class Mixer {
   remove(id) {
     const ch = this.channels.find((c) => c.id === id);
     if (!ch) return;
+    if (ch.inputId) this.remembered.set(ch.inputId, this.soundOf(ch));
+    ch.toneJob = null;
     ch.stream?.getTracks().forEach((t) => t.stop());
-    try { ch.gain?.disconnect(); ch.node?.disconnect(); } catch { /* already gone */ }
+    try { ch.toneNodes?.disconnect(); ch.src?.disconnect(); ch.gain?.disconnect(); ch.node?.disconnect(); } catch { /* already gone */ }
     if (ch.node) ch.node.port.close();
     this.channels = this.channels.filter((c) => c !== ch);
     this.onChange();
@@ -172,6 +225,7 @@ export class Mixer {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     this.masterGain.gain.setTargetAtTime(this.master.mute ? 0 : this.master.vol, t, 0.02);
+    this.out.delayTime.setTargetAtTime(Math.min(500, Math.max(0, this.master.delay || 0)) / 1000, t, 0.02);
     this.monitorGain.gain.setTargetAtTime(this.master.monitor ? 1 : 0, t, 0.02);
     for (const ch of this.channels) ch.room?.gain.setTargetAtTime(this.master.monitor ? 0 : 1, t, 0.02);
   }
@@ -204,8 +258,9 @@ export class Mixer {
 
   toJSON() {
     return {
-      master: { vol: this.master.vol, mute: this.master.mute },
-      mics: this.channels.filter((c) => c.kind === 'mic').map(({ id, name, deviceId, vol, mute, afv }) => ({ id, name, deviceId, vol, mute, afv })),
+      master: { vol: this.master.vol, mute: this.master.mute, delay: this.master.delay },
+      mics: this.channels.filter((c) => c.kind === 'mic').map((c) => ({ id: c.id, name: c.name, deviceId: c.deviceId, ...this.soundOf(c) })),
+      inputs: Object.fromEntries([...this.remembered, ...this.channels.filter((c) => c.inputId).map((c) => [c.inputId, this.soundOf(c)])]),
     };
   }
 }

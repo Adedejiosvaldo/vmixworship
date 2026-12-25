@@ -445,7 +445,7 @@ async function restoreSession(s) {
   else if (s.pgmName) missing.push(`“${s.pgmName}”`);
   if (sw.get(s.pvw)) sw.pvw = s.pvw;
   sw.ftb.on = Boolean(s.ftb);
-  for (const o of sw.overlays) o.on = s.overlays.includes(o.id);
+  for (const o of sw.overlays) o.on = s.overlays.includes(o.id) && !o.autoOff; // a timed name strap has had its turn
   sw.onChange('overlays');
   pushPres();
 

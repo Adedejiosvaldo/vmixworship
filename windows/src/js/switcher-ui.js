@@ -1,7 +1,12 @@
 // Switcher page — the Mac app's console: Preview | transition column | Program,
 // the bus panel (overlays + slides), the input tiles and the audio strips.
 // The engines live in switcher.js and mixer.js.
-import { saveData } from './bridge.js';
+import { invoke, isNative, saveData } from './bridge.js';
+import { graphicName, isGraphic } from './graphics.js';
+import { graphicSheet, liveView, picturePanel, toneSheet } from './input-panels.js';
+import { chooseStinger, loadStinger } from './stinger.js';
+import { toneName } from './tone.js';
+import { webLink } from './web-link.js';
 import { BACKGROUNDS, formatDuration } from './render.js';
 import { INPUT_FILTERS, INPUT_TYPES, Input, RATES, TRANSITIONS, inputGroup } from './switcher.js';
 import { pres, settings, notice } from './store.js';
@@ -30,6 +35,7 @@ export function saveLive() {
     transType: sw.transType,
     transDur: sw.transDur,
     overlays: sw.overlays,
+    stinger: sw.stinger?.info || null,
     audio: mixer.toJSON(),
     view,
   });
@@ -139,7 +145,7 @@ function transitionColumn() {
   for (const t of TRANSITIONS) {
     const b = el('button', 'key', t.label);
     b.dataset.trans = t.id;
-    b.addEventListener('click', () => { sw.setTransition(t.id); syncTransition(); saveLive(); });
+    b.addEventListener('click', () => (t.id === 'stinger' ? pickStinger(b) : useTransition(t.id)));
     styles.append(b);
   }
   const rate = el('button', 'key', [el('span', null, ''), icon('chevDown', 'chev')]);
@@ -193,6 +199,40 @@ function transitionColumn() {
   return col;
 }
 
+function useTransition(id) {
+  sw.setTransition(id);
+  syncTransition();
+  saveLive();
+}
+
+/** STING: the first press asks for a clip. Pressed again, it offers another. */
+async function pickStinger(button) {
+  if (sw.stinger && sw.transType !== 'stinger') return useTransition('stinger');
+  if (sw.stinger) {
+    popMenu(button, [
+      { heading: sw.stinger.info.name },
+      { label: 'Choose Another Clip…', action: changeStinger },
+      { label: 'Remove Clip', action: () => { sw.stinger.close(); sw.stinger = null; useTransition('fade'); } },
+    ]);
+    return undefined;
+  }
+  return changeStinger();
+}
+
+async function changeStinger() {
+  try {
+    const next = await chooseStinger(settings.ffmpeg, () => toast('Getting the stinger ready…'));
+    if (!next) return;
+    const old = sw.stinger;
+    sw.stinger = next;
+    old?.close();
+    useTransition('stinger');
+    toast(`Stinger ready: ${next.info.name}. The change happens halfway through.`);
+  } catch (e) {
+    toast(String(e.message || e), true);
+  }
+}
+
 function wireTbar(slot, handle) {
   const toP = (clientY) => {
     const r = slot.getBoundingClientRect();
@@ -243,7 +283,10 @@ function syncTbar() {
 
 function syncTransition() {
   document.querySelectorAll('[data-trans]').forEach((b) => b.classList.toggle('lit-sel', b.dataset.trans === sw.transType));
-  $('btnRate').firstChild.textContent = `${sw.transDur / 1000} s`;
+  const sting = sw.transType === 'stinger' && sw.stinger;
+  $('btnRate').firstChild.textContent = `${Math.round(sw.autoDur / 10) / 100} s`;
+  $('btnRate').disabled = Boolean(sting);
+  $('btnRate').title = sting ? 'A stinger takes as long as its clip' : 'Transition length';
 }
 
 // ------------------------------------------------------------------ bus panel
@@ -279,11 +322,18 @@ export function renderBusPanel() {
   pipWrap.append(pip, pipMenu);
   left.append(pipWrap, el('span', 'hair'));
 
-  const gfx = el('button', `key${ov.logo.on || ov.ticker.on || ov.qr.on ? ' lit-red' : ''}`, 'Graphics…');
+  const graphics = sw.overlays.filter(isGraphic);
+  const gfx = el('button', `key${ov.logo.on || ov.ticker.on || ov.qr.on || graphics.some((g) => g.on) ? ' lit-red' : ''}`, 'Graphics…');
   gfx.addEventListener('click', () => popMenu(gfx, [
     { label: 'Logo', checked: ov.logo.on, action: () => { sw.toggleOverlay('logo'); saveLive(); } },
     { label: 'Ticker', checked: ov.ticker.on, action: () => { sw.toggleOverlay('ticker'); saveLive(); } },
     { label: 'QR Code', checked: ov.qr.on, action: () => { if (ov.qr.link) { sw.toggleOverlay('qr'); saveLive(); } else editQr(ov.qr); } },
+    ...(graphics.length ? ['-'] : []),
+    ...graphics.map((g) => ({ label: graphicName(g), checked: g.on, action: () => { sw.toggleOverlay(g.id); saveLive(); } })),
+    '-',
+    { label: 'Add Name Strap…', action: () => editOverlay(null, 'strap') },
+    { label: 'Add Picture…', action: () => editOverlay(null, 'picture') },
+    ...graphics.map((g) => ({ label: `Edit ${graphicName(g)}…`, action: () => editOverlay(g, g.kind) })),
     '-',
     { label: 'Edit Logo…', action: () => editGraphic(ov.logo) },
     { label: 'Edit Ticker…', action: () => editGraphic(ov.ticker) },
@@ -317,6 +367,20 @@ function assignPip(id) {
   pip.inputId = id;
   if (!id) pip.on = false;
   sw.onChange('overlays');
+  saveLive();
+}
+
+async function editOverlay(g, kind) {
+  const answer = await graphicSheet(g, kind, {
+    backdrop: $('pgmCanvas'),
+    pickImage: () => new Promise((resolve) => {
+      pickFile('image/*', async (file) => resolve({ name: file.name.replace(/\.[^.]+$/, '').slice(0, 40), image: await imageToDataUrl(file, 1920, 1080, 'image/png') }));
+    }),
+  });
+  if (!answer) return;
+  if (answer === 'remove') sw.removeGraphic(g.id);
+  else if (g) { Object.assign(g, answer, { on: g.on }); sw.onChange('overlays'); }
+  else sw.addGraphic(answer);
   saveLive();
 }
 
@@ -564,6 +628,7 @@ async function inputSettings(input) {
   name.value = input.name;
   name.style.width = '100%';
   const body = el('div', null, [el('div', 'field', [el('label', null, 'Name'), name])]);
+  const framed = ['camera', 'ndi', 'screen', 'web', 'video', 'image'].includes(input.type) && picturePanel(input);
   const extra = {};
   if (input.type === 'camera') {
     const sel = el('select', 'tf');
@@ -607,6 +672,10 @@ async function inputSettings(input) {
     body.append(el('div', 'field', [el('label', null, 'Count down to (empty: use the Stage timer)'), time]),
       el('div', 'field', [el('label', null, 'Words above the clock'), title]));
   }
+  if (input.type === 'web') {
+    extra.url = Object.assign(el('input', 'tf'), { value: input.config.url || '', spellcheck: false });
+    body.append(el('div', 'field', [el('label', null, 'Link'), extra.url]));
+  }
   if (input.isVideo) {
     const loop = el('input', 'switch');
     loop.type = 'checkbox';
@@ -617,16 +686,20 @@ async function inputSettings(input) {
   let ptz;
   if (['camera', 'ndi'].includes(input.type)) {
     ptz = ptzPanel({ input, isLive: () => sw.pgm === input.id, picture: () => tiles.get(input.id)?.canvas, save: saveLive });
-    const side = el('div', null, [ptz.view, ...body.childNodes]);
+    body.append(ptz.node);
+  }
+  const view = framed && !ptz && liveView(() => tiles.get(input.id)?.canvas);
+  if (framed) {
+    const side = el('div', null, [...body.childNodes]);
     body.className = 'cam-sheet';
-    body.append(side, ptz.node);
+    body.append(el('div', null, [ptz ? ptz.view : view.node, framed.node]), side);
   }
   const buttons = [{ label: 'Cancel', value: false }, { label: 'Done', value: true, kind: 'prominent' }];
-  if (['camera', 'screen', 'ndi'].includes(input.type)) buttons.unshift({ label: 'Reconnect', value: 'reconnect', left: true });
-  const v = await sheet({ title: 'Input Settings', body, buttons, width: ptz ? 800 : 420 });
+  if (['camera', 'screen', 'ndi', 'web', 'video'].includes(input.type) && !input.file) buttons.unshift({ label: 'Reconnect', value: 'reconnect', left: true });
+  const v = await sheet({ title: 'Input Settings', body, buttons, width: framed ? 820 : 420 });
   ptz?.close(Boolean(v));
-  if (v === 'reconnect') { await input.start(); return; }
-  if (!v) return;
+  view?.close?.();
+  if (!v) { framed?.cancel?.(); return; }
   input.name = name.value.trim().slice(0, 40) || input.name;
   if (extra.device && extra.device.value !== input.config.deviceId) {
     input.config.deviceId = extra.device.value;
@@ -642,11 +715,54 @@ async function inputSettings(input) {
     input.config.loop = extra.loop.checked;
     if (input.el) input.el.loop = extra.loop.checked;
   }
+  if (extra.url && extra.url.value.trim() !== input.config.url) {
+    const url = webLink(extra.url.value);
+    if (!url) toast('That isn’t a web address.', true);
+    else {
+      input.config.url = url;
+      if (v !== 'reconnect') await invoke('web_open', { id: input.id, url, title: webTitle(input) }).catch((e) => toast(String(e.message || e), true));
+    }
+  }
   const ch = mixer.channels.find((c) => c.inputId === input.id);
   if (ch) ch.name = input.name;
   renderInputs();
   renderAudio();
   saveLive();
+  if (v === 'reconnect') await startInput(input);
+}
+
+const webTitle = (input) => `AetherCast Web: ${input.name}`;
+let heard; // resolves on the first click: sound can't start before one
+const firstClick = new Promise((resolve) => { heard = resolve; });
+
+/** Opens the input's picture, and its sound if it brings any. */
+async function startInput(input) {
+  if (input.type === 'web') {
+    try {
+      await invoke('web_open', { id: input.id, url: input.config.url, title: webTitle(input) });
+    } catch (e) {
+      toast(String(e.message || e), true);
+      return;
+    }
+    // A press here is also what lets this window ask for the page's picture.
+    const go = await sheet({
+      title: 'Bring the page in',
+      message: `The page is open in its own window. Get it ready there (sign in, skip ads, make the video full size), then choose Continue and pick “${webTitle(input)}” from the list.\n\nKeep that window open and don’t minimise it.`,
+      cls: 'alert-sheet', buttons: [{ label: 'Later', value: false }, { label: 'Continue', value: true, kind: 'prominent' }],
+    });
+    if (!go) { input.status = 'Input Settings › Reconnect'; return; }
+  }
+  await input.start();
+  if (input.type === 'web' && input.stream && !mixer.addStream(input)) {
+    toast('Picture only: Windows didn’t share this page’s sound. To send its sound too, reconnect and turn on sound in the list, or add your sound card under Audio.', true);
+  }
+  if (input.isVideo && input.el) {
+    await firstClick;
+    if (!input.el || !sw.get(input.id)) return;
+    mixer.removeForInput(input.id);
+    mixer.addMedia(input);
+  }
+  renderAudio();
 }
 
 // ------------------------------------------------------------------ add input
@@ -755,6 +871,29 @@ async function addInputOfType(type) {
     sheet({ title: 'Add Camera', body: list, width: 420, buttons: [{ label: 'Cancel', value: null }], onOpen: (_, c) => { close = c; } });
     return;
   }
+  if (type === 'web') {
+    const text = await promptSheet({ title: 'Web Page', message: 'Paste a link to a YouTube video, a live stream or any page. Only show what your church has permission to stream.', placeholder: 'https://', ok: 'Open' });
+    if (text == null) return;
+    const url = webLink(text);
+    if (!url) { toast('That isn’t a web address.', true); return; }
+    const input = sw.add(new Input({ type: 'web', name: new URL(url).hostname.replace(/^www\./, '').slice(0, 32), config: { url } }));
+    renderInputs();
+    saveLive();
+    await startInput(input);
+    return;
+  }
+  if (type === 'video' && isNative) {
+    // By its place on disk, so it comes back next time.
+    const path = await invoke('pick_open', { title: 'Choose a video', filters: [{ name: 'Video', extensions: ['mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi'] }], directory: null });
+    if (!path) return;
+    const input = sw.add(new Input({ type: 'video', name: path.split(/[\\/]/).pop().replace(/\.[^.]+$/, '').slice(0, 40), config: { path } }));
+    renderInputs();
+    await startInput(input);
+    if (input.el) input.el.play().catch(() => {});
+    else toast('This video can’t be played. MP4 with H.264 works everywhere.', true);
+    saveLive();
+    return;
+  }
   if (type === 'video' || type === 'image') {
     pickFile(type === 'video' ? 'video/*' : 'image/*', (file) => addFile(file));
     return;
@@ -769,12 +908,19 @@ async function addInputOfType(type) {
 async function addFile(file) {
   if (file.type.startsWith('video/')) {
     const input = new Input({ type: 'video' });
-    const v = input.attachFile(file);
+    const ready = input.attachFile(file);
     sw.add(input);
     renderInputs();
-    await new Promise((r) => v.addEventListener('loadeddata', r, { once: true }));
+    try {
+      await ready;
+    } catch (e) {
+      sw.remove(input.id);
+      sw.forgetRemoved();
+      toast(e.message, true);
+      return;
+    }
     mixer.addMedia(input);
-    v.play().catch(() => {});
+    input.el.play().catch(() => {});
   } else if (file.type.startsWith('image/')) {
     const src = await imageToDataUrl(file, 1920, 1080, file.type === 'image/png' ? 'image/png' : 'image/jpeg');
     const input = sw.add(new Input({ type: 'image', name: file.name.replace(/\.[^.]+$/, '').slice(0, 32), config: { src } }));
@@ -876,7 +1022,7 @@ export function renderAudio() {
   problem.onclick = async () => {
     for (const c of broken) {
       mixer.remove(c.id);
-      await mixer.addMic({ deviceId: c.deviceId, name: c.name, vol: c.vol, mute: c.mute, afv: c.afv, id: c.id });
+      await mixer.addMic({ deviceId: c.deviceId, name: c.name, vol: c.vol, mute: c.mute, afv: c.afv, tone: c.tone, id: c.id });
     }
     saveLive();
   };
@@ -892,6 +1038,7 @@ function strip(ch) {
     nm.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       popMenu({ x: e.clientX, y: e.clientY }, [
+        { label: 'Tone…', action: () => editTone(ch) },
         { label: 'Rename…', action: async () => { const n = await promptSheet({ title: 'Rename', value: ch.name }); if (n?.trim()) { ch.name = n.trim(); renderAudio(); saveLive(); } } },
         { label: 'Follow Video', checked: ch.afv, disabled: !ch.inputId, action: () => { ch.afv = !ch.afv; saveLive(); } },
         ...(ch.kind === 'mic' ? ['-', { label: 'Remove', danger: true, action: () => { mixer.remove(ch.id); saveLive(); } }] : []),
@@ -922,7 +1069,16 @@ function strip(ch) {
     renderAudio();
     saveLive();
   });
-  root.append(nm, bodyEl, pct, mute);
+  root.append(nm, bodyEl, pct);
+  if (!isMain) {
+    const name = toneName(ch.tone);
+    const tone = el('button', `key${name !== 'Off' ? ' lit-sel' : ''}`, 'TONE');
+    tone.style.width = '100%';
+    tone.title = `Tone and level: ${name}`;
+    tone.addEventListener('click', () => editTone(ch));
+    root.append(tone);
+  }
+  root.append(mute);
 
   const MAX = 1.25;
   const place = () => {
@@ -960,6 +1116,13 @@ function strip(ch) {
   requestAnimationFrame(place);
   strips.set(ch.id, { mL, mR, state, place });
   return root;
+}
+
+async function editTone(ch) {
+  mixer.ensure();
+  await toneSheet(ch, mixer);
+  renderAudio();
+  saveLive();
 }
 
 function lightMeter(meter, db) {
@@ -1077,6 +1240,7 @@ export async function initSwitcherUi(opts) {
         const s = saved.overlays.find((x) => x.id === o.id) || {};
         Object.assign(o, s, { name: o.name, n: o.n });
       }
+      for (const s of saved.overlays.filter(isGraphic)) sw.addGraphic({ ...s, on: s.on && !s.autoOff, offAt: null });
     }
   } else {
     // First run: the same starting rig as the Mac app.
@@ -1088,8 +1252,15 @@ export async function initSwitcherUi(opts) {
     sw.pvw = sw.inputs[1].id;
     sw.transDur = 500;
   }
-  sw.inputs.filter((i) => i.type !== 'screen').forEach((i) => i.start());
-  sw.inputs.filter((i) => i.type === 'screen').forEach((i) => { i.status = 'Open Input Settings › Reconnect'; });
+  addEventListener('pointerdown', heard, { capture: true, once: true });
+  addEventListener('keydown', heard, { capture: true, once: true });
+  mixer.remembered = new Map(Object.entries(saved?.audio?.inputs || {}).filter(([id]) => sw.get(id)));
+  const asks = ['screen', 'web']; // these need a person to pick a window
+  sw.inputs.filter((i) => !asks.includes(i.type)).forEach(startInput);
+  if (saved?.stinger) {
+    loadStinger(saved.stinger).then((s) => { sw.stinger = s; syncTransition(); }, (e) => toast(e.message, true));
+  }
+  sw.inputs.filter((i) => asks.includes(i.type)).forEach((i) => { i.status = 'Open Input Settings › Reconnect'; });
 
   if (saved?.audio) {
     Object.assign(mixer.master, saved.audio.master || {});

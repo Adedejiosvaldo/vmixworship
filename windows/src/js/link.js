@@ -1,6 +1,7 @@
 // AetherLink in the web UI: publishes the show state to the network server,
 // carries out commands from phones / Companion / linked desks, and follows a
 // lead desk (docs/AETHERLINK.md).
+import { graphicName, isGraphic } from './graphics.js';
 import { invoke, isNative, listen, saveData } from './bridge.js';
 import { buildServiceDoc } from './files.js';
 import { libraryToInterchange } from './interchange.js';
@@ -76,7 +77,7 @@ export function buildState() {
       preview: sw.inputs.findIndex((i) => i.id === sw.pvw) + 1,
       program: sw.inputs.findIndex((i) => i.id === sw.pgm) + 1,
       ftb: sw.ftb.on,
-      overlays: sw.overlays.map((o) => ({ number: o.n, name: o.name, on: o.on })),
+      overlays: sw.overlays.map((o) => ({ number: o.n, name: isGraphic(o) ? graphicName(o) : o.name, on: o.on })),
     } : null,
     stage: {
       message: pres.stage.message || '',

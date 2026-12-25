@@ -723,3 +723,18 @@ kbd { font: 600 11px/1 var(--ui); padding: 3px 6px; border-radius: 4px; backgrou
 .tf.num { width: 68px; }
 .editor .prevs > .fmtbar { padding: 10px 18px; border-top: 1px solid var(--line-1); }
 label.check { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+
+/* ---------------------------------------------------------------- input panels */
+
+.slider-row { display: grid; grid-template-columns: 108px 1fr 58px; gap: 10px; align-items: center; min-height: 30px; }
+.slider-row .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.slider-row input[type='range'] { min-width: 0; width: 100%; }
+.srow .slider-row { grid-template-columns: 200px 58px; }
+.slider-row[hidden] { display: none; }
+.panel-head { display: flex; justify-content: space-between; align-items: center; min-height: 34px; }
+.picture-panel .seg { margin-bottom: 6px; }
+.check-line { display: flex; gap: 8px; align-items: center; min-height: 32px; }
+.tone-panel .row { margin-bottom: 8px; align-items: center; gap: 10px; }
+.graphic-view { width: 100%; aspect-ratio: 16/9; border-radius: 6px; background: #000; display: block; margin-bottom: 12px; }
+.two-up { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.field-row { margin-bottom: 12px; }
