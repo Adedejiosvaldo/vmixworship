@@ -1,7 +1,7 @@
 AetherCast Studio for Windows includes work by others.
 
 WHISPER.CPP and GGML (speech recognition), https://github.com/ggml-org/whisper.cpp
-The speech model, downloaded when listening is first turned on, is OpenAI Whisper
+The speech model that comes with the app is OpenAI Whisper
 base.en (MIT licence, copyright OpenAI), converted by the whisper.cpp project.
 
 MIT License

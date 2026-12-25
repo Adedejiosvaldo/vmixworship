@@ -148,6 +148,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: node scripts/fetch-ffmpeg.mjs
+      - run: node scripts/fetch-speech.mjs
 
       - name: Rust tests
         working-directory: windows/src-tauri

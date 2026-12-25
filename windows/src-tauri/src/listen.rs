@@ -1,5 +1,5 @@
 //! Turns a microphone into text on this PC, with whisper.cpp and a small English model
-//! that's downloaded once (the Mac uses Apple's on-device recognition). The page sends
+//! that comes with the installer (the Mac uses Apple's on-device recognition). The page sends
 //! sound; "heard" events come back. What was said never leaves the computer.
 
 use std::{
@@ -251,6 +251,15 @@ fn model_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("speech").join("base.en-q5_1.bin"))
 }
 
+/// The model that came with the installer, or one downloaded by a build without it.
+fn model(app: &AppHandle) -> Result<PathBuf, String> {
+    let bundled = app.path().resource_dir().map(|d| d.join("speech").join("base.en-q5_1.bin"));
+    match bundled {
+        Ok(p) if is_whole(&p) => Ok(p),
+        _ => model_path(app),
+    }
+}
+
 fn is_whole(path: &Path) -> bool {
     std::fs::metadata(path).is_ok_and(|m| m.len() == MODEL_BYTES)
 }
@@ -258,7 +267,7 @@ fn is_whole(path: &Path) -> bool {
 /// True when the speech model is on this PC.
 #[tauri::command]
 pub fn listen_ready(app: AppHandle) -> Result<bool, String> {
-    Ok(is_whole(&model_path(&app)?))
+    Ok(is_whole(&model(&app)?))
 }
 
 async fn download(url: &str, sum: &str, to: &Path, mut progress: impl FnMut(u64)) -> Result<(), String> {
@@ -299,7 +308,7 @@ pub async fn listen_download(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command(async)]
 pub fn listen_start(app: AppHandle, listening: State<Listening>) -> Result<(), String> {
-    let path = model_path(&app)?;
+    let path = model(&app)?;
     let mut engine = Engine::load(&path).inspect_err(|e| {
         if e.contains("fresh copy") {
             let _ = std::fs::remove_file(&path);

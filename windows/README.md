@@ -17,8 +17,9 @@ Recordings go to `Videos\AetherCast`. Streaming, HEVC, ProRes and stingers use
 **FFmpeg**, which the installer includes (`scripts/fetch-ffmpeg.mjs`; GPL v3, as a
 separate program). Settings can point at another copy.
 
-Listening runs on the PC with whisper.cpp (`src-tauri/src/listen.rs`). The first time,
-it downloads a 60 MB English model and checks its SHA-256. It needs a processor with
+Listening runs on the PC with whisper.cpp (`src-tauri/src/listen.rs`). The
+installer includes its 60 MB English model (`scripts/fetch-speech.mjs`); a build
+without it offers to download it. It needs a processor with
 AVX2, which nearly every PC since 2013 has. PowerPoint decks need PowerPoint or LibreOffice.
 
 ## Get the installer
