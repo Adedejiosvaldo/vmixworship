@@ -93,6 +93,24 @@ async function mock(cmd, args = {}) {
     case 'ptz_send':
       (globalThis.mockPtz ??= []).push(args);
       return null;
+    case 'bible_verse_counts':
+      return Object.entries(SAMPLE).map(([k, rows]) => [k.replace(/ \d+$/, ''), Number(k.match(/\d+$/)[0]), Math.max(...rows.map(([v]) => v))]);
+    case 'lyrics_search': // localStorage 'mock-lyrics' = '1' answers with a hymn
+      if (!localStorage.getItem('mock-lyrics')) throw new Error('Online lyrics need the desktop app.');
+      return [{ id: 1, trackName: 'Blessed Assurance', artistName: 'Fanny Crosby', albumName: 'Hymns', plainLyrics: 'Blessed assurance, Jesus is mine\nO what a foretaste of glory divine\n\nThis is my story, this is my song\nPraising my Savior all the day long\n\nPerfect submission, all is at rest\nI in my Savior am happy and blest\n\nThis is my story, this is my song\nPraising my Savior all the day long' }];
+    case 'lyrics_tidy':
+      return args.text;
+    case 'easyworship_folder':
+      return null;
+    case 'songs_import':
+    case 'planning_get':
+      throw new Error('This needs the desktop app.');
+    case 'deck_pdf':
+      return args.path;
+    case 'deck_done':
+      return null;
+    case 'pick_files':
+      return [await browserPick(args.filters)].filter(Boolean);
     case 'bible_import':
     case 'bible_remove':
     case 'bible_online_list':

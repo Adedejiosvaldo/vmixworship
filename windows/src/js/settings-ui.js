@@ -9,8 +9,10 @@ import { BACKGROUNDS, FONTS, bgName, drawSlide, normalizeStyle } from './render.
 import { appearance, notify, pres, pushPres, saveSettings, setAppearance, settings } from './store.js';
 import { chooseLibraryFolder, libraryFolder, onSyncStatus, stopSharing, syncNow, syncStatus } from './sync.js';
 import { addedBibles } from './bibles.js';
+import { loadPlan, planningReady, plansFor, serviceTypes } from './planning.js';
+import { localDay, useCsv, useReport } from './song-use.js';
 import { el, icon, popMenu, segmented, sheet, toast } from './ui.js';
-import { biblesChanged, artControls, artMenuItems, artworkStyle, imageToDataUrl, refreshSlides } from './present.js';
+import { biblesChanged, artControls, artMenuItems, artworkStyle, imageToDataUrl, importEasyWorship, importSongFiles, refreshSlides } from './present.js';
 import { ARTWORKS, artwork, artworkInfo, drawArtwork } from './artwork.js';
 import { NDI_TRADEMARK, ndiInfo, ndiOut, ndiSources, ndiStatusText, openNdiLink, setNdiAddresses, watchNdiSources } from './ndi.js';
 
@@ -445,10 +447,103 @@ const BUILD = {
           button('Export Song Library…', exportLibraryFile),
         ])]),
       ], 'Service and library files open in AetherCast on Mac and Windows.'),
+      group('Songs from other software', [
+        row('Song files', 'OpenLyrics (OpenLP and others), SongSelect .usr and .txt, or plain text.', button('Import Songs…', importSongFiles)),
+        row('EasyWorship 6 or 7', 'Copies its whole song library.', button('Import from EasyWorship…', importEasyWorship)),
+      ], 'Songs already in your library aren’t doubled.'),
+      planningGroup(),
+      songUseGroup(),
       biblesGroup(),
     ];
   },
 };
+
+// ---- Planning Center (Mac PlanningCenterSettings)
+
+const planning = { types: null, type: '', plans: [], plan: '', append: false };
+
+function planningGroup() {
+  const rows = el('div');
+  const status = el('p', 'hint');
+  status.style.margin = '8px 14px';
+  const run = async (work) => {
+    status.textContent = 'Talking to Planning Center…';
+    try {
+      status.textContent = (await work()) || '';
+      draw();
+    } catch (e) {
+      status.textContent = String(e.message || e);
+    }
+  };
+  const field = (key, label, type) => {
+    const i = Object.assign(el('input'), { type, value: settings[key] || '', placeholder: label, spellcheck: false });
+    i.addEventListener('change', () => { settings[key] = i.value.trim(); saveSettings(); draw(); });
+    return row(label, null, i);
+  };
+  const draw = () => {
+    const connect = button(planning.types ? 'Refresh' : 'Connect', () => run(async () => {
+      planning.types = await serviceTypes();
+      return planning.types.length ? '' : 'Planning Center has no service types yet.';
+    }));
+    connect.disabled = !planningReady();
+    const list = [field('planningId', 'Application ID', 'text'), field('planningSecret', 'Secret', 'password')];
+    const type = planning.types?.length && select([['', 'Choose…'], ...planning.types.map((t) => [t.id, t.name])], planning.type, (v) => {
+      Object.assign(planning, { type: v, plan: '', plans: [] });
+      if (v) run(async () => { planning.plans = await plansFor(v); return planning.plans.length ? '' : 'No upcoming plans here.'; });
+      else draw();
+    });
+    list.push(row('Service type', planningReady() ? null : 'Paste both parts of the token first.', el('div', 'ctl', [type, connect])));
+    if (planning.plans.length) {
+      const load = button('Load', () => run(async () => {
+        const plan = planning.plans.find((p) => p.id === planning.plan);
+        const n = await loadPlan(planning.type, plan, planning);
+        return `Loaded ${n} item${n === 1 ? '' : 's'} from ${plan.title}.`;
+      }), 'btn prominent');
+      load.disabled = !planning.plan;
+      list.push(row('Plan', null, el('div', 'ctl', [
+        select([['', 'Choose…'], ...planning.plans.map((p) => [p.id, `${p.dates}  ${p.title}`])], planning.plan, (v) => { planning.plan = v; draw(); }),
+        select([['', 'Replace the order'], ['add', 'Add to the order']], planning.append ? 'add' : '', (v) => { planning.append = Boolean(v); }),
+        load,
+      ])));
+    }
+    rows.replaceChildren(...list);
+  };
+  draw();
+  return group('Planning Center', [rows, status], 'Create a personal access token in Planning Center (api.planningcenteronline.com › Personal Access Tokens) and paste both parts here. Songs use your library’s copy when it has one, otherwise the plan’s lyrics.');
+}
+
+// ---- Song use for CCLI (Mac SongUseSettings)
+
+function songUseGroup() {
+  const half = new Date();
+  half.setMonth(half.getMonth() - 6);
+  const day = (d) => Object.assign(el('input'), { type: 'date', value: localDay(d) });
+  const from = day(half);
+  const to = day(new Date());
+  const count = el('span');
+  const update = () => {
+    const n = useReport(from.value, to.value).length;
+    count.textContent = `${n} song${n === 1 ? '' : 's'} in these dates`;
+  };
+  from.addEventListener('change', update);
+  to.addEventListener('change', update);
+  update();
+  const report = row('Report', '', el('div', 'ctl', [from, 'to', to, button('Export…', async () => {
+    try {
+      const path = await invoke('pick_save', { title: 'Save the song use report', fileName: `Song use ${from.value} to ${to.value}.csv`, filters: [{ name: 'Spreadsheet (CSV)', extensions: ['csv'] }], directory: null });
+      if (!path) return;
+      await invoke('file_write_text', { path, text: `\ufeff${useCsv(from.value, to.value)}` }); // Excel needs the mark to read accents
+      toast('Report saved');
+    } catch (e) {
+      toast(`The report wasn’t saved: ${e.message || e}`, true);
+    }
+  })]));
+  report.querySelector('.lbl').append(count);
+  return group('Song use for CCLI', [
+    row('Record songs as they go live', null, sw(settings.songUse !== false, (v) => { settings.songUse = v; saveSettings(); })),
+    report,
+  ], 'A song counts once per day, when it first goes live. Export a report for your CCLI copy reporting.');
+}
 
 // ---- More Bibles (Mac BibleSettings)
 

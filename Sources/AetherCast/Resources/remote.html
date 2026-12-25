@@ -210,6 +210,9 @@
     return (neg ? '-' : '') + body;
   }
 
+  // A line with only "//" separates two languages; here both are just lines.
+  const words = (t) => String(t || '').replace(/^[ \t]*\/\/[ \t]*\n?/m, '').trim();
+
   function render() {
     if (!state) return;
     $('deskName').textContent = state.name || 'AetherCast';
@@ -220,9 +223,9 @@
     const now = $('now');
     const cleared = !p.slide || p.clear || p.black;
     now.classList.toggle('cleared', cleared);
-    $('nowText').textContent = p.black ? 'Screen is black' : p.clear ? 'Text cleared' : p.slide ? (p.slide.text || (p.slide.image ? `${p.slide.label} (image slide)` : p.slide.label)) : 'Nothing on screen';
+    $('nowText').textContent = p.black ? 'Screen is black' : p.clear ? 'Text cleared' : p.slide ? (words(p.slide.text) || (p.slide.image ? `${p.slide.label} (image slide)` : p.slide.label)) : 'Nothing on screen';
     $('nowRef').textContent = !cleared && p.slide?.ref ? p.slide.ref : '';
-    $('nextText').textContent = p.next ? `${p.next.label ? p.next.label + ' — ' : ''}${p.next.text || ''}` : '—';
+    $('nextText').textContent = p.next ? `${p.next.label ? p.next.label + ' — ' : ''}${words(p.next.text)}` : '—';
     $('clear').setAttribute('aria-pressed', String(Boolean(p.clear)));
     $('black').setAttribute('aria-pressed', String(Boolean(p.black)));
 

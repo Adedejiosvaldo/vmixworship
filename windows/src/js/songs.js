@@ -46,15 +46,34 @@ export function parseLyrics(text) {
   }).filter((s) => s.lines.length);
 }
 
+/** A line holding only "//" starts the second language (Mac PresentationSlide.languages). */
+export function splitLanguages(text) {
+  const lines = String(text ?? '').split('\n');
+  const at = lines.findIndex((l) => l.trim() === '//');
+  if (at < 0) return { first: String(text ?? ''), second: '' };
+  return { first: lines.slice(0, at).join('\n').trim(), second: lines.slice(at + 1).join('\n').trim() };
+}
+
+/** Both languages as plain lines, for places with no room to style them. */
+export function plainText(text) {
+  const { first, second } = splitLanguages(text);
+  return second ? `${first}\n${second}` : first;
+}
+
 /** Turn a song into slides, splitting long sections into chunks of `maxLines`. */
 export function songToSlides(song, maxLines = 4) {
   const slides = [];
   for (const section of parseLyrics(song.lyrics)) {
     // Split evenly (5 lines -> 3 + 2, not 4 + 1) so no slide is left with one stray line.
-    const chunks = Math.ceil(section.lines.length / maxLines);
-    const per = Math.ceil(section.lines.length / chunks);
+    // Two languages are split at the same places, so each slide has both.
+    const { first, second } = splitLanguages(section.lines.join('\n'));
+    const [one, two] = [first, second].map((t) => (t ? t.split('\n') : []));
+    const chunks = Math.ceil(Math.max(one.length, two.length) / maxLines);
+    const part = (all, i) => all.slice(i * Math.ceil(all.length / chunks), (i + 1) * Math.ceil(all.length / chunks));
     for (let i = 0; i < chunks; i++) {
-      const lines = section.lines.slice(i * per, (i + 1) * per);
+      const lines = part(one, i);
+      const other = part(two, i);
+      if (other.length) lines.push('//', ...other);
       slides.push({
         label: chunks > 1 ? `${section.label} (${i + 1}/${chunks})` : section.label,
         text: lines.join('\n'),

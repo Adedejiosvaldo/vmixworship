@@ -48,6 +48,8 @@ public struct InterchangeSlide: Codable, Hashable, Sendable {
     public var text: String?
     public var image: String?
     public var countdownSeconds: Int?
+    /// Counts down to a time of day instead: minutes after midnight.
+    public var countdownToMinute: Int?
 }
 
 public struct InterchangeItem: Codable, Hashable, Sendable {
@@ -59,6 +61,8 @@ public struct InterchangeItem: Codable, Hashable, Sendable {
     public var copyright: String?
     public var verses: [InterchangeVerse]?
     public var slides: [InterchangeSlide]?
+    /// Slides that play by themselves, this many seconds each, and start again.
+    public var autoAdvanceSeconds: Int?
 }
 
 public struct InterchangeService: Codable, Sendable {
@@ -228,9 +232,10 @@ public enum Interchange {
                     default: break
                     }
                 }
-                return InterchangeSlide(label: slide.title, text: slide.bodyText, image: image, countdownSeconds: slide.countdownSeconds)
+                return InterchangeSlide(label: slide.title, text: slide.bodyText, image: image,
+                                        countdownSeconds: slide.countdownSeconds, countdownToMinute: slide.countdownToMinute)
             }
-            return InterchangeItem(type: "slides", title: scheduleItem.title, slides: slides)
+            return InterchangeItem(type: "slides", title: scheduleItem.title, slides: slides, autoAdvanceSeconds: scheduleItem.autoAdvanceSeconds)
         }
     }
 
@@ -269,15 +274,19 @@ public enum Interchange {
                     }
                 }
                 return PresentationSlide(title: s.label ?? "Slide \(index + 1)", bodyText: s.text ?? "",
-                                         background: background, countdownSeconds: s.countdownSeconds)
+                                         background: background, countdownSeconds: s.countdownSeconds,
+                                         countdownToMinute: s.countdownToMinute.flatMap { (0..<1440).contains($0) ? $0 : nil })
             }
             guard !slides.isEmpty else { return nil }
             let hasImages = slides.contains { slide in
                 if case .some(.document) = slide.background { return true }
                 return false
             }
-            return ScheduleItem(title: title, subtitle: "\(slides.count) slide\(slides.count == 1 ? "" : "s")",
-                                type: hasImages ? .sermon : .media, slides: slides)
+            let isCountdown = slides.count == 1 && slides[0].isCountdown && !hasImages
+            var result = ScheduleItem(title: title, subtitle: isCountdown ? "Countdown" : "\(slides.count) slide\(slides.count == 1 ? "" : "s")",
+                                      type: isCountdown ? .countdown : hasImages ? .sermon : .media, slides: slides)
+            result.autoAdvanceSeconds = item.autoAdvanceSeconds.flatMap { $0 > 0 ? $0 : nil }
+            return result
         default:
             return nil
         }

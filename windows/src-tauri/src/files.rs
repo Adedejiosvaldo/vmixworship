@@ -54,6 +54,16 @@ pub async fn pick_open(app: AppHandle, title: Option<String>, filters: Vec<Filte
     path_string(d.blocking_pick_file())
 }
 
+/// Like `pick_open`, for several files.
+#[tauri::command]
+pub async fn pick_files(app: AppHandle, title: Option<String>, filters: Vec<Filter>, directory: Option<String>) -> Vec<String> {
+    let mut d = in_directory(with_filters(app.dialog().file(), &filters), directory);
+    if let Some(t) = title {
+        d = d.set_title(t);
+    }
+    d.blocking_pick_files().unwrap_or_default().into_iter().filter_map(|p| path_string(Some(p))).collect()
+}
+
 #[tauri::command]
 pub async fn pick_save(
     app: AppHandle,

@@ -1,6 +1,7 @@
 // Bibles beyond the bundled ones: files the church owns, or read online from
 // API.Bible with its own key (src-tauri/src/bibles.rs; the Mac's BibleLibrary).
 import { invoke } from './bridge.js';
+import { shapeFrom } from './spoken.js';
 import { settings } from './store.js';
 
 /** [{ code, name, kind: 'file' | 'online', remoteId, copyright }] */
@@ -35,4 +36,11 @@ export async function readChapter(translation, book, chapter) {
   } catch (e) {
     return { verses: [], problem: String(e.message || e) };
   }
+}
+
+let shape;
+/** The real chapter and verse counts, for finding references in speech and plans (spoken.js). */
+export function bibleShape() {
+  shape ??= invoke('bible_verse_counts').then(shapeFrom).catch((e) => { shape = null; throw e; });
+  return shape;
 }

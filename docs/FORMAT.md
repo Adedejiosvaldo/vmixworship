@@ -80,6 +80,9 @@ including songs and slide images, so it can be emailed or put on a USB stick.
 | --- | --- |
 | `song` | `song` (a full Song). Opening the service adds the song to the library if it isn't there. |
 | `scripture` | `translation` (its short code) and the `verses` text, so the service shows the same words on any computer, even one without that translation. Optional `copyright` is the line its licence asks for, shown under the verses. |
-| `slides` | Text slides, image slides (imported PDF / PowerPoint / Keynote pages) or both. `image` is a `data:` URL (JPEG or PNG). Optional `countdownSeconds` makes a countdown slide. |
+| `slides` | Text slides, image slides (imported PDF / PowerPoint / Keynote pages) or both. `image` is a `data:` URL (JPEG or PNG). Optional `countdownSeconds` makes a countdown slide; `countdownToMinute` instead counts down to a time of day (minutes after midnight, so 600 is 10:00). Optional `autoAdvanceSeconds` on the item plays its slides by themselves, that many seconds each, starting again after the last. |
+
+In song lyrics and slide text, a line holding only `//` starts the second language, shown smaller under the first.
+
 
 Readers skip item types they don't understand.

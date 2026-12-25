@@ -2,6 +2,7 @@
 // of the Mac app's SlideCanvas, SyntheticGenerators, WorshipBackgrounds and
 // BroadcastLowerThirdView. Used by the projector window, the switcher's program
 // feed and every preview, so what the operator sees is exactly what goes out.
+import { plainText, splitLanguages } from './songs.js';
 import { bitmapNow, videoUrl } from './media.js';
 import { ARTWORKS, artworkInfo, drawArtwork, drawWordShade } from './artwork.js';
 
@@ -564,8 +565,9 @@ export function fitText(ctx, text, maxW, maxH, fontFor, maxPx, minPx, lineGap = 
 export function drawSlideText(ctx, w, h, slide, style = DEFAULT_STYLE, alpha = 1, opts = {}) {
   if (!slide || alpha <= 0) return;
   const st = normalizeStyle(style);
-  const countdown = Number(slide.countdown) > 0 ? Number(slide.countdown) : 0;
-  const body = slide.text || '';
+  const left = countdownLeft(slide, opts.since);
+  const countdown = left != null;
+  const { first: body, second } = splitLanguages(slide.text);
   if (!body && !slide.header && !slide.footer && !countdown) return;
   const stack = fontStack(st.font);
   const small = Math.min(st.scale, 1.6);
@@ -613,7 +615,6 @@ export function drawSlideText(ctx, w, h, slide, style = DEFAULT_STYLE, alpha = 1
 
   // Countdown clock sits above the words.
   if (countdown) {
-    const left = opts.since ? countdown * 1000 - (Date.now() - opts.since) : countdown * 1000;
     const size = h * 0.24 * Math.min(st.scale, 1.4);
     ctx.font = `700 ${size}px ${stack}`;
     ctx.fillStyle = '#fff';
@@ -621,7 +622,7 @@ export function drawSlideText(ctx, w, h, slide, style = DEFAULT_STYLE, alpha = 1
     ctx.shadowColor = 'rgba(0,0,0,0.9)';
     ctx.shadowBlur = h * 0.012;
     ctx.shadowOffsetY = h * 0.004;
-    ctx.fillText(formatDuration(Math.max(0, left)), x, h * 0.42);
+    ctx.fillText(formatDuration(left), x, h * 0.42);
     ctx.textBaseline = 'alphabetic';
     top = Math.max(top, h * 0.62);
   }
@@ -633,7 +634,14 @@ export function drawSlideText(ctx, w, h, slide, style = DEFAULT_STYLE, alpha = 1
     const areaTop = top + padTop;
     const areaBottom = bottom - padBottom;
     const maxPx = h * 0.085 * st.scale;
-    const fit = fitText(ctx, body, boxW, Math.max(10, areaBottom - areaTop), (s) => `${st.bold ? 700 : 400} ${s}px ${stack}`,
+    // The second language: smaller, in italics, under the first.
+    const area = Math.max(10, areaBottom - areaTop);
+    const gap = second ? h * 0.02 : 0;
+    const maxTwo = maxPx * 0.62;
+    const fontTwo = (s) => `italic 400 ${s}px ${stack}`;
+    const two = second ? fitText(ctx, second, boxW, area * 0.42, fontTwo, maxTwo, maxTwo * 0.4, h * 0.008) : { lines: [], lineH: 0 };
+    const twoH = two.lines.length * two.lineH + gap;
+    const fit = fitText(ctx, body, boxW, Math.max(10, area - twoH), (s) => `${st.bold ? 700 : 400} ${s}px ${stack}`,
       maxPx, maxPx * Math.min(0.4, 0.4 / st.scale), h * 0.012);
     ctx.font = `${st.bold ? 700 : 400} ${fit.size}px ${stack}`;
     ctx.fillStyle = '#fff';
@@ -641,7 +649,7 @@ export function drawSlideText(ctx, w, h, slide, style = DEFAULT_STYLE, alpha = 1
     ctx.shadowBlur = h * 0.024;
     ctx.shadowOffsetY = h * 0.004;
     ctx.textBaseline = 'middle';
-    const total = fit.lines.length * fit.lineH;
+    const total = fit.lines.length * fit.lineH + twoH;
     let y0;
     if (position === 'top') y0 = areaTop;
     else if (position === 'bottom') y0 = areaBottom - total;
@@ -651,8 +659,34 @@ export function drawSlideText(ctx, w, h, slide, style = DEFAULT_STYLE, alpha = 1
       ctx.fillText(line, x, y);
       y += fit.lineH;
     }
+    if (second) {
+      ctx.font = fontTwo(two.size);
+      ctx.fillStyle = 'rgba(255,255,255,0.86)';
+      y += gap - fit.lineH / 2 + two.lineH / 2;
+      for (const line of two.lines) {
+        ctx.fillText(line, x, y);
+        y += two.lineH;
+      }
+    }
   }
   ctx.restore();
+}
+
+/**
+ * Milliseconds left on a countdown slide, or null for any other slide. Counts from when it
+ * went live, or to a time of day (`countdownTo`, minutes after midnight).
+ */
+export function countdownLeft(slide, since, now = Date.now()) {
+  if (slide?.countdownTo != null) {
+    const at = new Date(now);
+    at.setHours(0, slide.countdownTo, 0, 0);
+    // More than an hour past means tomorrow's: Saturday evening counts to Sunday morning.
+    if (now - at > 3600000) at.setDate(at.getDate() + 1);
+    return Math.max(0, Math.ceil((at - now) / 1000) * 1000);
+  }
+  const total = Number(slide?.countdown) * 1000;
+  if (!(total > 0)) return null;
+  return Math.max(0, since ? total - (now - since) : total);
 }
 
 /** The radial vignette the Mac draws under slide words (not on imported pages). */
@@ -687,8 +721,8 @@ const LT_SIZE = { small: 0.8, medium: 1, large: 1.25 };
 
 /** What the lower third says for the live slide (FusionEngine.updateLowerThirdFormatted). */
 export function lowerThirdContent(pres) {
-  const s = pres?.slide;
-  if (!s || !(s.text || '').trim()) return null;
+  const s = pres?.slide && { ...pres.slide, text: plainText(pres.slide.text) };
+  if (!s || !s.text.trim()) return null;
   const kind = s.type || '';
   if (kind === 'song') return { kind, badge: s.label || '', title: s.text, subtitle: pres.itemTitle || '' };
   if (kind === 'scripture') return { kind, badge: s.label || s.ref || '', title: s.text, subtitle: s.footer || 'Holy Bible' };

@@ -5,10 +5,13 @@ import { addedBible, addedBibles, loadAdded, readChapter, verseFooter } from './
 import { invoke, loadData, saveData } from './bridge.js';
 import { CANONICAL_BOOKS, parseReference, resolveBook } from './bible-ref.js';
 import {
-  BACKGROUNDS, DEFAULT_STYLE, FONTS, bgName, drawBackground, drawProjector, drawSlide, formatDuration, normalizeStyle, timerValue,
+  BACKGROUNDS, DEFAULT_STYLE, FONTS, bgName, countdownLeft, drawBackground, drawProjector, drawSlide, formatDuration, normalizeStyle, timerValue,
 } from './render.js';
-import { defaultSongs, isUuid, searchSongs, songId, songToSlides, uid } from './songs.js';
-import { nowIso } from './interchange.js';
+import { defaultSongs, isUuid, plainText, searchSongs, songId, songToSlides, uid } from './songs.js';
+import { clockTime, nowIso } from './interchange.js';
+import { importDeck } from './deck-import.js';
+import { onlineResults, songFromOnline } from './song-sources.js';
+import { loadSongUse, recordSongUse } from './song-use.js';
 import { importVideo, saveMedia } from './media.js';
 import { ARTWORKS, artwork, artworkInfo, artworkStyle, newVersion } from './artwork.js';
 import { notice, notify, pres, pushPres, saveSettings, settings } from './store.js';
@@ -81,6 +84,7 @@ function songItem(song, entry) {
     title: song.title,
     subtitle: song.author || '',
     songId: song.id,
+    ccli: song.ccli || '',
     slides: songToSlides(song, Number(settings.lines) || 4).map((s) => ({ label: s.label, title: s.label, text: s.text, footer, type: 'song' })),
     scheduleId: entry?.id,
     bg: entry?.bg,
@@ -134,6 +138,7 @@ function textItem(entry) {
     slides: entry.slides.map((t, i) => ({
       label: `Slide ${i + 1}`, title: `Slide ${i + 1}`, text: t, header: sermon ? entry.title : undefined, type: sermon ? 'sermon' : 'text',
     })),
+    autoAdvance: entry.autoAdvance,
     scheduleId: entry.id,
     bg: entry.bg,
     style: entry.style,
@@ -147,20 +152,23 @@ function deckItem(entry) {
     title: entry.title,
     subtitle: '',
     slides: entry.slides.map((s, i) => ({ label: s.label || `Slide ${i + 1}`, title: s.label || `Slide ${i + 1}`, text: s.text || '', media: s.media, type: 'deck' })),
+    autoAdvance: entry.autoAdvance,
     scheduleId: entry.id,
     bg: entry.bg,
     style: entry.style,
   };
 }
 
+const countdownName = (entry) => entry.title || (entry.toMinute != null ? `Countdown to ${clockTime(entry.toMinute)}` : `${entry.minutes || 5} Minute Countdown`);
+
 function countdownItem(entry) {
-  const m = Number(entry.minutes) || 5;
+  const time = entry.toMinute != null ? { countdownTo: entry.toMinute } : { countdown: (Number(entry.minutes) || 5) * 60 };
   return {
     key: `countdown:${entry.id}`,
     kind: 'countdown',
-    title: entry.title || `${m} Minute Countdown`,
+    title: countdownName(entry),
     subtitle: '',
-    slides: [{ label: 'Countdown', title: 'Countdown', text: entry.text ?? 'We’ll begin shortly', countdown: m * 60, type: 'countdown' }],
+    slides: [{ label: 'Countdown', title: 'Countdown', text: entry.text ?? 'We’ll begin shortly', ...time, type: 'countdown' }],
     scheduleId: entry.id,
     bg: entry.bg,
     style: entry.style,
@@ -195,7 +203,7 @@ function itemFromSchedule(entry) {
 
 function entryTitle(entry) {
   if (entry.type === 'song') return songs.find((s) => s.id === entry.songId)?.title || '(missing song)';
-  if (entry.type === 'countdown') return entry.title || `${entry.minutes} Minute Countdown`;
+  if (entry.type === 'countdown') return countdownName(entry);
   return entry.title || entry.ref || '';
 }
 
@@ -218,7 +226,11 @@ export function cue(item, index = 0) {
 /** selectSlide: put a slide on the projector (and the Slides input). */
 function selectSlide(item, index) {
   if (!item || index < 0 || index >= item.slides.length) return;
+  if (item.kind === 'song' && !same(live?.item, item) && settings.songUse !== false) {
+    recordSongUse({ title: item.title, author: item.subtitle, ccli: item.ccli });
+  }
   live = { item, index };
+  playByItself();
   const look = lookFor(item);
   const slide = item.slides[index];
   pres.slide = { ...slide };
@@ -235,6 +247,19 @@ function selectSlide(item, index) {
   pushPres();
   renderPresentation();
   notify('slide');
+}
+
+let playTimer;
+/** Announcements: while such an item is live its slides move on by themselves, round and round. */
+function playByItself() {
+  clearTimeout(playTimer);
+  const seconds = Number(live?.item.autoAdvance);
+  if (!(seconds > 0) || live.item.slides.length < 2) return;
+  playTimer = setTimeout(() => {
+    // Showing a slide lifts Blackout, Hide Text and the logo, which only the operator may do.
+    if (slideForwarder || pres.black || pres.clear || pres.logoOn) playByItself();
+    else selectSlide(live.item, (live.index + 1) % live.item.slides.length);
+  }, seconds * 1000);
 }
 
 function nextSlideInfo() {
@@ -554,10 +579,40 @@ function addMenuItems() {
     { label: 'Song…', action: () => showDock('songs', true) },
     { label: 'Scripture…', action: () => showDock('bible', true) },
     { label: 'New Slides…', action: () => editEntry(null, 'text') },
-    { label: 'Sermon Deck…', action: () => editEntry(null, 'sermon') },
+    { label: 'Sermon Deck', sub: sermonMenu() },
     { label: 'Video…', action: addVideo },
-    { label: 'Countdown', sub: [1, 2, 3, 5, 10, 15].map((m) => ({ label: `${m} min`, action: () => addToSchedule({ type: 'countdown', minutes: m }) })) },
+    { label: 'Countdown', sub: countdownMenu() },
   ];
+}
+
+const sermonMenu = () => [
+  { label: 'Write Slides…', action: () => editEntry(null, 'sermon') },
+  { label: 'Import PDF or PowerPoint…', action: addDeck },
+];
+
+const countdownMenu = () => [
+  ...[1, 2, 3, 5, 10, 15].map((m) => ({ label: `${m} min`, action: () => addToSchedule({ type: 'countdown', minutes: m }) })),
+  '-',
+  { label: 'To a Time…', action: () => {
+    // The next :00 or :30; the editor opens so it can be changed.
+    const now = new Date();
+    const next = ((Math.floor((now.getHours() * 60 + now.getMinutes()) / 30) + 1) * 30) % 1440;
+    editEntry(addToSchedule({ type: 'countdown', toMinute: next }));
+  } },
+];
+
+/** Mac SlideImporter: each page of the deck becomes a slide. */
+async function addDeck() {
+  try {
+    const deck = await importDeck((n, count) => notice(count ? `Importing page ${n} of ${count}` : 'Opening the deck. PowerPoint files take a little longer.', 120000));
+    if (!deck) return;
+    addToSchedule({ type: 'deck', title: deck.title, slides: deck.slides });
+    toast(`Added ${deck.title}: ${deck.slides.length} slide${deck.slides.length === 1 ? '' : 's'}`);
+  } catch (e) {
+    toast(String(e.message || e), true);
+  } finally {
+    notice('');
+  }
 }
 
 function renderSchedule() {
@@ -576,9 +631,9 @@ function renderSchedule() {
       ['music', 'Song', 'Lyrics from your library', () => showDock('songs', true)],
       ['book', 'Scripture', 'A reading, verse by verse', () => showDock('bible', true)],
       ['slides', 'Slides', 'Announcements and words', () => editEntry(null, 'text')],
-      ['sermon', 'Sermon deck', 'Points for the message', () => editEntry(null, 'sermon')],
+      ['sermon', 'Sermon deck', 'From PDF or PowerPoint, or write it', (b) => popMenu(b, sermonMenu())],
       ['video', 'Video', 'A clip from a file', addVideo],
-      ['timer', 'Countdown', 'Before the service starts', (b) => popMenu(b, [1, 2, 3, 5, 10, 15].map((m) => ({ label: `${m} min`, action: () => addToSchedule({ type: 'countdown', minutes: m }) })))],
+      ['timer', 'Countdown', 'Before the service starts', (b) => popMenu(b, countdownMenu())],
     ];
     for (const [glyph, title, detail, fn] of choices) {
       const b = el('button', 'choice', [el('span', 'ic', icon(glyph)), el('div', null, [el('div', 'tt', title), el('div', 'dt', detail)]), icon('chevRight', 'chev')]);
@@ -701,6 +756,7 @@ function saveSchedule() {
     if (fresh) live = { item: fresh, index: Math.min(live.index, fresh.slides.length - 1) };
     pres.next = nextSlideInfo();
     pushPres();
+    playByItself();
   }
   if (cued?.item.scheduleId) {
     const fresh = itemFromSchedule(schedule.find((e) => e.id === cued.item.scheduleId));
@@ -1105,8 +1161,14 @@ function songsDock(body) {
     renderSongList();
   });
   find.append(fin);
-  const add = el('button', 'btn', [icon('plus'), 'New Song']);
-  add.addEventListener('click', () => editSong(null));
+  const add = el('button', 'btn', [icon('plus'), 'Add Songs', icon('chevDown', 'chev')]);
+  add.addEventListener('click', () => popMenu(add, [
+    { label: 'New Song…', action: () => editSong(null) },
+    { label: 'Find Lyrics Online…', action: () => findOnline(songQuery) },
+    '-',
+    { label: 'Import Song Files…', action: importSongFiles },
+    { label: 'Import from EasyWorship…', action: importEasyWorship },
+  ]));
   row.append(find, add);
   bar.append(row);
   const list = el('div', 'lib-list');
@@ -1148,7 +1210,13 @@ function renderSongList() {
     });
     list.append(r);
   }
-  if (!found.length) list.append(nothing('music', songs.length ? 'No songs match' : 'No songs yet', songs.length ? 'Try fewer words.' : 'Click New Song to add one.'));
+  if (!found.length) list.append(nothing('music', songs.length ? 'No songs match' : 'No songs yet', songs.length ? 'Try fewer words, or look for it online.' : 'Click Add Songs to write, find or import some.'));
+  if (!found.length && songQuery.trim()) {
+    const online = el('button', 'btn', [icon('search'), `Find “${songQuery.trim()}” Online`]);
+    online.style.cssText = 'display:flex;margin:0 auto';
+    online.addEventListener('click', () => findOnline(songQuery));
+    list.append(online);
+  }
   const foot = $('songFoot');
   foot.replaceChildren();
   const song = songs.find((s) => s.id === songSel);
@@ -1165,6 +1233,82 @@ function renderSongList() {
   add.disabled = !song;
   add.addEventListener('click', () => addSongToService(song));
   foot.append(add);
+}
+
+// ---- Songs from elsewhere (Mac ResourceDock online search and SongImport)
+
+/** Search LRCLIB, choose one, check the words in the editor, then save. */
+async function findOnline(text = '') {
+  const box = Object.assign(el('input', 'tf'), { value: text.trim(), placeholder: 'Title, artist or a line of the song', spellcheck: false });
+  const list = el('div', 'lib-list online-list');
+  const status = el('p', 'hint', 'Lyrics come from LRCLIB, a free public library. Check the words before Sunday, and make sure your church is licensed to show them.');
+  let request = 0;
+  let chosen = null;
+  let close;
+  const search = async () => {
+    const q = box.value.trim();
+    if (!q) return;
+    const mine = ++request;
+    list.replaceChildren(nothing('search', 'Searching…', ''));
+    let found = [];
+    let problem = '';
+    try {
+      found = onlineResults(await invoke('lyrics_search', { query: q }));
+    } catch (e) {
+      problem = String(e.message || e);
+    }
+    if (mine !== request) return;
+    list.replaceChildren(...found.map((r) => {
+      const row = el('div', 'lib-row', [icon('music'), el('div', 'bd', [el('div', 't', r.title), el('div', 'm', [r.artist, r.album].filter(Boolean).join(' · ')), el('div', 'first', r.lyrics.split('\n').find((l) => l.trim()) || '')])]);
+      row.addEventListener('click', () => { chosen = r; close('chosen'); });
+      return row;
+    }));
+    if (problem) list.append(nothing('search', 'The search didn’t work', problem));
+    else if (!found.length) list.append(nothing('search', 'Nothing found', 'Try the title with the artist’s name, or fewer words.'));
+  };
+  box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); search(); } });
+  const go = el('button', 'btn', 'Search');
+  go.addEventListener('click', search);
+  const row = el('div', 'online-row', [box, go]);
+  await sheet({
+    title: 'Find Lyrics Online', body: el('div', null, [row, list, status]), width: 620,
+    buttons: [{ label: 'Cancel', value: null }],
+    onOpen: (_, c) => { close = c; search(); },
+  });
+  if (chosen) editSong(null, null, songFromOnline(chosen));
+}
+
+async function importSongs(paths) {
+  try {
+    const { songs: found, problems } = await invoke('songs_import', { paths });
+    const { added, existing } = addSongs(found);
+    const parts = [`Added ${added} song${added === 1 ? '' : 's'}.`];
+    if (existing) parts.push(`${existing} ${existing === 1 ? 'was' : 'were'} already in the library.`);
+    toast([...parts, ...problems.slice(0, 3)].join(' '), problems.length > 0);
+  } catch (e) {
+    toast(String(e.message || e), true);
+  }
+}
+
+export async function importSongFiles() {
+  const paths = await invoke('pick_files', {
+    title: 'Choose song files: OpenLyrics, SongSelect or plain text', filters: [{ name: 'Songs', extensions: ['xml', 'usr', 'txt', 'db'] }], directory: null,
+  });
+  if (paths?.length) importSongs(paths);
+}
+
+/** EasyWorship 6 and 7: this PC's library if it has one, or a folder copied from another. */
+export async function importEasyWorship() {
+  let folder = await invoke('easyworship_folder').catch(() => null);
+  const ok = await sheet({
+    title: 'Import from EasyWorship', cls: 'alert-sheet',
+    message: folder ? `Found your EasyWorship songs in ${folder}. They are copied; EasyWorship isn’t changed.`
+      : 'EasyWorship isn’t on this PC. Choose the folder that has Songs.db and SongWords.db, copied from the PC that has it.',
+    buttons: [{ label: 'Cancel', value: null }, folder && { label: 'Choose Another Folder…', value: 'pick' }, { label: folder ? 'Import Songs' : 'Choose Folder…', value: folder ? 'go' : 'pick', kind: 'prominent' }].filter(Boolean),
+  });
+  if (!ok) return;
+  if (ok === 'pick') folder = await invoke('pick_folder', { title: 'Choose the folder with Songs.db' });
+  if (folder) importSongs([folder]);
 }
 
 function addSongToService(song) {
@@ -1341,7 +1485,13 @@ function flyersDock(body) {
     addToSchedule({ type: 'deck', title: 'Announcements', slides: flyers.map((f) => ({ label: f.name, text: '', media: f.media })) }, { cueIt: false });
     toast('Added the flyers to the service');
   });
-  foot.append(el('span', 'sp'), all);
+  const loop = el('button', 'btn', 'Add as a Loop');
+  loop.title = 'Each flyer shows for 10 seconds, round and round, while the item is live';
+  loop.addEventListener('click', () => {
+    addToSchedule({ type: 'deck', title: 'Announcements', autoAdvance: 10, slides: flyers.map((f) => ({ label: f.name, text: '', media: f.media })) }, { cueIt: false });
+    toast('Added a loop of the flyers to the service');
+  });
+  foot.append(el('span', 'sp'), all, loop);
   body.append(bar, grid, foot);
 }
 
@@ -1454,7 +1604,7 @@ function renderSlideRows() {
       el('span', 'n', String(i + 1)),
       el('div', 'bd', [
         el('div', 'hd', [el('span', 'tt', s.title || s.label || ''), isLive ? el('span', 'fl', 'Live') : isCued ? el('span', 'fl', 'Preview') : null]),
-        s.text ? el('div', 'tx', s.text) : s.media ? el('div', 'tx', 'Picture') : s.countdown ? el('div', 'tx', formatDuration(s.countdown * 1000)) : null,
+        s.text ? el('div', 'tx', plainText(s.text)) : s.media ? el('div', 'tx', 'Picture') : countdownLeft(s) != null ? el('div', 'tx', formatDuration(countdownLeft(s))) : null,
       ]),
     ]);
     r.addEventListener('click', () => cue(item, i));
@@ -1562,17 +1712,21 @@ async function editEntry(entry, newKind) {
   if (kind === 'song') return editSong(songs.find((s) => s.id === entry.songId), entry);
   const isNew = !entry;
   const draft = entry ? structuredClone(entry) : { id: uid(), type: 'text', title: kind === 'sermon' ? 'Sermon' : 'Announcements', slides: [''], sermon: kind === 'sermon' };
+  if (draft.type === 'countdown') draft.shownTitle = countdownName(draft);
   let wordsText = '';
   if (draft.type === 'text') wordsText = draft.slides.join('\n\n');
   else if (draft.type === 'deck') wordsText = draft.slides.map((s) => s.text || '').join('\n\n');
   else if (draft.type === 'countdown') wordsText = draft.text ?? 'We’ll begin shortly';
   else if (draft.type === 'scripture') wordsText = (draft.verses || []).map((v) => `${v.verse}  ${v.text}`).join('\n\n');
-  const wordsEditable = draft.type !== 'scripture' && draft.type !== 'video';
+  // Imported pages are pictures: there are no words to edit.
+  const pictures = draft.type === 'deck' && draft.slides.every((s) => s.media && !s.text);
+  const wordsEditable = draft.type !== 'scripture' && draft.type !== 'video' && !pictures;
   const result = await itemEditor({
     title: draft.title || draft.ref || entryTitle(draft),
     words: wordsText,
     wordsEditable,
-    wordsHint: draft.type === 'video' ? 'Plays once, with sound, when it goes live' : draft.type === 'countdown' ? 'Words under the clock' : draft.type === 'scripture' ? `${draft.translation || ''} · one verse per slide` : 'A blank line starts a new slide',
+    timing: (changed) => timingControls(draft, changed),
+    wordsHint: pictures ? 'Each slide is a picture' : draft.type === 'video' ? 'Plays once, with sound, when it goes live' : draft.type === 'countdown' ? 'Words under the clock' : draft.type === 'scripture' ? `${draft.translation || ''} · one verse per slide` : 'Blank line: new slide. //: second language',
     kindKey: kind === 'scripture' ? 'scripture' : 'other',
     lookEditable: draft.type !== 'video',
     look: { bg: draft.bg, style: draft.style },
@@ -1596,10 +1750,50 @@ async function editEntry(entry, newKind) {
   }
 }
 
+/** How a countdown counts, or whether slides play by themselves. Changes `draft`. */
+function timingControls(draft, changed) {
+  const box = el('div', 'fmtbar');
+  const number = (value, min, max, set) => {
+    const n = Object.assign(el('input', 'tf num'), { type: 'number', min, max, value });
+    n.addEventListener('change', () => { set(Math.max(min, Math.min(max, Math.round(Number(n.value)) || min))); draw(); });
+    return n;
+  };
+  const draw = () => {
+    changed();
+    if (draft.type === 'countdown') {
+      const kind = el('select');
+      kind.append(new Option('Count down a length of time', 'length'), new Option('Count down to a time', 'time'));
+      kind.value = draft.toMinute != null ? 'time' : 'length';
+      kind.addEventListener('change', () => {
+        if (kind.value === 'time') draft.toMinute = 600;
+        else { delete draft.toMinute; draft.minutes ??= 5; }
+        draw();
+      });
+      if (draft.toMinute != null) {
+        const at = Object.assign(el('input', 'tf'), { type: 'time', value: clockTime(draft.toMinute).padStart(5, '0') });
+        at.addEventListener('change', () => {
+          const [h, m] = at.value.split(':').map(Number);
+          if (Number.isFinite(h + m)) { draft.toMinute = h * 60 + m; changed(); }
+        });
+        box.replaceChildren(kind, at);
+      } else box.replaceChildren(kind, number(draft.minutes ?? 5, 1, 120, (v) => { draft.minutes = v; }), el('span', 'hint', 'minutes'));
+    } else if (draft.type === 'text' || draft.type === 'deck') {
+      const on = Object.assign(el('input'), { type: 'checkbox', checked: Boolean(draft.autoAdvance) });
+      on.addEventListener('change', () => { if (on.checked) draft.autoAdvance = 8; else delete draft.autoAdvance; draw(); });
+      const label = el('label', 'check', [on, 'Play slides by themselves, then start again']);
+      box.replaceChildren(label, ...(draft.autoAdvance ? [number(draft.autoAdvance, 3, 120, (v) => { draft.autoAdvance = v; }), el('span', 'hint', 'seconds each')] : []));
+    }
+  };
+  draw();
+  return box.childNodes.length ? box : null;
+}
+
 function applyDraft(draft, title, words, look) {
   const d = structuredClone(draft);
   if (d.type === 'scripture') d.ref = title;
-  else d.title = title;
+  // An unchanged countdown keeps naming itself after its time.
+  else if (d.type !== 'countdown' || d.title || title.trim() !== d.shownTitle) d.title = title;
+  delete d.shownTitle;
   const parts = words.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
   if (d.type === 'text') d.slides = parts.length ? parts : [''];
   if (d.type === 'deck') d.slides = d.slides.map((s, i) => ({ ...s, text: parts[i] ?? s.text }));
@@ -1611,15 +1805,17 @@ function applyDraft(draft, title, words, look) {
   return d;
 }
 
-async function editSong(song, entry) {
+/** `start` fills in a new song, e.g. lyrics found online. */
+async function editSong(song, entry, start) {
   const isNew = !song;
-  const meta = { author: song?.author || '', key: song?.key || '', ccli: song?.ccli || '' };
+  const from = song ?? start;
+  const meta = { author: from?.author || '', key: from?.key || '', ccli: from?.ccli || '' };
   const result = await itemEditor({
-    title: song?.title || '',
+    title: from?.title || '',
     titlePlaceholder: 'Song title',
-    words: song?.lyrics || 'Verse 1\n\n\nChorus\n',
+    words: from?.lyrics || 'Verse 1\n\n\nChorus\n',
     wordsEditable: true,
-    wordsHint: 'Name each part (Verse 1, Chorus…) on its own line; a blank line starts a new slide',
+    wordsHint: 'Name parts (Verse 1, Chorus…) on their own line. Blank line: new slide. //: second language',
     kindKey: 'song',
     look: { bg: entry?.bg, style: entry?.style },
     lookEditable: Boolean(entry),
@@ -1738,13 +1934,15 @@ function itemEditor(opts) {
     reset.disabled = look.style === undefined;
     reset.addEventListener('click', () => { look.style = undefined; renderLook(); refresh(); });
     const artRow = look.bg?.art ? artControls(look.bg, (a) => { look.bg = a; renderLook(); refresh(); }) : null;
-    lookBox.append(el('div', 'row', [bgBtn]), artRow, el('div', 'fmtbar', [font, minus, el('span', 'hint', `${Math.round(st.scale * 100)}%`), plus, bold]), el('div', 'fmtbar', [align, vert]), el('div', 'row', [reset]));
+    lookBox.append(el('div', 'row', [bgBtn]), ...(artRow ? [artRow] : []), el('div', 'fmtbar', [font, minus, el('span', 'hint', `${Math.round(st.scale * 100)}%`), plus, bold]), el('div', 'fmtbar', [align, vert]), el('div', 'row', [reset]));
   };
 
   let timer;
   ta.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(refresh, 200); });
   title.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(refresh, 200); });
   renderLook();
+  const timing = opts.timing?.(() => refresh());
+  if (timing) prevs.append(timing);
   refresh();
   const buttons = [{ label: 'Cancel', value: null }, { label: 'Done', value: () => ({ title: title.value, words: ta.value, look }), kind: 'prominent' }];
   if (opts.canDelete || (!opts.isNew && !opts.meta)) buttons.unshift({ label: opts.meta ? 'Delete Song…' : 'Delete', value: { remove: true }, kind: 'danger', left: true });
@@ -1801,6 +1999,25 @@ export function upsertSong(song) {
   libraryChanged();
   if (dockTab === 'songs') renderDock();
   return added;
+}
+
+/** Adds songs to the library; ones already there (same title and author) aren't doubled. */
+export function addSongs(list) {
+  const key = (s) => [s.title, s.author].map((x) => String(x || '').trim().toLowerCase()).join('|');
+  const have = new Set(songs.map(key));
+  let added = 0;
+  for (const song of list) {
+    if (have.has(key(song))) continue;
+    have.add(key(song));
+    songs.push({ ...song, id: songId(), key: song.key || '', updatedAt: nowIso() });
+    added++;
+  }
+  if (added) {
+    songs.sort((a, b) => a.title.localeCompare(b.title));
+    libraryChanged();
+    if (dockTab === 'songs') renderDock();
+  }
+  return { added, existing: list.length - added };
 }
 
 export function getSchedule() {
@@ -1922,6 +2139,7 @@ export async function initPresent(opts) {
   }
   schedule = await loadData('schedule', []);
   deletedSongs = await loadData('songs-deleted', []);
+  await loadSongUse();
   flyers = await loadData('flyers', []);
   mediaLibrary = await loadData('media-library', []);
   migrateSongIds();

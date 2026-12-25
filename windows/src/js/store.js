@@ -46,6 +46,9 @@ export const settings = {
   recordFolder: '',
   recordFormat: 'mp4', // mp4 | hevc | prores
   apiBibleKey: '',
+  planningId: '', // Planning Center personal access token
+  planningSecret: '',
+  songUse: true, // note songs as they go live, for the CCLI report
 };
 
 let pending = false;

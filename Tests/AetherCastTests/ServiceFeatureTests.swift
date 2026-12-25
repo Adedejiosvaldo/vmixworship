@@ -110,3 +110,37 @@ struct ServiceFeatureTests {
         #expect(clip.composite(outgoing: red, incoming: blue, progress: 0.7, size: size) == nil)
     }
 }
+
+@Suite("Timing in service files")
+@MainActor
+struct ServiceTimingTests {
+    @Test("Counting down to a time and slides that play by themselves survive a service file")
+    func roundTrip() throws {
+        let countdown = ScheduleItem(title: "Countdown to 10:00", subtitle: "Countdown", type: .countdown,
+                                     slides: [PresentationSlide(title: "Countdown", bodyText: "Soon", countdownToMinute: 600)])
+        var news = ScheduleItem(title: "News", subtitle: "", type: .media,
+                                slides: [PresentationSlide(title: "1", bodyText: "a"), PresentationSlide(title: "2", bodyText: "b")])
+        news.autoAdvanceSeconds = 8
+        let data = try Interchange.encode(Interchange.service(title: "S", items: [countdown, news]))
+        let back = try #require(try Interchange.decodeService(data).items).compactMap { Interchange.scheduleItem(from: $0) }
+        #expect(back.count == 2)
+        #expect(back[0].type == .countdown && back[0].slides[0].countdownToMinute == 600 && back[0].slides[0].countdownSeconds == nil)
+        #expect(back[1].autoAdvanceSeconds == 8 && back[1].type == .media)
+    }
+
+    @Test("A loop waits while the screen is blacked out, and never lifts it")
+    func loopRespectsBlackout() async throws {
+        let fusion = FusionEngine()
+        var news = ScheduleItem(title: "News", subtitle: "", type: .media,
+                                slides: [PresentationSlide(title: "1", bodyText: "a"), PresentationSlide(title: "2", bodyText: "b")])
+        news.autoAdvanceSeconds = 1
+        fusion.selectSlide(item: news, slideIndex: 0)
+        fusion.isBlackout = true
+        try await Task.sleep(for: .seconds(1.6))
+        #expect(fusion.isBlackout && fusion.activeItem?.activeSlideIndex == 0)
+        fusion.isBlackout = false
+        for _ in 0..<60 where fusion.activeItem?.activeSlideIndex == 0 { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(fusion.activeItem?.activeSlideIndex == 1)
+        fusion.loopSeconds = nil
+    }
+}

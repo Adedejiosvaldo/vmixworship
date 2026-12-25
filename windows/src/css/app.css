@@ -568,7 +568,7 @@ main { flex: 1; min-height: 0; position: relative; }
 .srow > .lbl { flex: 1; min-width: 0; }
 .srow > .lbl b { display: block; font-weight: 500; }
 .srow > .lbl span { display: block; color: var(--muted); font-size: calc(12px + var(--ts) / 2); margin-top: 2px; }
-.srow select, .srow input[type='text'], .srow input[type='password'], .srow input[type='number'], .srow input:not([type]) {
+.srow select, .srow input[type='text'], .srow input[type='password'], .srow input[type='number'], .srow input[type='date'], .srow input:not([type]) {
   height: 28px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--canvas); min-width: 200px;
 }
 .srow .ctl { display: flex; gap: 6px; align-items: center; }
@@ -715,3 +715,11 @@ kbd { font: 600 11px/1 var(--ui); padding: 3px 6px; border-radius: 4px; backgrou
 .ptz-side .key { width: 34px; height: 30px; font-size: 15px; touch-action: none; }
 .bible-list { max-height: 260px; overflow: auto; border-top: 1px solid var(--line-1); }
 .bible-list .hint { padding: 0 14px; }
+
+/* Adding songs and timing slides */
+.online-row { display: flex; gap: 8px; }
+.online-row .tf { flex: 1; }
+.online-list { height: 340px; overflow: auto; margin: 10px 0; border: 1px solid var(--line-1); border-radius: 8px; }
+.tf.num { width: 68px; }
+.editor .prevs > .fmtbar { padding: 10px 18px; border-top: 1px solid var(--line-1); }
+label.check { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }

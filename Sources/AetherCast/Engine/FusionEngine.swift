@@ -60,6 +60,8 @@ public final class FusionEngine: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000)
                 guard !Task.isCancelled, let self, let live = self.activeItem, live.id == self.loopItemID else { return }
+                // Showing a slide lifts Blackout and Hide Text, which only the operator may do.
+                if self.isBlackout || self.isTextCleared { continue }
                 // Wrap to the first slide instead of moving on to the next schedule item.
                 let next = (live.activeSlideIndex + 1) % live.slides.count
                 self.selectSlide(item: live, slideIndex: next)

@@ -6,18 +6,20 @@
 //! RTMP/SRT server through ffmpeg, and place output windows on monitors.
 
 mod bibles;
+mod decks;
 mod files;
 mod guard;
 mod link;
 mod ndi;
 mod ptz;
+mod songs;
 mod streams;
 mod system;
 
 use std::{
     fs::{self, File},
     io::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
     sync::Mutex,
 };
@@ -86,6 +88,18 @@ fn bible_books(bible: State<Bible>) -> Result<Vec<Book>, String> {
                 chapters: r.get(3)?,
             })
         })?;
+        rows.collect()
+    })
+}
+
+/// How many verses each chapter has: (book, chapter, count).
+#[tauri::command]
+fn bible_verse_counts(bible: State<Bible>) -> Result<Vec<(String, i64, i64)>, String> {
+    with_bible(&bible, |c| {
+        let mut stmt = c.prepare(
+            "SELECT b.name, v.chapter, MAX(v.verse) FROM verses v JOIN books b ON b.id = v.book_id WHERE v.translation = 'KJV' GROUP BY b.id, v.chapter",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
         rows.collect()
     })
 }
@@ -272,7 +286,7 @@ fn encoder_works(ffmpeg: &PathBuf, codec: &str) -> bool {
 }
 
 /// `format`: "hevc" or "prores". Both stay playable if the app dies part-way.
-fn recording_encoder(ffmpeg: &PathBuf, format: &str, kbps: u32, fps: u32, path: &PathBuf) -> Result<(Child, ChildStdin), String> {
+fn recording_encoder(ffmpeg: &PathBuf, format: &str, kbps: u32, fps: u32, path: &Path) -> Result<(Child, ChildStdin), String> {
     if hidden(Command::new(ffmpeg).arg("-version")).stdin(Stdio::null()).stdout(Stdio::null()).status().is_err() {
         return Err(streams::NO_FFMPEG.into());
     }
@@ -581,6 +595,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             bible_books,
             bible_translations,
+            bible_verse_counts,
             bible_passage,
             bible_search,
             bibles::bible_added,
@@ -590,6 +605,13 @@ pub fn run() {
             bibles::bible_online_add,
             bibles::bible_online_chapter,
             ptz::ptz_send,
+            songs::lyrics_search,
+            songs::lyrics_tidy,
+            songs::songs_import,
+            songs::easyworship_folder,
+            songs::planning_get,
+            decks::deck_pdf,
+            decks::deck_done,
             data_load,
             data_save,
             rec_start,
@@ -616,6 +638,7 @@ pub fn run() {
             ndi::ndi_send_audio,
             ndi::ndi_open_link,
             files::pick_open,
+            files::pick_files,
             files::pick_save,
             files::pick_folder,
             files::file_read_text,
