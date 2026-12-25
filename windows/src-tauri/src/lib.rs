@@ -136,7 +136,11 @@ fn query_search(
     let words: Vec<String> = text
         .split_whitespace()
         .take(6)
-        .map(|w| format!("%{}%", w.replace(['%', '_'], "")))
+        .map(|w| w.replace(['%', '_'], ""))
+        .map(|w| w.trim_matches([',', '.', ';', ':', '?', '!', '"', '“', '”']).to_string())
+        .filter(|w| !w.is_empty())
+        // Some translations print ’ and some ', so either finds both.
+        .map(|w| format!("%{}%", w.replace(['’', '‘'], "'")))
         .collect();
     if words.is_empty() {
         return Ok(vec![]);
@@ -146,7 +150,7 @@ fn query_search(
          JOIN books b ON v.book_id = b.id WHERE v.translation = ?1",
     );
     for i in 0..words.len() {
-        sql.push_str(&format!(" AND v.text LIKE ?{}", i + 2));
+        sql.push_str(&format!(" AND REPLACE(REPLACE(v.text, '’', ''''), '‘', '''') LIKE ?{}", i + 2));
     }
     sql.push_str(&format!(" ORDER BY v.id LIMIT {}", limit.clamp(1, 200)));
     let mut stmt = c.prepare(&sql)?;
@@ -172,7 +176,7 @@ fn bible_passage(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn bible_search(
     bible: State<Bible>,
     translation: String,
@@ -701,6 +705,13 @@ mod tests {
             .any(|x| x.book == "Psalms" && x.chapter == 23 && x.verse == 1));
         assert!(query_search(&db(), "KJV", "   ", 10).unwrap().is_empty());
         // LIKE wildcards typed by the user are ignored, not interpreted.
-        assert!(query_search(&db(), "KJV", "%", 10).unwrap().len() <= 10);
+        assert!(query_search(&db(), "KJV", "%", 10).unwrap().is_empty());
+        // Either apostrophe works in every translation, and commas don't matter.
+        for (code, words) in [("KJV", "LORD's"), ("KJV", "LORD’s"), ("YLT", "God's"), ("YLT", "God’s"), ("KJV", "faith, hope,")] {
+            let found = query_search(&db(), code, words, 10).unwrap();
+            let first = words.split(',').next().unwrap().replace('’', "'").to_lowercase();
+            assert!(!found.is_empty(), "{code} {words}");
+            assert!(found.iter().all(|v| v.text.replace('’', "'").to_lowercase().contains(&first)), "{code} {words}");
+        }
     }
 }

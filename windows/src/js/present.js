@@ -749,7 +749,7 @@ function bibleDock(body) {
   const bar = el('div', 'inbar');
   const row1 = el('div', 'row');
   const trans = el('button', 'trans-btn', [translation, icon('chevDown', 'chev')]);
-  const choose = (code, label) => ({ label, checked: code === translation, action: () => { translation = code; loadChapter(); } });
+  const choose = (code, label) => ({ label, checked: code === translation, action: () => { translation = code; loadChapter(); if (bible.find) runFind(bible.find); } });
   trans.addEventListener('click', () => popMenu(trans, [
     ...translations.map((t) => choose(t, t)),
     ...(addedBibles().length ? ['-', ...addedBibles().map((b) => choose(b.code, `${b.code}  ${b.name}`))] : []),
@@ -776,50 +776,26 @@ function bibleDock(body) {
   const fin = el('input');
   fin.placeholder = 'Find words, e.g. faith hope love';
   fin.value = bible.find;
-  fin.addEventListener('keydown', (e) => { if (e.key === 'Enter') runFind(fin.value); if (e.key === 'Escape') { fin.value = ''; runFind(''); } });
-  find.append(fin);
-  if (bible.find) {
-    const clear = el('button', 'clear', icon('xCircle'));
-    clear.addEventListener('click', () => runFind(''));
-    find.append(clear);
-  }
+  fin.id = 'wordFind';
+  fin.spellcheck = false;
+  const clear = el('button', 'clear', icon('xCircle'));
+  clear.title = 'Clear search';
+  clear.hidden = !bible.find;
+  const reset = () => { fin.value = ''; clear.hidden = true; runFind(''); };
+  clear.addEventListener('click', () => { reset(); fin.focus(); });
+  fin.addEventListener('input', () => {
+    clear.hidden = !fin.value;
+    clearTimeout(findTimer);
+    findTimer = setTimeout(() => runFind(fin.value), 160);
+  });
+  fin.addEventListener('keydown', (e) => { if (e.key === 'Enter') runFind(fin.value); if (e.key === 'Escape') reset(); });
+  find.append(fin, clear);
   bar.append(row1, find);
   body.append(bar);
 
   const list = el('div', 'verses');
   list.id = 'verseList';
-  if (bible.found) {
-    if (!bible.found.length) {
-      list.append(addedBible(translation)?.kind === 'online'
-        ? nothing('search', 'Can’t search this one', `${translation} is read online a chapter at a time. Type a reference, or choose another translation to search.`)
-        : nothing('search', 'No verses found', `Nothing in ${translation} matches “${bible.find}”.`));
-    }
-    for (const v of bible.found) {
-      const r = el('div', 'verse wide', [el('span', 'vn', verseRef(v)), el('span', 'vt', v.text)]);
-      r.addEventListener('click', () => {
-        bible.find = '';
-        bible.found = null;
-        bible.book = v.book;
-        bible.chapter = v.chapter;
-        loadChapter([v.verse]);
-      });
-      list.append(r);
-    }
-  } else if (bible.loading) {
-    list.append(nothing('book', `Getting ${bible.book} ${bible.chapter}`, `${translation} is read online.`));
-  } else if (bible.problem) {
-    list.append(nothing('book', `${bible.book} ${bible.chapter} isn’t available`, bible.problem));
-  } else if (!bible.verses.length) {
-    list.append(nothing('book', 'Type a reference', 'For example John 3:16 or Psalm 23. Press Space to jump from the book to the chapter and verse.'));
-  } else {
-    for (const v of bible.verses) {
-      const r = el('div', `verse${bible.sel.has(v.verse) ? ' sel' : ''}`, [el('span', 'vn', String(v.verse)), el('span', 'vt', v.text)]);
-      r.dataset.v = String(v.verse);
-      r.addEventListener('click', (e) => selectVerse(v.verse, e));
-      r.addEventListener('dblclick', () => { selectVerse(v.verse, {}); takeCued(); });
-      list.append(r);
-    }
-  }
+  fillVerses(list);
   body.append(list);
 
   const foot = el('div', 'foot');
@@ -858,6 +834,43 @@ function bibleDock(body) {
   list.querySelector('.verse.sel')?.scrollIntoView({ block: 'center' });
 }
 
+/** The search results, or the chapter showing. */
+function fillVerses(list) {
+  list.replaceChildren();
+  if (bible.found) {
+    if (bible.findProblem) list.append(nothing('search', 'The search didn’t work', bible.findProblem));
+    else if (!bible.found.length) {
+      list.append(addedBible(translation)?.kind === 'online'
+        ? nothing('search', 'Can’t search this one', `${translation} is read online a chapter at a time. Type a reference, or choose another translation to search.`)
+        : nothing('search', 'No verses found', `Nothing in ${translation} matches “${bible.find}”. For a reference like John 3:16, use the box above.`));
+    }
+    for (const v of bible.found) {
+      const r = el('div', 'verse wide', [el('span', 'vn', verseRef(v)), el('span', 'vt', v.text)]);
+      r.addEventListener('click', () => {
+        leaveFind();
+        bible.book = v.book;
+        bible.chapter = v.chapter;
+        loadChapter([v.verse]);
+      });
+      list.append(r);
+    }
+  } else if (bible.loading) {
+    list.append(nothing('book', `Getting ${bible.book} ${bible.chapter}`, `${translation} is read online.`));
+  } else if (bible.problem) {
+    list.append(nothing('book', `${bible.book} ${bible.chapter} isn’t available`, bible.problem));
+  } else if (!bible.verses.length) {
+    list.append(nothing('book', 'Type a reference', 'For example John 3:16 or Psalm 23. Press Space to jump from the book to the chapter and verse.'));
+  } else {
+    for (const v of bible.verses) {
+      const r = el('div', `verse${bible.sel.has(v.verse) ? ' sel' : ''}`, [el('span', 'vn', String(v.verse)), el('span', 'vt', v.text)]);
+      r.dataset.v = String(v.verse);
+      r.addEventListener('click', (e) => selectVerse(v.verse, e));
+      r.addEventListener('dblclick', () => { selectVerse(v.verse, {}); takeCued(); });
+      list.append(r);
+    }
+  }
+}
+
 function lowerThirdMenu(anchor) {
   const lt = pres.lowerThird;
   const set = (patch) => { Object.assign(lt, patch); pushPres(); };
@@ -878,7 +891,7 @@ function bookMenu(b) {
   const n = Math.min(150, b.chapters || 1);
   return {
     label: b.name,
-    sub: Array.from({ length: n }, (_, i) => ({ label: `Chapter ${i + 1}`, action: () => { bible.book = b.name; bible.chapter = i + 1; loadChapter([1]); } })),
+    sub: Array.from({ length: n }, (_, i) => ({ label: `Chapter ${i + 1}`, action: () => { leaveFind(); bible.book = b.name; bible.chapter = i + 1; loadChapter([1]); } })),
   };
 }
 
@@ -962,6 +975,7 @@ function onRefInput(text) {
   refTimer = setTimeout(async () => {
     const q = parseReference(text, books.map((b) => b.name));
     if (!q) return;
+    leaveFind();
     const changed = q.book !== bible.book || q.chapter !== bible.chapter || !bible.verses.length;
     bible.book = q.book;
     bible.chapter = q.chapter;
@@ -997,6 +1011,7 @@ function onRefKey(e) {
     clearTimeout(refTimer);
     const q = parseReference(box.value, books.map((b) => b.name));
     if (!q) return;
+    leaveFind();
     (async () => {
       bible.book = q.book;
       bible.chapter = q.chapter;
@@ -1041,10 +1056,37 @@ function onRefKey(e) {
   }
 }
 
+let findTimer;
+let findRequest = 0;
+
+/** Back to the chapter, dropping any search still on its way. */
+function leaveFind() {
+  clearTimeout(findTimer);
+  findRequest++;
+  Object.assign(bible, { find: '', found: null, findProblem: '' });
+}
+
+/** Searches as you type. Only the list is redrawn, so the box keeps its cursor. */
 async function runFind(text) {
+  leaveFind();
+  const request = findRequest;
   bible.find = text.trim();
-  bible.found = bible.find ? await invoke('bible_search', { translation, text: bible.find, limit: 100 }).catch(() => []) : null;
-  renderDock();
+  if (bible.find) {
+    let found = [];
+    let problem = '';
+    try {
+      found = await invoke('bible_search', { translation, text: bible.find, limit: 100 });
+    } catch (e) {
+      problem = String(e.message || e);
+    }
+    if (request !== findRequest) return;
+    bible.found = found;
+    bible.findProblem = problem;
+  }
+  const list = $('verseList');
+  if (!list) return;
+  fillVerses(list);
+  list.scrollTop = 0;
 }
 
 // ---- Songs

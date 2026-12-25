@@ -268,3 +268,13 @@ it hears something louder than -45 dBFS, and back after 10 quiet seconds.
 - Still missing on Windows: listening for verses, captions, TONE, stingers,
   name straps, song files from other software, Planning Center, streaming to
   several places.
+
+### Search on Windows: fixed
+
+- Find words in the Bible searched only on Return, with nothing saying so. It
+  now searches as you type, like the Mac, and says when a search failed instead
+  of "No verses found". Typing a reference leaves the results.
+- Both apps: "LORD's" finds verses whichever apostrophe the translation prints,
+  and songs match on any of their words in any order.
+- Tested in the real app on a Mac with the bundled Bible. Not yet on a Windows PC.
+- Also missing on Windows: finding song lyrics online (the Mac's Online tab).

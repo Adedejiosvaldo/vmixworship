@@ -516,12 +516,7 @@ private struct SongsPane: View {
     @State private var hasSearched = false
 
     private var filteredSongs: [Song] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !q.isEmpty else { return store.songs }
-        return store.songs.filter {
-            $0.title.lowercased().contains(q) || $0.author.lowercased().contains(q)
-                || $0.sections.contains { $0.lyrics.lowercased().contains(q) }
-        }
+        SongSearch.find(query, in: store.songs)
     }
 
     var body: some View {

@@ -422,7 +422,10 @@ public final class BibleEngine: @unchecked Sendable {
         let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if q.isEmpty { return [] }
         
-        let words = q.components(separatedBy: .whitespaces).filter { !$0.isEmpty }
+        let words = q.components(separatedBy: .whitespaces)
+            .map { $0.replacingOccurrences(of: "[%_]", with: "", options: .regularExpression)
+                .trimmingCharacters(in: CharacterSet(charactersIn: ",.;:?!\"“”")) }
+            .filter { !$0.isEmpty }
         guard !words.isEmpty else { return [] }
         
         guard let db = db else {
@@ -437,7 +440,7 @@ public final class BibleEngine: @unchecked Sendable {
         var results: [ScriptureVerse] = []
         var stmt: OpaquePointer?
         
-        let conditions = words.map { _ in "v.text LIKE ?" }.joined(separator: " AND ")
+        let conditions = words.map { _ in "REPLACE(REPLACE(v.text, '’', ''''), '‘', '''') LIKE ?" }.joined(separator: " AND ")
         let sql = """
         SELECT b.name, v.chapter, v.verse, v.text, v.translation
         FROM all_verses v
@@ -450,7 +453,8 @@ public final class BibleEngine: @unchecked Sendable {
         if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK {
             sqlite3_bind_text(stmt, 1, translation.code, -1, SQLITE_TRANSIENT)
             for (idx, word) in words.enumerated() {
-                let pattern = "%\(word)%"
+                // Some translations print ’ and some ', so either finds both.
+                let pattern = "%" + word.replacingOccurrences(of: "[’‘]", with: "'", options: .regularExpression) + "%"
                 sqlite3_bind_text(stmt, Int32(2 + idx), pattern, -1, SQLITE_TRANSIENT)
             }
             sqlite3_bind_int(stmt, Int32(2 + words.count), Int32(limit))

@@ -238,7 +238,14 @@ export function defaultSongs() {
 }
 
 export function searchSongs(songs, query) {
-  const q = query.trim().toLowerCase();
+  // Every word, in any order; punctuation and accents don't matter.
+  const plain = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f'’‘]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const q = plain(query);
   if (!q) return songs;
-  return songs.filter((s) => `${s.title}\n${s.author}\n${s.lyrics}`.toLowerCase().includes(q));
+  const words = q.split(' ');
+  const hits = songs.map((s) => ({ s, title: plain(s.title), all: plain(`${s.title} ${s.author} ${s.ccli} ${s.lyrics}`) }))
+    .filter((h) => words.every((w) => h.all.includes(w)));
+  // The closest first: the title, then the exact line, then the rest.
+  const rank = (h) => (h.title.includes(q) ? 0 : h.all.includes(q) ? 1 : 2);
+  return hits.sort((a, b) => rank(a) - rank(b)).map((h) => h.s);
 }
