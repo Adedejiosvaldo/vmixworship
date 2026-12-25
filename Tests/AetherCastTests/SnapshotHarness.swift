@@ -212,6 +212,86 @@ func testSnapshotHarness() throws {
         }
     }
 
+    // Phase 1 checks: the stage screen alone, and streaming with two destinations.
+    try renderSnapshot("stage-output", width: 1280, height: 720) { StageDisplayView(appState: state, isOutput: true) }
+    let savedDestinations = state.broadcast.destinations
+    state.broadcast.destinations = [
+        StreamDestination(name: "YouTube", platform: .youtube, streamKey: "abcd-1234"),
+        StreamDestination(name: "Facebook", platform: .facebook, streamKey: ""),
+        StreamDestination(name: "Studio SRT", platform: .customRTMP, serverURL: "srt://192.168.1.40:9000?streamid=church")
+    ]
+    state.settingsSection = .streaming
+    state.activeStudioTab = StudioTab.settings.rawValue
+    AppTheme.apply(.dark)
+    try renderSnapshot("settings-streaming-destinations", height: 1100) { MainStudioView(appState: state) }
+    state.broadcast.destinations = savedDestinations
+    AppTheme.apply(.sanctuary)
+
+    // Phase 2 checks: heard verses on the Bible page, and captions on Program.
+    let finder = VerseFinder.shared
+    finder.isListening = true
+    finder.isFollowing = true
+    finder.heard("turn with me to first Corinthians thirteen verses four to seven")
+    finder.heard("and also John chapter three verse sixteen, for God so loved the world")
+    finder.captionsOnAir = true
+    AppTheme.apply(.dark)
+    state.activeStudioTab = StudioTab.presentation.rawValue
+    try renderSnapshot("verse-finder") { MainStudioView(appState: state) }
+    state.activeStudioTab = StudioTab.switcher.rawValue
+    try renderSnapshot("captions") { MainStudioView(appState: state) }
+    finder.captionsOnAir = false
+    finder.clearSuggestions()
+    finder.isListening = false
+    finder.isFollowing = false
+    AppTheme.apply(.sanctuary)
+
+    // Phase 4 checks: a two-language slide, the item editor's loop and countdown, the stinger key.
+    try renderSnapshot("two-languages", width: 1280, height: 720) {
+        SlideCanvas(slide: PresentationSlide(title: "Verse 1", bodyText: "Amazing grace, how sweet the sound\nThat saved a wretch like me\n//\nOore ofe, bi ohun re ti dun to\nTo gba eni bi emi la"), itemType: .song)
+    }
+    var notices = ScheduleItem(title: "Notices", subtitle: "", type: .media, slides: [
+        PresentationSlide(title: "Slide 1", bodyText: "Welcome"), PresentationSlide(title: "Slide 2", bodyText: "Picnic next week")])
+    notices.autoAdvanceSeconds = 8
+    try renderSnapshot("item-editor-loop", width: 1080, height: 740) { ScheduleItemEditor(fusion: state.fusion, target: .edit(notices)) }
+    let countdown = ScheduleItem(title: "Countdown to 10:00", subtitle: "Countdown", type: .countdown,
+                                 slides: [PresentationSlide(title: "Countdown", bodyText: "Service starts soon", countdownToMinute: 600)])
+    try renderSnapshot("item-editor-countdown", width: 1080, height: 740) { ScheduleItemEditor(fusion: state.fusion, target: .edit(countdown)) }
+
+    // Phase 7 checks: a QR graphic over a frame, and camera controls.
+    AppTheme.apply(.dark)
+    var qr = Graphic.newQR()
+    qr.kind = .qr(link: "https://example.church/give", caption: "Scan to give")
+    qr.isOnAir = true
+    try renderSnapshot("qr-graphic", width: 960, height: 540) {
+        GraphicsLayer(graphics: [qr]).frame(width: 960, height: 540).background(Color(white: 0.25))
+    }
+    let camID = UUID()
+    PTZControl.shared.setAddress(PTZAddress(host: "192.168.1.60"), for: camID)
+    try renderSnapshot("ptz-controls", width: 400, height: 420) {
+        PTZSection(inputID: camID, isLive: true).padding(20).frame(width: 380).background(BroadcastColors.canvasBg)
+    }
+    PTZControl.shared.setAddress(nil, for: camID)
+    AppTheme.apply(.sanctuary)
+
+    // Phase 5 checks: tone controls, and a channel set to Speech.
+    AppTheme.apply(.dark)
+    try renderSnapshot("tone-controls", width: 340, height: 340) {
+        ToneControls(name: "Pulpit mic", settings: .constant(.speech)).padding(16).background(BroadcastColors.panelBg)
+    }
+    var custom = ChannelProcessing.off
+    custom.compressor = true
+    try renderSnapshot("tone-controls-custom", width: 340, height: 340) {
+        ToneControls(name: "MacBook Pro Microphone", settings: .constant(custom)).padding(16).background(BroadcastColors.panelBg)
+    }
+    if let first = state.audio.channels.first {
+        let saved = state.audio.processing(for: first.source)
+        state.audio.setProcessing(.speech, for: first.source)
+        state.activeStudioTab = StudioTab.switcher.rawValue
+        try renderSnapshot("switcher-tone") { MainStudioView(appState: state) }
+        state.audio.setProcessing(saved, for: first.source)
+    }
+    AppTheme.apply(.sanctuary)
+
     // Presentation bar: everything on, faded to black, slides on Program, and a running timer.
     for theme in [AppTheme.dark, .light] {
         AppTheme.apply(theme)

@@ -217,7 +217,7 @@ private struct PresentationToolbar: View {
             Button { appState.takeCued() } label: {
                 Text("Go Live").fontWeight(.semibold).frame(minWidth: 64)
             }
-            .buttonStyle(.themed(.selected)) // an action, so never red
+            .buttonStyle(.themed(.primary)) // an action, so never red
             .fixedSize()
             .disabled(fusion.cuedItem == nil)
             .help("Put the cued slide on the projector (Return)")
@@ -755,7 +755,7 @@ private struct StageAlertSheet: View {
                 Button("Cancel") { dismiss() }
                     .buttonStyle(BroadcastActionButtonStyle())
                 Button("Send Alert", action: send)
-                    .buttonStyle(BroadcastActionButtonStyle(isActive: true))
+                    .buttonStyle(.themed(.primary))
                     .disabled(alertMessage.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }

@@ -33,7 +33,7 @@ export function listen(event, handler) {
 
 /** A URL the page can stream a file on disk from (Tauri asset protocol). */
 export function fileSrc(path) {
-  return T.core.convertFileSrc(path);
+  return isNative ? T.core.convertFileSrc(path) : URL.createObjectURL(picked.get(path));
 }
 
 let versionPromise;
@@ -88,6 +88,66 @@ async function mock(cmd, args = {}) {
       return null;
     case 'bible_translations':
       return ['KJV'];
+    case 'bible_added':
+      return JSON.parse(localStorage.getItem('mock-bibles') || '[]');
+    case 'ptz_send':
+      (globalThis.mockPtz ??= []).push(args);
+      return null;
+    case 'bible_all':
+      return Object.entries(SAMPLE).flatMap(([k, rows]) => rows.map(([verse, text]) => ({ book: k.replace(/ \d+$/, ''), chapter: Number(k.match(/\d+$/)[0]), verse, text })));
+    // localStorage 'mock-listen' = '1' hears a few lines over and over.
+    case 'listen_ready':
+      return Boolean(localStorage.getItem('mock-listen'));
+    case 'listen_start': {
+      const lines = ['Good morning church, please turn with me to John chapter 3', 'Good morning church, please turn with me to John chapter 3 verse 16.', 'And remember, he maketh me to lie down in green pastures, he leadeth me beside the still waters.'];
+      let n = 0;
+      globalThis.mockHeard = setInterval(() => channel.dispatchEvent(new MessageEvent('message', { data: { event: 'heard', payload: { text: lines[n % 3], done: n++ % 3 > 0 } } })), 1200);
+      return null;
+    }
+    case 'listen_stop':
+      clearInterval(globalThis.mockHeard);
+      return null;
+    case 'font_families':
+      return ['Arial', 'Avenir Next', 'Futura', 'Georgia', 'Helvetica Neue', 'Optima'];
+    case 'update_latest':
+      return { tag_name: 'v9.0.0', html_url: 'https://github.com/Adedejiosvaldo/vmixworship/releases', assets: [] };
+    case 'listen_push':
+      return null;
+    case 'listen_download':
+      throw new Error('Listening needs the desktop app.');
+    case 'bible_verse_counts':
+      return Object.entries(SAMPLE).map(([k, rows]) => [k.replace(/ \d+$/, ''), Number(k.match(/\d+$/)[0]), Math.max(...rows.map(([v]) => v))]);
+    case 'lyrics_search': // localStorage 'mock-lyrics' = '1' answers with a hymn
+      if (!localStorage.getItem('mock-lyrics')) throw new Error('Online lyrics need the desktop app.');
+      return [{ id: 1, trackName: 'Blessed Assurance', artistName: 'Fanny Crosby', albumName: 'Hymns', plainLyrics: 'Blessed assurance, Jesus is mine\nO what a foretaste of glory divine\n\nThis is my story, this is my song\nPraising my Savior all the day long\n\nPerfect submission, all is at rest\nI in my Savior am happy and blest\n\nThis is my story, this is my song\nPraising my Savior all the day long' }];
+    case 'lyrics_tidy':
+      return args.text;
+    case 'easyworship_folder':
+      return null;
+    case 'songs_import':
+    case 'planning_get':
+      throw new Error('This needs the desktop app.');
+    case 'stinger_import': // draws one: a brass band crossing the frame
+      return mockStinger(args.folder);
+    case 'video_allow':
+    case 'web_open':
+    case 'web_close':
+      return null;
+    case 'deck_pdf':
+      return args.path;
+    case 'deck_done':
+      return null;
+    case 'pick_files':
+      return [await browserPick(args.filters)].filter(Boolean);
+    case 'bible_import':
+    case 'bible_remove':
+    case 'bible_online_list':
+    case 'bible_online_add':
+    case 'bible_online_chapter':
+      throw new Error('Adding Bibles needs the desktop app.');
+    case 'qr_matrix':
+      if (localStorage.getItem('mock-qr')) return JSON.parse(localStorage.getItem('mock-qr'));
+      throw new Error('QR codes need the desktop app.');
     case 'bible_books': {
       const { CANONICAL_BOOKS } = await import('./bible-ref.js');
       return CANONICAL_BOOKS.map((name, i) => ({ id: i + 1, name, testament: i < 39 ? 'OT' : 'NT', chapters: 150 }));
@@ -121,7 +181,10 @@ async function mock(cmd, args = {}) {
     case 'rec_stop':
       return null;
     case 'stream_start':
-      throw new Error('Streaming needs the desktop app.');
+      // localStorage 'mock-stream' = '1' pretends every place answers.
+      if (!localStorage.getItem('mock-stream')) throw new Error('Streaming needs the desktop app.');
+      setTimeout(() => args.destinations.forEach((d) => channel.dispatchEvent(new MessageEvent('message', { data: { event: 'stream-state', payload: { id: d.id, state: 'live', attempt: 0, drops: 0, reason: '' } } }))), 500);
+      return null;
     case 'pick_open':
       return browserPick(args.filters);
     case 'pick_save':
@@ -172,6 +235,19 @@ async function mock(cmd, args = {}) {
     default:
       throw new Error(`no mock for ${cmd}`);
   }
+}
+
+async function mockStinger(folder) {
+  const cache = await caches.open('aethercast-media');
+  const c = new OffscreenCanvas(640, 360);
+  const ctx = c.getContext('2d');
+  for (let n = 1; n <= 30; n++) {
+    ctx.clearRect(0, 0, 640, 360);
+    ctx.fillStyle = 'rgba(201,161,89,0.95)';
+    ctx.fillRect(-900 + (n - 1) * 60, 0, 900, 360);
+    await cache.put(`/media/${folder}/${String(n).padStart(3, '0')}.png`, new Response(await c.convertToBlob()));
+  }
+  return 30;
 }
 
 // Browser preview: a hidden file input stands in for the native open dialog.

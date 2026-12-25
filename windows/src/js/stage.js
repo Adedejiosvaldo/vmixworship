@@ -1,6 +1,7 @@
 // Stage display / confidence monitor (Mac StageDisplayView layout).
 import { emit, listen } from './bridge.js';
 import { formatDuration, timerValue } from './render.js';
+import { plainText } from './songs.js';
 
 const $ = (id) => document.getElementById(id);
 let pres = null;
@@ -27,13 +28,13 @@ function render() {
     cur.textContent = 'No presentation slide currently live';
     cur.className = 'text cleared';
   } else {
-    cur.textContent = pres.slide.text || (pres.slide.media ? 'Picture on screen' : pres.slide.countdown ? 'Countdown' : '');
+    cur.textContent = plainText(pres.slide.text) || (pres.slide.media ? 'Picture on screen' : pres.slide.countdown || pres.slide.countdownTo != null ? 'Countdown' : '');
     cur.className = 'text';
   }
   fitText(cur, 7.4);
   $('nextBox').hidden = s.showNext === false;
   $('nextLabel').textContent = pres.next?.label || '';
-  $('nextText').textContent = pres.next?.text || '(End of current item)';
+  $('nextText').textContent = plainText(pres.next?.text) || '(End of current item)';
   fitText($('nextText'), 4.2);
   const msg = $('message');
   msg.hidden = !s.message;

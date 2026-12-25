@@ -61,6 +61,8 @@ struct ScripturePane: View {
     @State private var scrollTarget: String?
     @State private var isBrowserOpen = false
     @State private var isStyleOpen = false
+    @State private var paneID = UUID()
+    private let follower = VerseFollower.shared
     /// How Go Live sends scripture: full-screen slides, or a lower third over Program.
     @AppStorage("scriptureSendMode") private var sendMode: ScriptureSendMode = .fullScreen
     @ObservedObject private var themes = ThemeStore.shared
@@ -71,6 +73,7 @@ struct ScripturePane: View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 inputBar
+                HeardVersesBar(finder: VerseFinder.shared, open: open)
                 Divider().background(BroadcastColors.borderSubtle)
                 verseList
                 footer
@@ -84,7 +87,20 @@ struct ScripturePane: View {
                 initialVerse: Int(verseInput) ?? 1
             )
         }
-        .onAppear { loadReference() }
+        .onAppear {
+            follower.pane = .init(id: paneID, open: open) { translation in
+                selectedTranslation = translation
+                refresh()
+            }
+            // The one used last, unless it's been removed.
+            if BibleTranslation.allCases.contains(follower.translation) { selectedTranslation = follower.translation }
+            // Verses heard while another tab was open.
+            if follower.isActive, let latest = VerseFinder.shared.latest { open(latest) } else { loadReference() }
+        }
+        .onDisappear { if follower.pane?.id == paneID { follower.pane = nil } }
+        .onChange(of: selectedTranslation) { _, translation in follower.translation = translation }
+        // An online chapter arrived.
+        .onReceive(NotificationCenter.default.publisher(for: BibleEngine.chapterLoaded)) { _ in refresh() }
     }
 
     private var inputBar: some View {
@@ -120,6 +136,7 @@ struct ScripturePane: View {
                             echoedReference = nil
                             return
                         }
+                        follower.lastTyped = Date()
                         applyReference(value)
                     }
                     .padding(.horizontal, 12)
@@ -152,7 +169,10 @@ struct ScripturePane: View {
                     .font(AetherType.ui(13))
                     .foregroundColor(BroadcastColors.textPrimary)
                     .focused($isKeywordFocused)
-                    .onChange(of: keywordText) { _, _ in refresh() }
+                    .onChange(of: keywordText) { _, value in
+                        if !value.isEmpty { follower.lastTyped = Date() }
+                        refresh()
+                    }
                     .onSubmit { takeLive() }
                 if !keywordText.isEmpty {
                     Button(action: { keywordText = "" }) {
@@ -289,7 +309,22 @@ struct ScripturePane: View {
 
     // MARK: Actions
 
+    /// Goes to a passage the preacher mentioned and cues it. Never live.
+    private func open(_ passage: HeardPassage) {
+        bookInput = passage.book
+        chapterInput = String(passage.chapter)
+        let start = passage.startVerse ?? 1
+        verseInput = VerseSelection.text(Array(start...max(start, passage.endVerse ?? start)))
+        loadReference()
+        let reference = "\(bookInput) \(chapterInput):\(verseInput)"
+        if reference != referenceInput {
+            echoedReference = reference
+            referenceInput = reference
+        }
+    }
+
     private func select(_ index: Int) {
+        follower.lastChose = Date()
         let keys = NSEvent.modifierFlags
         selection.click(index, shift: keys.contains(.shift), command: keys.contains(.command))
         if !isKeywordResult, !selectedVerses.isEmpty {
@@ -513,12 +548,7 @@ private struct SongsPane: View {
     @State private var hasSearched = false
 
     private var filteredSongs: [Song] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !q.isEmpty else { return store.songs }
-        return store.songs.filter {
-            $0.title.lowercased().contains(q) || $0.author.lowercased().contains(q)
-                || $0.sections.contains { $0.lyrics.lowercased().contains(q) }
-        }
+        SongSearch.find(query, in: store.songs)
     }
 
     var body: some View {
@@ -1027,4 +1057,102 @@ private struct MediaPane: View {
 public enum ScriptureSendMode: String, CaseIterable {
     case fullScreen = "Full Screen"
     case lowerThird = "Lower Third"
+}
+
+// MARK: - Heard verses
+
+/// Listen, choose what happens to the verses the preacher mentions, and see what's being heard.
+/// The last few stay as buttons to go back to; those only ever go to Preview.
+struct HeardVersesBar: View {
+    @ObservedObject var finder: VerseFinder
+    /// Goes to a passage and cues it.
+    var open: (HeardPassage) -> Void
+    @ObservedObject private var audio = AudioMixerEngine.shared
+
+    /// Listening for captions alone doesn't count.
+    private var isOn: Bool { finder.isListening && finder.isFollowing }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Button {
+                    finder.toggleListening()
+                } label: {
+                    Label(isOn ? "Listening" : "Listen for Verses", systemImage: isOn ? "waveform" : "ear")
+                }
+                .buttonStyle(.themed(isOn ? .selected : .normal))
+                .fixedSize()
+                .help(isOn ? "Stop listening" : "Detect spoken verses. Audio stays on this Mac.")
+                Picker("Detected verses", selection: $finder.mode) {
+                    ForEach(VerseFinder.Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help("Suggest: list verses\nPreview: cue in Preview\nLive: put on screen. Quoted verses only cue.")
+                Menu {
+                    Picker("Microphone", selection: Binding(get: { finder.microphoneUID ?? "" },
+                                                            set: { finder.microphoneUID = $0.isEmpty ? nil : $0
+                                                                   if finder.isListening { finder.startListening() } })) {
+                        Text("System default").tag("")
+                        ForEach(audio.inputDevices) { Text($0.name).tag($0.id) }
+                    }
+                    Toggle("Detect quoted verses", isOn: $finder.recognisesQuotes)
+                    if !finder.suggestions.isEmpty {
+                        Divider()
+                        Button("Clear Suggestions") { finder.clearSuggestions() }
+                    }
+                } label: {
+                    Text(micName).font(AetherType.ui(12))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Choose the preacher's microphone")
+                Spacer(minLength: 0)
+            }
+            if let problem = finder.problem {
+                Text(problem).font(AetherType.ui(12)).foregroundColor(Console.redLine).fixedSize(horizontal: false, vertical: true)
+            }
+            if isOn {
+                Text(finder.caption.isEmpty ? hint : "“…\(finder.caption.replacingOccurrences(of: "\n", with: " "))”")
+                    .font(AetherType.ui(12)).foregroundColor(BroadcastColors.textSecondary)
+                    .lineLimit(1).truncationMode(.head)
+                    .accessibilityLabel(hint)
+            }
+            if !finder.suggestions.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(finder.suggestions) { suggestion in
+                            Button {
+                                open(suggestion.passage)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text(suggestion.passage.source == .quote ? "Quoted" : "Heard")
+                                        .font(AetherType.ui(11)).foregroundColor(BroadcastColors.textSecondary)
+                                    Text(suggestion.passage.citation).font(AetherType.ui(13, .semibold))
+                                }
+                            }
+                            .buttonStyle(.themed)
+                            .help("“…\(suggestion.heard.suffix(80))”\nClick to cue it in Preview.")
+                            .contextMenu { Button("Dismiss") { finder.dismiss(suggestion) } }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+
+    private var hint: String {
+        switch finder.mode {
+        case .suggest: "Lists verses as they're spoken."
+        case .preview: "Cues verses in Preview as they're spoken."
+        case .live: "Puts named verses on screen as they're spoken."
+        }
+    }
+
+    private var micName: String {
+        audio.inputDevices.first { $0.id == finder.microphoneUID }?.name ?? "System default"
+    }
 }

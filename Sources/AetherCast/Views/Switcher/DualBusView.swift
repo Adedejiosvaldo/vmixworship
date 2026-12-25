@@ -168,6 +168,20 @@ struct TransitionColumn: View {
                             .accessibilityLabel(style.name.capitalized)
                             .accessibilityAddTraits(isOn ? .isSelected : [])
                     }
+                    let stingerOn = appState.transition.type == .stinger
+                    Button("STINGER") {
+                        if StingerClip.shared.isReady { appState.transition.type = .stinger }
+                        else { Task { await StingerClip.chooseWithPanel() } }
+                    }
+                    .buttonStyle(.consoleKey(lit: stingerOn ? Console.selected : nil, height: unit, fillsWidth: true))
+                    .help(StingerClip.shared.url.map { "Stinger: \($0.lastPathComponent). Right-click to change it." }
+                          ?? "Choose a stinger video to play over the change")
+                    .contextMenu {
+                        Button("Choose Stinger Video…") { Task { await StingerClip.chooseWithPanel() } }
+                        if StingerClip.shared.isReady { Button("Remove Stinger") { StingerClip.forget() } }
+                    }
+                    .accessibilityLabel("Stinger")
+                    .accessibilityAddTraits(stingerOn ? .isSelected : [])
                     Menu {
                         Picker("Rate", selection: $appState.transition.durationMs) {
                             ForEach(rates, id: \.self) { Text(seconds($0)).tag($0) }
@@ -188,12 +202,12 @@ struct TransitionColumn: View {
 
                 HStack(spacing: 4) {
                     Button("CUT") { appState.performCut() }
-                        .buttonStyle(.consoleKey(height: unit * 1.8, fillsWidth: true, fontSize: 14))
+                        .buttonStyle(.consoleKey(height: unit * 1.8, fillsWidth: true, fontSize: 14, isPrimary: true))
                         .disabled(!isReady)
                         .help("Swap Preview and Program right away (Space)")
                         .accessibilityLabel("Cut")
                     Button("AUTO") { appState.performAutoTransition() }
-                        .buttonStyle(.consoleKey(lit: isAuto ? Console.amber : nil, height: unit * 1.8, fillsWidth: true, fontSize: 14))
+                        .buttonStyle(.consoleKey(lit: isAuto ? Console.amber : nil, height: unit * 1.8, fillsWidth: true, fontSize: 14, isPrimary: true))
                         .disabled(isAuto || !isReady)
                         .help("Bring Preview in with the chosen style (⌘F)")
                         .accessibilityLabel("Auto")
@@ -272,6 +286,16 @@ public struct ProgramOutputView: View {
                                 InputRendererView(input: prv, appState: appState, isProgramBus: false)
                                     .scaleEffect(0.3 + 0.7 * p)
                                     .opacity(p)
+                            case .stinger where StingerClip.shared.isReady:
+                                // The clip, over whichever picture is showing at this point.
+                                ZStack {
+                                    if p >= StingerClip.shared.cutPoint {
+                                        InputRendererView(input: prv, appState: appState, isProgramBus: false)
+                                    }
+                                    if let frame = StingerClip.shared.frame(at: p) {
+                                        Image(decorative: frame, scale: 1).resizable()
+                                    }
+                                }
                             case .stinger:
                                 ZStack {
                                     InputRendererView(input: prv, appState: appState, isProgramBus: false)
@@ -304,6 +328,7 @@ public struct ProgramOutputView: View {
             }
             
             GraphicsLayer(graphics: appState.graphics)
+            CaptionLayer(finder: VerseFinder.shared, avoidsLowerThird: appState.isLowerThirdOnAir)
             
             if appState.isFTB {
                 // Top left: clear of lower thirds, name straps and picture-in-picture.
@@ -519,6 +544,16 @@ public struct OverlayRenderLayer: View {
 /// Broadcast-grade lower third overlay for live lyrics and scripture.
 /// Scaled proportionally to frame height so it appears crisp and identical across monitors, stream, and recording.
 public struct BroadcastLowerThirdView: View {
+    /// Enough for a four-line verse plus wrapping; words are never cut off before that.
+    static let maxLines = 6
+
+    /// Smaller text for longer words, so a whole section fits without growing past the lower third.
+    static func textScale(for text: String) -> Double {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+            .reduce(0) { $0 + max(1, Int((Double($1.count) / 58).rounded(.up))) }
+        return lines <= 3 ? 1 : max(0.62, 3.4 / Double(lines))
+    }
+
     @ObservedObject public var fusion: FusionEngine
     // Position, size, reference and opacity are set from the Scriptures panel.
     @ObservedObject private var themes = ThemeStore.shared
@@ -597,11 +632,11 @@ public struct BroadcastLowerThirdView: View {
                             
                             // Main Lyric / Scripture Text (Fades smoothly across verse changes)
                             Text(fusion.lowerThirdTitle)
-                                .font(.system(size: h * 0.040, weight: .bold))
+                                .font(.system(size: h * 0.040 * Self.textScale(for: fusion.lowerThirdTitle), weight: .bold))
                                 .foregroundColor(.white)
                                 .lineSpacing(h * 0.006)
                                 .multilineTextAlignment(centered ? .center : .leading)
-                                .lineLimit(3)
+                                .lineLimit(Self.maxLines)
                                 .minimumScaleFactor(0.65)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .shadow(color: Color.black.opacity(0.9), radius: h * 0.008, x: 0, y: h * 0.002)
@@ -652,5 +687,37 @@ public struct BroadcastLowerThirdView: View {
                 .animation(.easeInOut(duration: 0.22), value: fusion.lowerThirdTitle)
             }
         }
+    }
+}
+
+/// Live captions from the verse finder's listening, on the stream and recording only.
+struct CaptionLayer: View {
+    @ObservedObject var finder: VerseFinder
+    /// Captions move to the top while a lower third is showing, so the two never overlap.
+    var avoidsLowerThird = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            if finder.captionsOnAir, !finder.caption.isEmpty {
+                VStack {
+                    if !avoidsLowerThird { Spacer(minLength: 0) }
+                    Text(finder.caption)
+                        .font(.system(size: h * 0.042, weight: .semibold))
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .padding(.horizontal, h * 0.025)
+                        .padding(.vertical, h * 0.012)
+                        .background(RoundedRectangle(cornerRadius: h * 0.008).fill(Color.black.opacity(0.78)))
+                        .padding(.vertical, h * 0.05)
+                    if avoidsLowerThird { Spacer(minLength: 0) }
+                }
+                .frame(width: geo.size.width, height: h)
+                .animation(nil, value: finder.caption)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

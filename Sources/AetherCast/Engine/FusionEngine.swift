@@ -32,8 +32,14 @@ public final class FusionEngine: ObservableObject {
         didSet {
             guard activeSlide?.id != oldValue?.id else { return }
             activeSlideStartedAt = activeSlide == nil ? nil : Date()
-            // Taking a different item live ends the loop.
-            if loopSeconds != nil, activeItem?.id != loopItemID { loopSeconds = nil }
+            // Taking a different item live ends the loop; an announcement loop starts its own.
+            if activeItem?.id != loopItemID {
+                if let seconds = activeItem?.autoAdvanceSeconds, seconds > 0, (activeItem?.slides.count ?? 0) > 1 {
+                    loopSeconds = seconds
+                } else if loopSeconds != nil {
+                    loopSeconds = nil
+                }
+            }
             if case .feature(let url) = oldValue?.background { VideoPlayerEngine.shared.stopFeature(url: url) }
             if case .feature(let url) = activeSlide?.background { VideoPlayerEngine.shared.playFeature(url: url) }
         }
@@ -54,6 +60,8 @@ public final class FusionEngine: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000)
                 guard !Task.isCancelled, let self, let live = self.activeItem, live.id == self.loopItemID else { return }
+                // Showing a slide lifts Blackout and Hide Text, which only the operator may do.
+                if self.isBlackout || self.isTextCleared { continue }
                 // Wrap to the first slide instead of moving on to the next schedule item.
                 let next = (live.activeSlideIndex + 1) % live.slides.count
                 self.selectSlide(item: live, slideIndex: next)
@@ -244,6 +252,15 @@ public final class FusionEngine: ObservableObject {
         updateLowerThirdFormatted()
     }
     
+    /// Puts a slide back exactly as it was, after a crash. An item that's still in the service
+    /// order is used from there, so the arrow keys carry on through the service.
+    func restoreLive(item saved: ScheduleItem, slideIndex: Int, startedAt: Date?, loopSeconds: Int?) {
+        selectSlide(item: schedule.first { $0.id == saved.id } ?? saved, slideIndex: slideIndex)
+        if activeItem?.id != saved.id { selectSlide(item: saved, slideIndex: slideIndex) }
+        if let startedAt { activeSlideStartedAt = startedAt }
+        if self.loopSeconds != loopSeconds { self.loopSeconds = loopSeconds }
+    }
+
     public func nextSlide() {
         if let forward = slideForwarder { forward("slide.next"); return }
         guard let item = activeItem else { return }
@@ -307,19 +324,19 @@ public final class FusionEngine: ObservableObject {
         switch item.type {
         case .song:
             self.lowerThirdBadge = slide.title // e.g. "Verse 1" or "Chorus"
-            self.lowerThirdTitle = slide.bodyText
+            self.lowerThirdTitle = slide.plainText
             self.lowerThirdSubtitle = item.title.replacingOccurrences(of: "Song: ", with: "")
         case .scripture:
             self.lowerThirdBadge = slide.title // e.g. "John 3:16"
-            self.lowerThirdTitle = slide.bodyText
+            self.lowerThirdTitle = slide.plainText
             self.lowerThirdSubtitle = slide.footerText ?? "Holy Bible"
         case .sermon:
             self.lowerThirdBadge = slide.headerText ?? "SERMON"
-            self.lowerThirdTitle = slide.bodyText
+            self.lowerThirdTitle = slide.plainText
             self.lowerThirdSubtitle = item.subtitle
         case .countdown, .media, .switcherCue:
             self.lowerThirdBadge = item.title
-            self.lowerThirdTitle = slide.bodyText
+            self.lowerThirdTitle = slide.plainText
             self.lowerThirdSubtitle = slide.headerText ?? ""
         }
     }

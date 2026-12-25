@@ -48,6 +48,8 @@ public struct InterchangeSlide: Codable, Hashable, Sendable {
     public var text: String?
     public var image: String?
     public var countdownSeconds: Int?
+    /// Counts down to a time of day instead: minutes after midnight.
+    public var countdownToMinute: Int?
 }
 
 public struct InterchangeItem: Codable, Hashable, Sendable {
@@ -55,8 +57,12 @@ public struct InterchangeItem: Codable, Hashable, Sendable {
     public var title: String?
     public var song: InterchangeSong?
     public var translation: String?
+    /// The line the translation's licence asks for, when it has one.
+    public var copyright: String?
     public var verses: [InterchangeVerse]?
     public var slides: [InterchangeSlide]?
+    /// Slides that play by themselves, this many seconds each, and start again.
+    public var autoAdvanceSeconds: Int?
 }
 
 public struct InterchangeService: Codable, Sendable {
@@ -211,8 +217,12 @@ public enum Interchange {
                 return InterchangeVerse(book: String(parts[..<space]), chapter: chapter, verse: verse, text: slide.bodyText)
             }
             guard !verses.isEmpty else { return nil }
+            // "NIV · © Biblica": the code, then the line an added translation must show.
+            let footer = scheduleItem.slides.first?.footerText ?? "KJV"
+            let divider = footer.range(of: " · ")
             return InterchangeItem(type: "scripture", title: scheduleItem.title,
-                                   translation: scheduleItem.slides.first?.footerText ?? "KJV", verses: verses)
+                                   translation: divider.map { String(footer[..<$0.lowerBound]) } ?? footer,
+                                   copyright: divider.map { String(footer[$0.upperBound...]) }, verses: verses)
         default:
             let slides = scheduleItem.slides.map { slide -> InterchangeSlide in
                 var image: String?
@@ -222,9 +232,10 @@ public enum Interchange {
                     default: break
                     }
                 }
-                return InterchangeSlide(label: slide.title, text: slide.bodyText, image: image, countdownSeconds: slide.countdownSeconds)
+                return InterchangeSlide(label: slide.title, text: slide.bodyText, image: image,
+                                        countdownSeconds: slide.countdownSeconds, countdownToMinute: slide.countdownToMinute)
             }
-            return InterchangeItem(type: "slides", title: scheduleItem.title, slides: slides)
+            return InterchangeItem(type: "slides", title: scheduleItem.title, slides: slides, autoAdvanceSeconds: scheduleItem.autoAdvanceSeconds)
         }
     }
 
@@ -237,11 +248,17 @@ public enum Interchange {
             let song = SongStore.shared.merge(song(from: incoming))
             return ScheduleItem.song(song)
         case "scripture":
-            let translation = BibleTranslation.allCases.first { $0.code == item.translation } ?? .kjv
+            // One that isn't installed here keeps its own name; the words came with the service.
+            let code = item.translation ?? ""
+            let translation = BibleTranslation.withCode(code) ?? (code.isEmpty ? .kjv : BibleTranslation(rawValue: code))
             let verses = (item.verses ?? []).map {
                 ScriptureVerse(book: $0.book, chapter: $0.chapter, verse: $0.verse, text: $0.text, translation: translation)
             }
-            return ScheduleItem.scripture(verses)
+            guard var scripture = ScheduleItem.scripture(verses) else { return nil }
+            if let copyright = item.copyright, translation.copyright == nil {
+                for i in scripture.slides.indices { scripture.slides[i].footerText = "\(code) · \(copyright)" }
+            }
+            return scripture
         case "slides":
             let raw = item.slides ?? []
             let title = item.title ?? "Slides"
@@ -257,15 +274,19 @@ public enum Interchange {
                     }
                 }
                 return PresentationSlide(title: s.label ?? "Slide \(index + 1)", bodyText: s.text ?? "",
-                                         background: background, countdownSeconds: s.countdownSeconds)
+                                         background: background, countdownSeconds: s.countdownSeconds,
+                                         countdownToMinute: s.countdownToMinute.flatMap { (0..<1440).contains($0) ? $0 : nil })
             }
             guard !slides.isEmpty else { return nil }
             let hasImages = slides.contains { slide in
                 if case .some(.document) = slide.background { return true }
                 return false
             }
-            return ScheduleItem(title: title, subtitle: "\(slides.count) slide\(slides.count == 1 ? "" : "s")",
-                                type: hasImages ? .sermon : .media, slides: slides)
+            let isCountdown = slides.count == 1 && slides[0].isCountdown && !hasImages
+            var result = ScheduleItem(title: title, subtitle: isCountdown ? "Countdown" : "\(slides.count) slide\(slides.count == 1 ? "" : "s")",
+                                      type: isCountdown ? .countdown : hasImages ? .sermon : .media, slides: slides)
+            result.autoAdvanceSeconds = item.autoAdvanceSeconds.flatMap { $0 > 0 ? $0 : nil }
+            return result
         default:
             return nil
         }

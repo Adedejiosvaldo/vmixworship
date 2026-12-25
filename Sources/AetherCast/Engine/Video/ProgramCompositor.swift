@@ -53,6 +53,7 @@ struct CompositorState: @unchecked Sendable {
     var isFTB = false
     var lowerThird: CIImage?
     var graphics: CIImage?
+    var captions: CIImage?
     var pip: CompositorSource?
 }
 
@@ -127,6 +128,7 @@ final class ProgramCompositor {
         state.isFTB = appState.isFTB
         state.lowerThird = showsLowerThird ? lowerThirdImage() : nil
         state.graphics = appState.graphics.contains(where: \.isOnAir) ? graphicsImage() : nil
+        state.captions = VerseFinder.shared.captionsOnAir && !VerseFinder.shared.caption.isEmpty ? captionImage() : nil
         engine.publish(state)
         
         // Drop resources for inputs that were removed.
@@ -217,6 +219,26 @@ final class ProgramCompositor {
     
     private var cachedLowerThird: CIImage?
     
+    private var captionRenderer: ImageRenderer<AnyView>?
+    private var cachedCaption: (text: String, top: Bool, image: CIImage?)?
+
+    /// Redrawn only when the words change.
+    private func captionImage() -> CIImage? {
+        let finder = VerseFinder.shared, top = appState.isLowerThirdOnAir
+        if let cached = cachedCaption, cached.text == finder.caption, cached.top == top { return cached.image }
+        let view = AnyView(CaptionLayer(finder: finder, avoidsLowerThird: top).frame(width: size.width, height: size.height))
+        if captionRenderer == nil {
+            captionRenderer = ImageRenderer(content: view)
+            captionRenderer?.scale = 1
+            captionRenderer?.isOpaque = false
+        } else {
+            captionRenderer?.content = view
+        }
+        let image = captionRenderer?.cgImage.map { CIImage(cgImage: $0) }
+        cachedCaption = (finder.caption, top, image)
+        return image
+    }
+
     private func lowerThirdImage() -> CIImage? {
         guard lowerThirdDirty || cachedLowerThird == nil else { return cachedLowerThird }
         lowerThirdDirty = false
@@ -306,6 +328,9 @@ final class CompositorEngine: @unchecked Sendable {
         if let graphics = state.graphics {
             frame = graphics.composited(over: frame)
         }
+        if let captions = state.captions {
+            frame = captions.composited(over: frame)
+        }
         if state.isFTB {
             frame = black
         }
@@ -373,6 +398,9 @@ final class CompositorEngine: @unchecked Sendable {
                 .concatenating(CGAffineTransform(translationX: size.width / 2, y: size.height / 2)))
             return faded(incoming, p).composited(over: a).cropped(to: bounds)
         case .stinger:
+            if let clip = StingerClip.shared.composite(outgoing: a, incoming: b, progress: p, size: size) {
+                return clip.cropped(to: bounds)
+            }
             let w = size.width * p
             let wiped = b.cropped(to: CGRect(x: 0, y: 0, width: w, height: size.height)).composited(over: a)
             let bar = CIImage(color: .white).cropped(to: CGRect(x: w - size.width * 0.004, y: 0, width: size.width * 0.008, height: size.height))

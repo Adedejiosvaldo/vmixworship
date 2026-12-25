@@ -146,12 +146,70 @@ public final class BibleEngine: @unchecked Sendable {
         var database: OpaquePointer?
         if sqlite3_open_v2(url.path, &database, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK {
             self.db = database
+            attachUserBibles()
             print("[BibleEngine] Successfully connected to Bible Database at \(url.path)")
         } else {
             print("[BibleEngine] Failed to open SQLite database at \(url.path)")
         }
     }
     
+    /// Bibles the church added (Settings → Bibles) live in their own file, read alongside the
+    /// bundled ones through one view.
+    private func attachUserBibles() {
+        guard let db else { return }
+        let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+        var stmt: OpaquePointer?
+        if sqlite3_prepare_v2(db, "ATTACH DATABASE ? AS user", -1, &stmt, nil) == SQLITE_OK {
+            sqlite3_bind_text(stmt, 1, BibleLibrary.shared.databaseURL.path, -1, transient)
+            sqlite3_step(stmt)
+        }
+        sqlite3_finalize(stmt)
+        let hasUser = sqlite3_exec(db, "SELECT 1 FROM user.verses LIMIT 1", nil, nil, nil) == SQLITE_OK
+        sqlite3_exec(db, "DROP VIEW IF EXISTS temp.all_verses", nil, nil, nil)
+        sqlite3_exec(db, hasUser
+            ? "CREATE TEMP VIEW all_verses AS SELECT * FROM main.verses UNION ALL SELECT * FROM user.verses"
+            : "CREATE TEMP VIEW all_verses AS SELECT * FROM main.verses", nil, nil, nil)
+    }
+
+    func userBiblesChanged() {
+        lock.lock()
+        defer { lock.unlock() }
+        if let db { sqlite3_exec(db, "DETACH DATABASE user", nil, nil, nil) }
+        attachUserBibles()
+    }
+
+    // MARK: Online chapters
+
+    /// Sent when an online chapter arrives, so the Bible page can show it.
+    public static let chapterLoaded = Notification.Name("AetherCast.bibleChapterLoaded")
+    private var onlineChapters: [String: [ScriptureVerse]] = [:]
+    private var onlineLoading: Set<String> = []
+
+    /// An online chapter if it's here; otherwise starts fetching it and returns nil.
+    private func onlineChapter(book: String, chapter: Int, translation: BibleTranslation) -> [ScriptureVerse]? {
+        let key = "\(translation.code)|\(book)|\(chapter)"
+        lock.lock()
+        if let cached = onlineChapters[key] { lock.unlock(); return cached }
+        let alreadyLoading = !onlineLoading.insert(key).inserted
+        lock.unlock()
+        guard !alreadyLoading, let entry = BibleLibrary.shared.entry(code: translation.code), let remote = entry.remoteID,
+              let number = books.first(where: { $0.name == book })?.id else { return nil }
+        Task {
+            let apiKey = await MainActor.run { OnlineBibles.shared.apiKey }
+            let result = try? await OnlineBibles.chapter(bibleID: remote, book: number, chapter: chapter, key: apiKey)
+            let verses = (result?.verses ?? []).map { ScriptureVerse(book: book, chapter: chapter, verse: $0.0, text: $0.1, translation: translation) }
+            if let copyright = result?.copyright, entry.copyright != copyright {
+                BibleLibrary.shared.setCopyright(copyright.trimmingCharacters(in: .whitespacesAndNewlines), code: translation.code)
+            }
+            self.lock.withLock {
+                self.onlineLoading.remove(key)
+                if result != nil { self.onlineChapters[key] = verses }
+            }
+            await MainActor.run { NotificationCenter.default.post(name: Self.chapterLoaded, object: nil) }
+        }
+        return nil
+    }
+
     private func loadBooks() {
         guard let db = db else {
             self.books = defaultCanonicalBooks
@@ -285,6 +343,10 @@ public final class BibleEngine: @unchecked Sendable {
     }
     
     public func fetchVerses(query: ScriptureQuery) -> [ScriptureVerse] {
+        if query.translation.isOnline {
+            return (onlineChapter(book: query.book, chapter: query.chapter, translation: query.translation) ?? [])
+                .filter { $0.verse >= query.startVerse && $0.verse <= query.endVerse }
+        }
         guard let db = db else {
             return fallbackFetch(query: query)
         }
@@ -297,7 +359,7 @@ public final class BibleEngine: @unchecked Sendable {
         
         let sql = """
         SELECT b.name, v.chapter, v.verse, v.text, v.translation
-        FROM verses v
+        FROM all_verses v
         JOIN books b ON v.book_id = b.id
         WHERE v.translation = ? AND LOWER(b.name) = LOWER(?) AND v.chapter = ? AND v.verse >= ? AND v.verse <= ?
         ORDER BY v.verse ASC
@@ -332,11 +394,38 @@ public final class BibleEngine: @unchecked Sendable {
         return results
     }
     
+    /// Every verse of a translation, in order: (book, chapter, verse, text). Used to recognise quotes.
+    public func allVerses(translation: BibleTranslation) -> [(book: String, chapter: Int, verse: Int, text: String)] {
+        guard let db else { return [] }
+        lock.lock()
+        defer { lock.unlock() }
+        var rows: [(book: String, chapter: Int, verse: Int, text: String)] = []
+        rows.reserveCapacity(31_200)
+        var stmt: OpaquePointer?
+        let sql = "SELECT b.name, v.chapter, v.verse, v.text FROM all_verses v JOIN books b ON v.book_id = b.id WHERE v.translation = ? ORDER BY v.id"
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_text(stmt, 1, translation.code, -1, SQLITE_TRANSIENT)
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            rows.append((String(cString: sqlite3_column_text(stmt, 0)), Int(sqlite3_column_int(stmt, 1)),
+                         Int(sqlite3_column_int(stmt, 2)), String(cString: sqlite3_column_text(stmt, 3))))
+        }
+        return rows
+    }
+
+    /// How many verses a chapter has (0 if it doesn't exist).
+    public func verseCount(book: String, chapter: Int, translation: BibleTranslation = .kjv) -> Int {
+        getVersesForChapter(book: book, chapter: chapter, translation: translation).last?.verse ?? 0
+    }
+
     public func searchScriptures(text: String, translation: BibleTranslation = .kjv, limit: Int = 40) -> [ScriptureVerse] {
         let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if q.isEmpty { return [] }
         
-        let words = q.components(separatedBy: .whitespaces).filter { !$0.isEmpty }
+        let words = q.components(separatedBy: .whitespaces)
+            .map { $0.replacingOccurrences(of: "[%_]", with: "", options: .regularExpression)
+                .trimmingCharacters(in: CharacterSet(charactersIn: ",.;:?!\"“”")) }
+            .filter { !$0.isEmpty }
         guard !words.isEmpty else { return [] }
         
         guard let db = db else {
@@ -351,10 +440,10 @@ public final class BibleEngine: @unchecked Sendable {
         var results: [ScriptureVerse] = []
         var stmt: OpaquePointer?
         
-        let conditions = words.map { _ in "v.text LIKE ?" }.joined(separator: " AND ")
+        let conditions = words.map { _ in "REPLACE(REPLACE(v.text, '’', ''''), '‘', '''') LIKE ?" }.joined(separator: " AND ")
         let sql = """
         SELECT b.name, v.chapter, v.verse, v.text, v.translation
-        FROM verses v
+        FROM all_verses v
         JOIN books b ON v.book_id = b.id
         WHERE v.translation = ? AND \(conditions)
         ORDER BY b.id ASC, v.chapter ASC, v.verse ASC
@@ -364,7 +453,8 @@ public final class BibleEngine: @unchecked Sendable {
         if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK {
             sqlite3_bind_text(stmt, 1, translation.code, -1, SQLITE_TRANSIENT)
             for (idx, word) in words.enumerated() {
-                let pattern = "%\(word)%"
+                // Some translations print ’ and some ', so either finds both.
+                let pattern = "%" + word.replacingOccurrences(of: "[’‘]", with: "'", options: .regularExpression) + "%"
                 sqlite3_bind_text(stmt, Int32(2 + idx), pattern, -1, SQLITE_TRANSIENT)
             }
             sqlite3_bind_int(stmt, Int32(2 + words.count), Int32(limit))

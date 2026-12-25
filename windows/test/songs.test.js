@@ -20,6 +20,10 @@ test('seed library and search', () => {
   assert.equal(songs.length, 5);
   assert.ok(songToSlides(songs[0]).length >= 5);
   assert.equal(searchSongs(songs, 'peace like a river')[0].title, 'It Is Well with My Soul');
+  assert.equal(searchSongs(songs, 'soul well')[0].title, 'It Is Well with My Soul');
+  assert.equal(searchSongs(songs, 'Heavens joys')[0].title, searchSongs(songs, 'heaven’s joys')[0].title);
+  assert.equal(searchSongs(songs, 'zzzz').length, 0);
+  assert.equal(searchSongs(songs, ' ').length, songs.length);
   assert.equal(sectionBadge('Verse 2'), 'V2');
   assert.equal(sectionBadge('Pre-Chorus'), 'PC');
 });

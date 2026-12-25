@@ -1,6 +1,7 @@
 // AetherLink in the web UI: publishes the show state to the network server,
 // carries out commands from phones / Companion / linked desks, and follows a
 // lead desk (docs/AETHERLINK.md).
+import { graphicName, isGraphic } from './graphics.js';
 import { invoke, isNative, listen, saveData } from './bridge.js';
 import { buildServiceDoc } from './files.js';
 import { libraryToInterchange } from './interchange.js';
@@ -17,6 +18,16 @@ import { toast } from './ui.js';
 let sw;
 let outputs;
 let actions;
+const pairedListeners = new Set();
+
+/** Six random digits. */
+export function newPin() {
+  // Values past the last whole million are skipped, so every PIN is equally likely.
+  const n = new Uint32Array(1);
+  do crypto.getRandomValues(n); while (n[0] >= 4294000000);
+  return String(n[0] % 1000000).padStart(6, '0');
+}
+
 let lastJson = '';
 let lastImage = '';
 let follow = { active: false, connected: false, error: '', leadName: '' };
@@ -27,7 +38,8 @@ export function linkSettings() {
   const l = settings.link;
   l.port ??= 7420;
   l.enabled ??= false;
-  l.pin ??= String(Math.floor(1000 + Math.random() * 9000));
+  l.pin ??= newPin();
+  l.paired ??= []; // phones that swapped the PIN for a token: { name, token, pairedAt }
   l.name ??= '';
   return l;
 }
@@ -65,7 +77,7 @@ export function buildState() {
       preview: sw.inputs.findIndex((i) => i.id === sw.pvw) + 1,
       program: sw.inputs.findIndex((i) => i.id === sw.pgm) + 1,
       ftb: sw.ftb.on,
-      overlays: sw.overlays.map((o) => ({ number: o.n, name: o.name, on: o.on })),
+      overlays: sw.overlays.map((o) => ({ number: o.n, name: isGraphic(o) ? graphicName(o) : o.name, on: o.on })),
     } : null,
     stage: {
       message: pres.stage.message || '',
@@ -174,8 +186,29 @@ export async function applyServer() {
   const l = linkSettings();
   saveSettings();
   if (!isNative) return { running: false, error: 'The remote needs the desktop app.' };
-  return invoke('link_configure', { enabled: l.enabled, port: Number(l.port) || 7420, pin: l.pin, name: l.name || null })
+  return invoke('link_configure', { enabled: l.enabled, port: Number(l.port) || 7420, pin: l.pin, tokens: l.paired.map((p) => p.token), name: l.name || null })
     .catch((e) => ({ running: false, error: String(e) }));
+}
+
+export function onPairedChange(fn) {
+  pairedListeners.add(fn);
+}
+
+function pairedChanged() {
+  saveSettings();
+  for (const fn of pairedListeners) fn();
+}
+
+function addPaired({ name, token }) {
+  linkSettings().paired.push({ name, token, pairedAt: Date.now() });
+  pairedChanged();
+}
+
+/** Disconnects every phone; each needs the PIN to come back. */
+export async function forgetPaired() {
+  if (isNative) await invoke('link_set_tokens', { tokens: [] });
+  linkSettings().paired = [];
+  pairedChanged();
 }
 
 // ------------------------------------------------------------------ following a lead desk
@@ -266,6 +299,7 @@ export async function initLink(opts) {
   ({ sw, outputs, actions } = opts);
   const l = linkSettings();
   listen('link-request', handleRequest);
+  listen('link-paired', addPaired);
   listen('link-follow-state', applyLeadState);
   listen('link-follow-status', (st) => {
     if (!follow.active) return;

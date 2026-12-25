@@ -23,7 +23,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self' ipc: http://ipc.localhost; connect-src 'self' ipc: http://ipc.localhost data: blob:; img-src 'self' blob: data: asset: http://asset.localhost http://127.0.0.1:*; media-src 'self' blob: mediastream: asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self' blob:",
+      "csp": "default-src 'self' ipc: http://ipc.localhost; connect-src 'self' ipc: http://ipc.localhost data: blob:; img-src 'self' blob: data: asset: http://asset.localhost http://127.0.0.1:*; media-src 'self' blob: mediastream: asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; worker-src 'self' blob:",
       "assetProtocol": {
         "enable": true,
         "scope": [
@@ -46,7 +46,8 @@
       "icons/icon.png"
     ],
     "resources": {
-      "../../Sources/AetherCast/Resources/bible.sqlite": "bible.sqlite"
+      "../../Sources/AetherCast/Resources/bible.sqlite": "bible.sqlite",
+      "THIRD-PARTY.txt": "THIRD-PARTY.txt"
     },
     "shortDescription": "Live switcher and church presentation",
     "longDescription": "AetherCast Studio runs the whole Sunday service from one desk: lyrics, scripture, projector and stage displays, camera switching, recording and streaming.",

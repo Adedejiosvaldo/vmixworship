@@ -271,3 +271,31 @@ public enum LyricsService {
         }
     }
 }
+
+// MARK: - Finding a song in the library
+
+/// Every word, in any order; punctuation, capitals and accents don't matter.
+/// The Windows app does the same (`searchSongs` in songs.js).
+public enum SongSearch {
+    public static func find(_ query: String, in songs: [Song]) -> [Song] {
+        let q = plain(query)
+        guard !q.isEmpty else { return songs }
+        let words = q.split(separator: " ")
+        // The closest first: the title, then the exact line, then the rest.
+        var ranked: [[Song]] = [[], [], []]
+        for song in songs {
+            let all = plain(([song.title, song.author, song.ccliNumber] + song.sections.map(\.lyrics)).joined(separator: " "))
+            guard words.allSatisfy({ all.contains($0) }) else { continue }
+            ranked[plain(song.title).contains(q) ? 0 : all.contains(q) ? 1 : 2].append(song)
+        }
+        return ranked.flatMap { $0 }
+    }
+
+    static func plain(_ text: String) -> String {
+        text.replacingOccurrences(of: "['’‘]", with: "", options: .regularExpression)
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+}

@@ -1,23 +1,28 @@
 // AetherCast Studio — window shell: toolbar (setup title, page tabs, Screens,
 // Stream, Record), status bar, keyboard map, the main render loop and the
 // output windows. The pages live in switcher-ui, present, stage-ui and settings-ui.
-import { invoke, isNative, listen, loadData } from './bridge.js';
+import { invoke, isNative, listen, loadData, saveData } from './bridge.js';
 import { Mixer } from './mixer.js';
-import { Outputs } from './outputs.js';
+import { Outputs, destinationProblem, destinationsFrom, streamStateText } from './outputs.js';
 import {
-  backToCamera, drawPresent, initPresent, isStreamShowingPresentation, nextSlide, prevSlide, renderPresentation,
+  backToCamera, drawPresent, getSongs, initPresent, isStreamShowingPresentation, liveSnapshot, nextSlide, prevSlide, renderPresentation, restoreLive,
   setSchedule, takeCued, toggleBlack, toggleClear, undoScheduleRemoval,
 } from './present.js';
 import { formatDuration, setSlideVideoAudio } from './render.js';
 import { ndiInfo, ndiOut, setNdiAddresses } from './ndi.js';
 import { drawMultiview, isMultiviewOpen, openMultiview } from './multiview.js';
 import { GpuCompositor } from './gpu.js';
-import { initStage, tickStageUi } from './stage-ui.js';
+import { readChapter } from './bibles.js';
+import { uid } from './songs.js';
+import { sundayService } from './template.js';
+import { startUpdateChecks } from './updates.js';
+import { interrupted, makeNoter, monitorFor, summary } from './recovery.js';
+import { initStage, restoreTimer, tickStageUi } from './stage-ui.js';
 import {
   drawMeters, drawSwitcher, forgetUndo, initSwitcherUi, renderAudio, renderBusPanel, renderInputs, renderTally, saveLive, syncPgmStatus, undoRemoval,
 } from './switcher-ui.js';
 import { currentSection, initSettingsUi, show as showSettings, tickSettings } from './settings-ui.js';
-import { exportLibraryFile, fileName, importLibraryFile, isEdited, openServiceFile, recentServices, saveServiceFile } from './files.js';
+import { exportLibraryFile, fileName, importLibraryFile, isEdited, markSaved, openServiceFile, recentServices, saveServiceFile } from './files.js';
 import { initLink } from './link.js';
 import { initLinkUi } from './link-ui.js';
 import { initSync, libraryFolder, syncNow } from './sync.js';
@@ -156,6 +161,9 @@ function tickClocks() {
 // ------------------------------------------------------------------ output windows (Screens)
 
 const openOutputs = new Set();
+const outputMonitors = {}; // kind -> name of the monitor it's on, or null for a window
+
+const listMonitors = () => (isNative ? invoke('list_monitors').catch(() => []) : Promise.resolve([]));
 
 async function toggleOutput(kind) {
   if (openOutputs.has(kind)) {
@@ -165,6 +173,7 @@ async function toggleOutput(kind) {
     const key = kind === 'foh' ? 'fohMonitor' : 'stageMonitor';
     const monitor = settings[key] === '' || settings[key] == null ? null : Number(settings[key]);
     try {
+      outputMonitors[kind] = monitor == null ? null : (await listMonitors()).find((m) => m.index === monitor)?.name ?? null;
       if (isNative) await invoke('open_output', { kind, monitor });
       else window.open(kind === 'foh' ? 'output.html' : 'stage.html', kind, 'width=960,height=540');
       openOutputs.add(kind);
@@ -228,8 +237,9 @@ async function toggleStreaming(skipConfirm = false) {
   if (streamBusy) return;
   if (outputs.live.running) {
     if (!skipConfirm && !(await confirmSheet({ title: 'End the stream?', message: 'Viewers will see the stream end.', ok: 'End Stream', danger: true }))) return;
-  } else if (!settings.key && settings.platform !== 'custom') {
-    toast('Add your stream key in Settings › Streaming first.', true);
+  } else if (!outputs.destinations.length || outputs.destinations.some(destinationProblem)) {
+    const d = outputs.destinations.find(destinationProblem);
+    toast(d ? `${d.name}: ${destinationProblem(d)}` : 'Add somewhere to stream to first.', true);
     showTab('settings');
     showSettings('streaming');
     return;
@@ -243,7 +253,6 @@ async function toggleStreaming(skipConfirm = false) {
       notice('Stream ended', 4000);
     } else {
       await outputs.startStreaming();
-      notice('You are live', 4000);
     }
   } catch (e) {
     toast(String(e.message || e), true);
@@ -255,9 +264,11 @@ async function toggleStreaming(skipConfirm = false) {
 
 function syncAirButtons() {
   const s = $('btnStream');
-  s.classList.toggle('lit-red', outputs.live.running);
-  s.classList.toggle('lit-amber', streamBusy && !outputs.live.running);
-  s.textContent = outputs.live.running ? `On Air ${formatDuration(Date.now() - outputs.live.startedAt)}` : streamBusy ? 'Connecting…' : 'Stream';
+  const state = outputs.streamState || (streamBusy ? 'connecting' : '');
+  s.classList.toggle('lit-red', state === 'live');
+  s.classList.toggle('lit-amber', Boolean(state) && state !== 'live');
+  s.textContent = { live: `On Air ${formatDuration(Date.now() - outputs.live.startedAt)}`, reconnecting: 'Reconnecting…', connecting: 'Connecting…' }[state] || 'Stream';
+  s.title = outputs.live.running ? outputs.destinations.map((d) => `${d.name}: ${streamStateText(outputs.states.get(d.id))}`).join('\n') : '';
   const r = $('btnRecord');
   r.classList.toggle('lit-red', outputs.rec.running);
   r.textContent = outputs.rec.running ? `Rec ${formatDuration(Date.now() - outputs.rec.startedAt)}` : 'Record';
@@ -304,18 +315,24 @@ async function openService(path) {
   syncSetupTitle();
 }
 
+async function newService(entries) {
+  if (!(await mayReplaceSetup())) return;
+  forgetUndo();
+  setSchedule(entries, { title: 'Untitled Setup' });
+  markSaved(); // nothing to save until something changes
+  settings.serviceSavedOnce = false;
+  settings.serviceFile = null;
+  saveSettings();
+  syncSetupTitle();
+}
+
 function setupMenu() {
   const recents = recentServices();
   popMenu($('setupTitle'), [
-    { label: 'New Service', action: async () => {
-      if (!(await mayReplaceSetup())) return;
-      forgetUndo();
-      setSchedule([], { title: 'Untitled Setup' });
-      settings.savedService = '[]';
-      settings.serviceSavedOnce = false;
-      settings.serviceFile = null;
-      saveSettings();
-      syncSetupTitle();
+    { label: 'New Service', action: () => newService([]) },
+    { label: 'New from Sunday Template', action: async () => {
+      const { verses } = await readChapter('KJV', 'Genesis', 1);
+      newService(sundayService(getSongs(), verses.slice(0, 3), uid));
     } },
     { label: 'Open…', hint: 'Ctrl+O', action: () => openService() },
     { label: 'Open Recent', disabled: !recents.length, sub: recents.map((p) => ({ label: fileName(p), action: () => openService(p) })) },
@@ -403,11 +420,86 @@ function undoInput() {
   return undoRemoval();
 }
 
+// ------------------------------------------------------------------ crash recovery
+
+function liveSession() {
+  const s = liveSnapshot();
+  const t = pres.stage.timer;
+  const output = (kind) => (openOutputs.has(kind) ? { monitor: outputMonitors[kind] ?? null } : null);
+  return {
+    savedAt: Date.now(),
+    ...s,
+    clear: pres.clear,
+    black: pres.black,
+    logoOn: Boolean(pres.logoOn),
+    pgm: sw.pgm,
+    pvw: sw.pvw,
+    pgmName: sw.get(sw.pgm)?.name || '',
+    ftb: sw.ftb.on,
+    overlays: sw.overlays.filter((o) => o.on).map((o) => o.id),
+    timer: t.running ? { ...t } : null,
+    projector: output('foh'),
+    stage: output('stage'),
+    streaming: outputs.live.running,
+    recording: outputs.rec.running,
+  };
+}
+
+async function restoreSession(s) {
+  const missing = [];
+  if (s.item) restoreLive(s);
+  Object.assign(pres, { clear: s.clear, black: s.black, logoOn: s.logoOn });
+  if (s.timer) restoreTimer(s.timer);
+  // The switcher before the outputs, so they open on the right picture.
+  if (sw.get(s.pgm)) sw.pgm = s.pgm;
+  else if (s.pgmName) missing.push(`“${s.pgmName}”`);
+  if (sw.get(s.pvw)) sw.pvw = s.pvw;
+  sw.ftb.on = Boolean(s.ftb);
+  for (const o of sw.overlays) o.on = s.overlays.includes(o.id) && !o.autoOff; // a timed name strap has had its turn
+  sw.onChange('overlays');
+  pushPres();
+
+  const monitors = await listMonitors();
+  for (const [kind, output, key, name] of [['foh', s.projector, 'fohMonitor', 'the projector'], ['stage', s.stage, 'stageMonitor', 'the stage display']]) {
+    if (!output || openOutputs.has(kind)) continue;
+    const monitor = monitorFor(output, monitors);
+    if (monitor === undefined) {
+      missing.push(name);
+      continue;
+    }
+    settings[key] = monitor == null ? '' : String(monitor);
+    await toggleOutput(kind);
+  }
+  if (s.recording && !outputs.rec.running) await toggleRecording();
+  if (s.streaming && !outputs.live.running) await toggleStreaming(true);
+  if (missing.length) toast(`Back, except ${missing.join(' and ')}. Check the connection, then turn it on again.`, true);
+  else toast('What was live is back');
+}
+
+/** Offers back what was live if the last run ended unexpectedly, then starts keeping the note. */
+async function startRecovery() {
+  const s = interrupted(await loadData('live-session', null));
+  // The note stays on disk until the answer, so a second crash here loses nothing.
+  if (s) {
+    const answer = await choose({
+      title: 'Put back what was live?',
+      message: `AetherCast closed unexpectedly. This was live:\n\n${summary(s).map((l) => `•  ${l}`).join('\n')}`,
+      buttons: [{ label: 'Put It Back', value: 'restore', primary: true }, { label: 'Start With Nothing Live', value: 'cancel' }],
+    });
+    if (answer === 'restore') await restoreSession(s);
+    else sw.clearOverlays();
+  }
+  const note = makeNoter((session) => saveData('live-session', session));
+  note(liveSession());
+  setInterval(() => note(liveSession()), 1000);
+}
+
 // ------------------------------------------------------------------ start
 
 async function start() {
   Object.assign(settings, await loadData('settings', {}));
   settings.themes = { ...structuredClone(settingsDefaults.themes), ...(settings.themes || {}) };
+  settings.destinations = destinationsFrom(settings);
   const look = await loadData('look', null);
   if (look) {
     if (look.mode) pres.mode = look.mode;
@@ -458,17 +550,32 @@ async function start() {
   $('btnStream').addEventListener('click', () => toggleStreaming());
   $('btnRecord').addEventListener('click', toggleRecording);
   addEventListener('keydown', onKey);
+  document.addEventListener('open-settings', (e) => { showTab('settings'); showSettings(e.detail); });
   if (isNative) addEventListener('contextmenu', (e) => { if (!e.target.closest('input, textarea')) e.preventDefault(); });
 
   listen('output-closed', (label) => {
     if (openOutputs.delete(label)) syncScreensKey();
   });
-  listen('stream-ended', async () => {
-    if (outputs.live.running) {
-      await outputs.streamEnded();
-      syncAirButtons();
-      toast('The stream stopped. Check your stream key and internet connection.', true);
+  listen('stream-state', async (s) => {
+    const name = outputs.destinations.find((d) => d.id === s.id)?.name || 'The stream';
+    const before = outputs.states.get(s.id)?.state;
+    const over = outputs.streamReport(s);
+    if (before && before !== s.state) {
+      if (s.state === 'live') notice(before === 'reconnecting' ? `${name} is back` : `Live on ${name}`, 5000);
+      if (s.state === 'reconnecting') toast(`${name} dropped: ${s.reason} Reconnecting by itself.`, true);
+      if (s.state === 'failed') toast(`${name} couldn’t connect: ${s.reason}`, true);
     }
+    if (over) await outputs.stopStreaming();
+    syncAirButtons();
+  });
+  listen('stream-encoder-ended', async () => {
+    if (!outputs.live.running) return;
+    try {
+      if (!(await outputs.restartStream())) toast('The stream stopped and couldn’t be started again.', true);
+    } catch (e) {
+      toast(`The stream stopped: ${e.message || e}`, true);
+    }
+    syncAirButtons();
   });
 
   ticker.onmessage = loop;
@@ -477,6 +584,8 @@ async function start() {
   tickClocks();
   renderAudio();
   showTab('switcher');
+  await startRecovery();
+  startUpdateChecks({ isLive: () => outputs.live.running || outputs.rec.running || Boolean(pres.slide), say: (text) => notice(text, 12000) });
 }
 
 const settingsDefaults = structuredClone(settings);

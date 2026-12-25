@@ -1,8 +1,12 @@
 // Video switcher: inputs, preview/program buses, transitions and overlays.
 // Everything is drawn with Canvas 2D (GPU-accelerated in WebView2), which is
 // plenty for a 720p/1080p church stream and keeps the app tiny.
+import { fileSrc, invoke } from './bridge.js';
+import { drawCaption, drawGraphic, isGraphic } from './graphics.js';
+import { drawPicture, pictureOf } from './picture.js';
+import { drawQr } from './qr.js';
 import {
-  drawBackground, drawContain, drawCover, drawLowerThird, drawProjector, drawServiceCountdown,
+  drawBackground, drawLowerThird, drawProjector, drawServiceCountdown,
   roundRect, timerValue, BACKGROUNDS,
 } from './render.js';
 import { uid } from './songs.js';
@@ -12,6 +16,7 @@ export const INPUT_TYPES = [
   { type: 'camera', name: 'Camera', desc: 'USB, capture card or virtual camera', group: 'Cameras', icon: 'camera' },
   { type: 'ndi', name: 'NDI Source', desc: 'A camera or app on the network', group: 'Cameras', icon: 'network' },
   { type: 'screen', name: 'Screen', desc: 'Share a display or an app window', group: 'Other', icon: 'monitor' },
+  { type: 'web', name: 'Web Page', desc: 'YouTube or any link, from its own window', group: 'Media', icon: 'live' },
   { type: 'video', name: 'Video File', desc: 'MP4 or WebM, plays with sound', group: 'Media', icon: 'video' },
   { type: 'image', name: 'Picture', desc: 'A still graphic or announcement', group: 'Media', icon: 'photo' },
   { type: 'slides', name: 'Slides', desc: 'Words from the Presentation page', group: 'Slides', icon: 'slides' },
@@ -34,6 +39,7 @@ export const TRANSITIONS = [
   { id: 'wipeLeft', label: 'WIPE L' },
   { id: 'wipeRight', label: 'WIPE R' },
   { id: 'zoom', label: 'ZOOM' },
+  { id: 'stinger', label: 'STING' },
 ];
 export const RATES = [250, 500, 750, 1000, 1500, 2000];
 const LEGACY_TRANS = { dip: 'fade', wipe: 'wipeRight', slide: 'slideLeft' };
@@ -63,13 +69,13 @@ export class Input {
   }
 
   toJSON() {
-    // Video files can't be re-opened after restart from a web file picker, so they aren't saved.
     const config = { ...this.config };
     return { id: this.id, type: this.type, name: this.name, config };
   }
 
   get persistable() {
-    return this.type !== 'video';
+    // A dropped video has no path to open it from again.
+    return this.type !== 'video' || Boolean(this.config.path);
   }
 
   async start() {
@@ -78,8 +84,14 @@ export class Input {
         const video = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
         if (this.config.deviceId) video.deviceId = { exact: this.config.deviceId };
         this.attachStream(await navigator.mediaDevices.getUserMedia({ video, audio: false }));
-      } else if (this.type === 'screen') {
-        this.attachStream(await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false }));
+      } else if (this.type === 'screen' || this.type === 'web') {
+        const web = this.type === 'web'; // its window is opened first (switcher-ui.js)
+        this.attachStream(await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: 30 }, audio: web && { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, ...(web && { systemAudio: 'include', windowAudio: 'window' }),
+        }));
+      } else if (this.type === 'video' && this.config.path) {
+        await invoke('video_allow', { path: this.config.path });
+        await this.attachUrl(fileSrc(this.config.path));
       } else if (this.type === 'ndi') {
         this.stopMedia();
         if (!this.config.deviceId) throw new Error('No NDI source chosen');
@@ -104,7 +116,8 @@ export class Input {
       }
       this.status = '';
     } catch (e) {
-      this.status = this.type === 'screen' ? 'Click ⋯ → Reconnect to share' : 'No signal';
+      if (this.type === 'video') this.el = null;
+      this.status = { screen: 'Input Settings › Reconnect', web: 'Input Settings › Reconnect', video: 'File not found' }[this.type] || 'No signal';
       console.warn('input start failed', this.name, e);
     }
   }
@@ -124,17 +137,27 @@ export class Input {
     });
   }
 
-  attachFile(file) {
+  /** Plays a video from an address, paused at its start. Resolves once its first picture is in. */
+  attachUrl(url) {
     this.stopMedia();
     const v = document.createElement('video');
-    this.file = file;
-    v.src = URL.createObjectURL(file);
+    v.crossOrigin = 'anonymous'; // drawn into Program, which is recorded
     v.loop = this.config.loop !== false;
     v.playsInline = true;
     v.preload = 'auto';
+    v.src = url;
     this.el = v;
+    return new Promise((resolve, reject) => {
+      v.addEventListener('loadeddata', resolve, { once: true });
+      v.addEventListener('error', () => reject(new Error('This video can’t be played. MP4 with H.264 works everywhere.')), { once: true });
+    });
+  }
+
+  attachFile(file) {
+    this.file = file;
+    const ready = this.attachUrl(URL.createObjectURL(file));
     this.name = file.name.replace(/\.[^.]+$/, '').slice(0, 40);
-    return v;
+    return ready;
   }
 
   stopMedia() {
@@ -153,6 +176,7 @@ export class Input {
 
   destroy() {
     this.stopMedia();
+    if (this.type === 'web') invoke('web_close', { id: this.id }).catch(() => {});
   }
 
   /** Draw this input into the w×h box. env = { pres, now }. */
@@ -160,28 +184,23 @@ export class Input {
     switch (this.type) {
       case 'camera':
       case 'screen':
+      case 'web':
       case 'video': {
         const v = this.el;
         if (v && v.readyState >= 2 && v.videoWidth) {
-          if (this.type === 'screen') {
-            ctx.fillStyle = '#000';
-            ctx.fillRect(0, 0, w, h);
-            drawContain(ctx, v, 0, 0, w, h, v.videoWidth, v.videoHeight);
-          } else drawCover(ctx, v, 0, 0, w, h, v.videoWidth, v.videoHeight);
+          drawPicture(ctx, v, v.videoWidth, v.videoHeight, w, h, pictureOf(this));
         } else this.drawNoSignal(ctx, w, h);
         break;
       }
       case 'ndi': {
         const img = this.el;
-        if (img?.naturalWidth && this.ndiStatus?.connected !== false) drawCover(ctx, img, 0, 0, w, h, img.naturalWidth, img.naturalHeight);
+        if (img?.naturalWidth && this.ndiStatus?.connected !== false) drawPicture(ctx, img, img.naturalWidth, img.naturalHeight, w, h, pictureOf(this));
         else this.drawNoSignal(ctx, w, h);
         break;
       }
       case 'image': {
-        ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, w, h);
         const img = this.el;
-        if (img?.naturalWidth) drawContain(ctx, img, 0, 0, w, h, img.naturalWidth, img.naturalHeight);
+        if (img?.naturalWidth) drawPicture(ctx, img, img.naturalWidth, img.naturalHeight, w, h, pictureOf(this));
         else this.drawNoSignal(ctx, w, h);
         break;
       }
@@ -259,6 +278,7 @@ export const DEFAULT_OVERLAYS = () => [
   { id: 'logo', n: 2, name: 'Logo', on: false, text: 'Grace Church', image: null },
   { id: 'ticker', n: 3, name: 'Ticker', on: false, text: 'Welcome! Connect with us at the welcome desk after the service.' },
   { id: 'pip', n: 4, name: 'PiP', on: false, inputId: null },
+  { id: 'qr', n: 5, name: 'QR Code', on: false, link: '', caption: 'Scan to give', position: 'bottomRight', size: 0.16 },
 ];
 
 export class Switcher {
@@ -271,6 +291,8 @@ export class Switcher {
     this.active = null; // { from, to, start, dur, manual, p }
     this.ftb = { on: false, v: 0 };
     this.overlays = DEFAULT_OVERLAYS();
+    this.caption = () => ''; // live captions (app.js)
+    this.stinger = null; // stinger.js
     this.alpha = {}; // overlay id -> current fade 0..1
     this.onChange = () => {};
     this.lastTick = performance.now();
@@ -368,18 +390,23 @@ export class Switcher {
     this.onChange('bus');
   }
 
+  /** A stinger takes as long as its clip. */
+  get autoDur() {
+    return this.transType === 'stinger' && this.stinger ? this.stinger.durationMs : this.transDur;
+  }
+
   /** AUTO: run the transition; from a half-pulled T-bar it continues from there. */
   auto() {
     if (this.active?.manual) {
       const p = this.active.p;
       this.active.manual = false;
-      this.active.start = performance.now() - p * this.transDur;
-      this.active.dur = this.transDur;
+      this.active.dur = this.autoDur;
+      this.active.start = performance.now() - p * this.active.dur;
       this.onChange('trans');
       return;
     }
     if (this.active || !this.pvw || this.pvw === this.pgm) return;
-    this.active = { from: this.pgm, to: this.pvw, start: performance.now(), dur: this.transDur, manual: false, p: 0 };
+    this.active = { from: this.pgm, to: this.pvw, start: performance.now(), dur: this.autoDur, manual: false, p: 0 };
     this.onChange('trans');
   }
 
@@ -416,6 +443,18 @@ export class Switcher {
     const o = this.overlays.find((x) => x.id === id);
     if (!o) return;
     o.on = on ?? !o.on;
+    o.offAt = o.on && o.autoOff > 0 ? performance.now() + o.autoOff * 1000 : null;
+    this.onChange('overlays');
+  }
+
+  /** Adds a name strap or picture (graphics.js), numbered after the others for remotes. */
+  addGraphic(o) {
+    this.overlays.push({ ...o, n: o.n ?? Math.max(...this.overlays.map((x) => x.n)) + 1 });
+    this.onChange('overlays');
+  }
+
+  removeGraphic(id) {
+    this.overlays = this.overlays.filter((o) => o.id !== id || !isGraphic(o));
     this.onChange('overlays');
   }
 
@@ -434,6 +473,7 @@ export class Switcher {
     const ftbTarget = this.ftb.on ? 1 : 0;
     this.ftb.v += Math.sign(ftbTarget - this.ftb.v) * Math.min(Math.abs(ftbTarget - this.ftb.v), dt / 0.6);
     for (const o of this.overlays) {
+      if (o.on && o.offAt && now >= o.offAt) this.toggleOverlay(o.id, false);
       const cur = this.alpha[o.id] ?? 0;
       const target = o.on ? 1 : 0;
       this.alpha[o.id] = cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), dt / 0.25);
@@ -496,6 +536,14 @@ export class Switcher {
         this.drawInput(a.to, ctx, w, h, t, env);
         ctx.restore();
         break;
+      case 'stinger':
+        if (this.stinger) {
+          // The change happens under the clip, halfway through. a.p: a clip plays at its own speed.
+          this.drawInput(a.p < 0.5 ? a.from : a.to, ctx, w, h, t, env);
+          ctx.drawImage(this.stinger.at(a.p), 0, 0, w, h);
+          break;
+        }
+      // falls through: no clip chosen
       case 'fade':
       default:
         this.drawInput(a.from, ctx, w, h, t, env);
@@ -563,6 +611,16 @@ export class Switcher {
     const showLyrics = pres.slide?.text && !pres.clear && !pres.black && pres.mode !== 'foh' && pgmInput?.type !== 'slides';
     if (A.lyrics > 0 && showLyrics) {
       drawLowerThird(ctx, w, h, pres, A.lyrics, A.ticker > 0 ? tickerH * A.ticker : 0);
+    }
+    // Name straps and pictures
+    for (const g of this.overlays) if (isGraphic(g) && A[g.id] > 0) drawGraphic(ctx, w, h, g, A[g.id], A.ticker > 0 ? tickerH * A.ticker : 0);
+    // 5: QR code, above the ticker
+    if (A.qr > 0) drawQr(ctx, w, h, o.qr, A.qr, A.ticker > 0 ? tickerH * A.ticker : 0);
+    const caption = this.caption();
+    if (caption) {
+      // At the top while something is along the bottom, so the two never overlap.
+      const low = (A.lyrics > 0 && showLyrics) || this.overlays.some((g) => isGraphic(g) && A[g.id] > 0 && String(g.position).startsWith('bottom'));
+      drawCaption(ctx, w, h, caption, low, A.ticker > 0 ? tickerH * A.ticker : 0);
     }
     // 2: logo bug (top-left so it never collides with PiP)
     if (A.logo > 0 && (o.logo.text || o.logo.image)) {

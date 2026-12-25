@@ -8,6 +8,9 @@ export const SECTION_TYPES = ['Verse', 'Chorus', 'Pre-Chorus', 'Bridge', 'Tag', 
 const time = (iso) => (iso ? Date.parse(iso) || 0 : 0);
 export const nowIso = () => new Date().toISOString();
 
+/** 600 -> "10:00" (minutes after midnight). */
+export const clockTime = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+
 // ------------------------------------------------------------------ songs
 
 /** "Verse 2" -> { type: 'Verse', number: 2 }, "Chorus" -> { type: 'Chorus', number: 0 } */
@@ -131,6 +134,7 @@ export async function serviceToInterchange(schedule, songs, { title, date, creat
         type: 'scripture',
         title: entry.ref,
         translation: entry.translation,
+        ...(entry.copyright && { copyright: entry.copyright }),
         verses: (entry.verses || []).map(({ book, chapter, verse, text }) => ({ book, chapter, verse, text })),
       });
     } else if (entry.type === 'text') {
@@ -138,6 +142,13 @@ export async function serviceToInterchange(schedule, songs, { title, date, creat
         type: 'slides',
         title: entry.title,
         slides: entry.slides.map((text, i) => ({ label: `Slide ${i + 1}`, text })),
+        ...(entry.autoAdvance && { autoAdvanceSeconds: entry.autoAdvance }),
+      });
+    } else if (entry.type === 'countdown' && entry.toMinute != null) {
+      items.push({
+        type: 'slides',
+        title: entry.title || `Countdown to ${clockTime(entry.toMinute)}`,
+        slides: [{ label: 'Countdown', text: entry.text ?? 'We’ll begin shortly', countdownToMinute: entry.toMinute }],
       });
     } else if (entry.type === 'countdown') {
       const seconds = Math.round((Number(entry.minutes) || 5) * 60);
@@ -153,7 +164,7 @@ export async function serviceToInterchange(schedule, songs, { title, date, creat
         if (s.media && mediaToDataUrl) slide.image = await mediaToDataUrl(s.media);
         slides.push(slide);
       }
-      items.push({ type: 'slides', title: entry.title, slides });
+      items.push({ type: 'slides', title: entry.title, slides, ...(entry.autoAdvance && { autoAdvanceSeconds: entry.autoAdvance }) });
     }
   }
   return {
@@ -191,17 +202,24 @@ export async function serviceFromInterchange(doc, library, { saveImage } = {}) {
         schedule.push({ id: uid(), type: 'song', songId: songs[idx].id });
       }
     } else if (item.type === 'scripture' && Array.isArray(item.verses) && item.verses.length) {
-      schedule.push({ id: uid(), type: 'scripture', ref: item.title, translation: item.translation || '', verses: item.verses });
+      schedule.push({ id: uid(), type: 'scripture', ref: item.title, translation: item.translation || '', verses: item.verses, ...(item.copyright && { copyright: item.copyright }) });
     } else if (item.type === 'slides' && Array.isArray(item.slides)) {
       const hasImages = item.slides.some((s) => s.image);
       const count = item.slides.length === 1 && !hasImages ? Number(item.slides[0].countdownSeconds) : 0;
-      if (count > 0) {
+      const toMinute = item.slides.length === 1 && !hasImages ? item.slides[0].countdownToMinute : null;
+      const autoAdvance = Number(item.autoAdvanceSeconds) > 0 && { autoAdvance: Number(item.autoAdvanceSeconds) };
+      if (Number.isInteger(toMinute) && toMinute >= 0 && toMinute < 1440) {
+        schedule.push({
+          id: uid(), type: 'countdown', toMinute, text: item.slides[0].text ?? '',
+          ...(item.title && item.title !== `Countdown to ${clockTime(toMinute)}` ? { title: item.title } : {}),
+        });
+      } else if (count > 0) {
         schedule.push({
           id: uid(), type: 'countdown', minutes: count / 60, text: item.slides[0].text ?? '',
           ...(item.title && item.title !== `${count / 60} Minute Countdown` ? { title: item.title } : {}),
         });
       } else if (!hasImages) {
-        schedule.push({ id: uid(), type: 'text', title: item.title || 'Slides', slides: item.slides.map((s) => s.text || '') });
+        schedule.push({ id: uid(), type: 'text', title: item.title || 'Slides', slides: item.slides.map((s) => s.text || ''), ...autoAdvance });
       } else {
         const slides = [];
         for (const [i, s] of item.slides.entries()) {
@@ -209,7 +227,7 @@ export async function serviceFromInterchange(doc, library, { saveImage } = {}) {
           if (s.image && saveImage) slide.media = await saveImage(s.image);
           slides.push(slide);
         }
-        schedule.push({ id: uid(), type: 'deck', title: item.title || 'Slides', slides });
+        schedule.push({ id: uid(), type: 'deck', title: item.title || 'Slides', slides, ...autoAdvance });
       }
     }
   }

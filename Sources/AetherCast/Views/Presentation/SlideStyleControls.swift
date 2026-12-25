@@ -108,7 +108,7 @@ struct BackgroundPicker: View {
 struct ArtworkControls: View {
     let artwork: Artwork
     let onChange: (Artwork) -> Void
-    /// The version before the last "Draw a New One", so a favourite isn't lost.
+    /// The version before the last "New Variation", so a favourite isn't lost.
     @State private var previous: Artwork?
 
     var body: some View {
@@ -120,19 +120,19 @@ struct ArtworkControls: View {
                 ForEach(Array(artwork.design.palettes.enumerated()), id: \.offset) { Text($1).tag($0) }
             }
             .fixedSize()
-            Button("Draw a New One") {
+            Button("New Variation") {
                 previous = artwork
                 onChange(artwork.newVersion())
             }
             .buttonStyle(.themed)
-            .help("Draw this design again, differently. It's saved with your slides.")
+            .help("Generate a new variation")
             if let previous, previous.design == artwork.design, previous.seed != artwork.seed {
-                Button("Go Back") {
+                Button("Previous") {
                     onChange(previous)
                     self.previous = nil
                 }
                 .buttonStyle(.themed)
-                .help("Bring back the one before")
+                .help("Restore the previous variation")
             }
         }
         .font(AetherType.ui(13))
@@ -158,8 +158,7 @@ struct SignatureThemes: View {
     var body: some View {
         let art = shown
         let look = PresentationTheme(background: .artwork(art), textStyle: art.design.textStyle)
-        SettingsGroup(title: "Signature themes",
-                      footnote: "Each one is drawn by AetherCast, with its own font and layout. Nothing changes until you press a Use button. Slides already on screen change straight away.") {
+        SettingsGroup(title: "Signature Themes") {
             HStack(alignment: .top, spacing: 16) {
                 ThemeSample(theme: look)
                     .frame(width: 400)
@@ -183,7 +182,7 @@ struct SignatureThemes: View {
                             before = nil
                         }
                         .buttonStyle(.themed)
-                        .help("Put both themes back as they were")
+                        .help("Restore both themes")
                     }
                 }
             }
@@ -287,7 +286,7 @@ struct ThemeSettings: View {
     @ObservedObject var media: MediaLibrary
 
     var body: some View {
-        SettingsGroup(title: "Logo", footnote: "Shown when you press Logo in the Presentation tab. PNGs keep their transparent background.") {
+        SettingsGroup(title: "Logo") {
             HStack(alignment: .top, spacing: 16) {
                 LogoSlide(settings: themes.logo, background: themes.slides.background)
                     .aspectRatio(16/9, contentMode: .fit)
@@ -318,8 +317,7 @@ struct ThemeSettings: View {
         
         SignatureThemes(themes: themes)
 
-        Text("Slides use these unless you give a slide its own background or font in the editor.")
-            .settingsNote()
+        Text("Slides with their own style keep it.").settingsNote()
         themeEditor(title: "Scripture", theme: $themes.scripture, sample: PresentationSlide(
             title: "John 3:16",
             bodyText: "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.",

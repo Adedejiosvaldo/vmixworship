@@ -78,8 +78,8 @@ public struct SlideCanvas: View {
                     )
                 }
                 
-                if let seconds = slide?.countdownSeconds {
-                    CountdownText(total: seconds, since: liveSince, style: style)
+                if let slide, slide.isCountdown {
+                    CountdownText(slide: slide, since: liveSince, style: style)
                 }
 
                 if showsText, let slide {
@@ -87,7 +87,7 @@ public struct SlideCanvas: View {
                     let hasHeader = slide.headerText?.isEmpty == false
                     let hasFooter = slide.footerText?.isEmpty == false
                     // A countdown's words always sit under the clock.
-                    let position = slide.countdownSeconds == nil ? style.vertical : .middle
+                    let position = slide.isCountdown ? .middle : style.vertical
                     // Headings and credits stay modest when the main words are made very large.
                     let smallScale = min(style.sizeScale, 1.6)
                     VStack(spacing: h * 0.02) {
@@ -101,8 +101,8 @@ public struct SlideCanvas: View {
                                 .padding(.top, h * 0.04)
                         }
                         if position != .top { Spacer(minLength: 0) }
-                        if slide.countdownSeconds != nil { Spacer(minLength: h * 0.3) }
-                        Text(slide.bodyText)
+                        if slide.isCountdown { Spacer(minLength: h * 0.3) }
+                        Text(slide.languages.first)
                             .font(Self.font(style, size: h * 0.085 * style.sizeScale, bold: style.isBold))
                             .multilineTextAlignment(style.horizontal.text)
                             .lineSpacing(h * 0.012)
@@ -113,6 +113,17 @@ public struct SlideCanvas: View {
                             .padding(.top, position == .top && !hasHeader ? h * 0.07 : 0)
                             .padding(.bottom, position == .bottom && !hasFooter ? h * 0.07 : 0)
                             .layoutPriority(1)
+                        if let second = slide.languages.second {
+                            // The second language: smaller, in italics, under the first.
+                            Text(second)
+                                .font(Self.font(style, size: h * 0.085 * style.sizeScale * 0.62, bold: false).italic())
+                                .multilineTextAlignment(style.horizontal.text)
+                                .lineSpacing(h * 0.008)
+                                .minimumScaleFactor(0.4)
+                                .foregroundColor(.white.opacity(0.86))
+                                .shadow(color: .black.opacity(0.9), radius: h * 0.01, x: 0, y: h * 0.003)
+                                .frame(maxWidth: .infinity, alignment: style.horizontal.frame)
+                        }
                         if position != .bottom { Spacer(minLength: 0) }
                         if let footer = slide.footerText, hasFooter {
                             Text(footer)
@@ -228,15 +239,14 @@ public struct SlideBackgroundView: View {
 
 /// Big "mm:ss" that counts down from when the slide went live, then holds at 0:00.
 private struct CountdownText: View {
-    let total: Int
+    let slide: PresentationSlide
     let since: Date?
     let style: SlideTextStyle
     
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { context in
             GeometryReader { geo in
-                let elapsed = since.map { Int(context.date.timeIntervalSince($0)) } ?? 0
-                let remaining = max(0, total - elapsed)
+                let remaining = slide.countdownRemaining(since: since, now: context.date) ?? 0
                 Text(String(format: "%d:%02d", remaining / 60, remaining % 60))
                     .monospacedDigit()
                     .font(SlideCanvas.font(style, size: geo.size.height * 0.24 * style.sizeScale, bold: true))

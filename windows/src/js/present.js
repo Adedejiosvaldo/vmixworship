@@ -1,13 +1,21 @@
 // Presentation page — the Mac app's PresentationView: Order of Service, the
 // resource dock (Bible / Songs / Media / Flyers), "On the projector" over
 // "Preview", and the stream strip. Cue in Preview, check it, press Go Live.
+import { addedBible, addedBibles, loadAdded, readChapter, verseFooter } from './bibles.js';
 import { invoke, loadData, saveData } from './bridge.js';
 import { CANONICAL_BOOKS, parseReference, resolveBook } from './bible-ref.js';
 import {
-  BACKGROUNDS, DEFAULT_STYLE, FONTS, bgName, drawBackground, drawProjector, drawSlide, formatDuration, normalizeStyle, timerValue,
+  BACKGROUNDS, DEFAULT_STYLE, bgName, countdownLeft, drawBackground, drawProjector, drawSlide, formatDuration, normalizeStyle, timerValue,
 } from './render.js';
-import { defaultSongs, isUuid, searchSongs, songId, songToSlides, uid } from './songs.js';
-import { nowIso } from './interchange.js';
+import { defaultSongs, isUuid, plainText, searchSongs, songId, songToSlides, uid } from './songs.js';
+import { clockTime, nowIso } from './interchange.js';
+import { importDeck } from './deck-import.js';
+import { onlineResults, songFromOnline } from './song-sources.js';
+import { loadSongUse, recordSongUse } from './song-use.js';
+import { fontSelect } from './fonts.js';
+import { listening, onListening, translationHeard } from './listen.js';
+import { listenBar } from './listen-ui.js';
+import { mayGoLive } from './verse-finder.js';
 import { importVideo, saveMedia } from './media.js';
 import { ARTWORKS, artwork, artworkInfo, artworkStyle, newVersion } from './artwork.js';
 import { notice, notify, pres, pushPres, saveSettings, settings } from './store.js';
@@ -80,6 +88,7 @@ function songItem(song, entry) {
     title: song.title,
     subtitle: song.author || '',
     songId: song.id,
+    ccli: song.ccli || '',
     slides: songToSlides(song, Number(settings.lines) || 4).map((s) => ({ label: s.label, title: s.label, text: s.text, footer, type: 'song' })),
     scheduleId: entry?.id,
     bg: entry?.bg,
@@ -106,13 +115,14 @@ export function citation(verses) {
 
 function scriptureItem(entry) {
   const tr = entry.translation || translation;
+  const footer = verseFooter(tr, entry.copyright || addedBible(tr)?.copyright);
   return {
     key: `bible:${entry.ref}:${tr}`,
     kind: 'scripture',
     title: entry.ref || citation(entry.verses),
     subtitle: tr,
     slides: entry.verses.map((v) => ({
-      label: verseRef(v), title: verseRef(v), header: verseRef(v), text: v.text, footer: tr, ref: `${verseRef(v)} ${tr}`, type: 'scripture',
+      label: verseRef(v), title: verseRef(v), header: verseRef(v), text: v.text, footer, ref: `${verseRef(v)} ${tr}`, type: 'scripture',
     })),
     scheduleId: entry.id,
     bg: entry.bg,
@@ -132,6 +142,7 @@ function textItem(entry) {
     slides: entry.slides.map((t, i) => ({
       label: `Slide ${i + 1}`, title: `Slide ${i + 1}`, text: t, header: sermon ? entry.title : undefined, type: sermon ? 'sermon' : 'text',
     })),
+    autoAdvance: entry.autoAdvance,
     scheduleId: entry.id,
     bg: entry.bg,
     style: entry.style,
@@ -145,20 +156,23 @@ function deckItem(entry) {
     title: entry.title,
     subtitle: '',
     slides: entry.slides.map((s, i) => ({ label: s.label || `Slide ${i + 1}`, title: s.label || `Slide ${i + 1}`, text: s.text || '', media: s.media, type: 'deck' })),
+    autoAdvance: entry.autoAdvance,
     scheduleId: entry.id,
     bg: entry.bg,
     style: entry.style,
   };
 }
 
+const countdownName = (entry) => entry.title || (entry.toMinute != null ? `Countdown to ${clockTime(entry.toMinute)}` : `${entry.minutes || 5} Minute Countdown`);
+
 function countdownItem(entry) {
-  const m = Number(entry.minutes) || 5;
+  const time = entry.toMinute != null ? { countdownTo: entry.toMinute } : { countdown: (Number(entry.minutes) || 5) * 60 };
   return {
     key: `countdown:${entry.id}`,
     kind: 'countdown',
-    title: entry.title || `${m} Minute Countdown`,
+    title: countdownName(entry),
     subtitle: '',
-    slides: [{ label: 'Countdown', title: 'Countdown', text: entry.text ?? 'We’ll begin shortly', countdown: m * 60, type: 'countdown' }],
+    slides: [{ label: 'Countdown', title: 'Countdown', text: entry.text ?? 'We’ll begin shortly', ...time, type: 'countdown' }],
     scheduleId: entry.id,
     bg: entry.bg,
     style: entry.style,
@@ -193,7 +207,7 @@ function itemFromSchedule(entry) {
 
 function entryTitle(entry) {
   if (entry.type === 'song') return songs.find((s) => s.id === entry.songId)?.title || '(missing song)';
-  if (entry.type === 'countdown') return entry.title || `${entry.minutes} Minute Countdown`;
+  if (entry.type === 'countdown') return countdownName(entry);
   return entry.title || entry.ref || '';
 }
 
@@ -216,7 +230,11 @@ export function cue(item, index = 0) {
 /** selectSlide: put a slide on the projector (and the Slides input). */
 function selectSlide(item, index) {
   if (!item || index < 0 || index >= item.slides.length) return;
+  if (item.kind === 'song' && !same(live?.item, item) && settings.songUse !== false) {
+    recordSongUse({ title: item.title, author: item.subtitle, ccli: item.ccli });
+  }
   live = { item, index };
+  playByItself();
   const look = lookFor(item);
   const slide = item.slides[index];
   pres.slide = { ...slide };
@@ -235,6 +253,19 @@ function selectSlide(item, index) {
   notify('slide');
 }
 
+let playTimer;
+/** Announcements: while such an item is live its slides move on by themselves, round and round. */
+function playByItself() {
+  clearTimeout(playTimer);
+  const seconds = Number(live?.item.autoAdvance);
+  if (!(seconds > 0) || live.item.slides.length < 2) return;
+  playTimer = setTimeout(() => {
+    // Showing a slide lifts Blackout, Hide Text and the logo, which only the operator may do.
+    if (slideForwarder || pres.black || pres.clear || pres.logoOn) playByItself();
+    else selectSlide(live.item, (live.index + 1) % live.item.slides.length);
+  }, seconds * 1000);
+}
+
 function nextSlideInfo() {
   if (!live) return null;
   const { item, index } = live;
@@ -246,10 +277,13 @@ function nextSlideInfo() {
 
 /** Return on the Presentation page: whatever is in Preview goes live. */
 export function takeCued() {
+  if (cued) takeItem(cued.item, cued.index);
+}
+
+function takeItem(item, index) {
   if (slideForwarder) return;
-  if (!cued) return;
-  const lowerThird = cued.item.kind === 'scripture' && settings.scriptureSendMode === 'lowerThird';
-  selectSlide(cued.item, cued.index);
+  const lowerThird = item.kind === 'scripture' && settings.scriptureSendMode === 'lowerThird';
+  selectSlide(item, index);
   if (lowerThird) {
     if (programIsSlides()) returnToVideo(true);
     else setLowerThird(true);
@@ -538,7 +572,7 @@ function renderBar() {
     } else sign.append(icon('video'), 'No Camera');
     bar.append(sign);
   }
-  const go = el('button', `btn selected go-live`, 'Go Live');
+  const go = el('button', 'btn prominent go-live', 'Go Live');
   go.title = 'Show what is in Preview (Enter)';
   go.disabled = !cued || Boolean(slideForwarder);
   go.addEventListener('click', takeCued);
@@ -552,10 +586,40 @@ function addMenuItems() {
     { label: 'Song…', action: () => showDock('songs', true) },
     { label: 'Scripture…', action: () => showDock('bible', true) },
     { label: 'New Slides…', action: () => editEntry(null, 'text') },
-    { label: 'Sermon Deck…', action: () => editEntry(null, 'sermon') },
+    { label: 'Sermon Deck', sub: sermonMenu() },
     { label: 'Video…', action: addVideo },
-    { label: 'Countdown', sub: [1, 2, 3, 5, 10, 15].map((m) => ({ label: `${m} min`, action: () => addToSchedule({ type: 'countdown', minutes: m }) })) },
+    { label: 'Countdown', sub: countdownMenu() },
   ];
+}
+
+const sermonMenu = () => [
+  { label: 'Write Slides…', action: () => editEntry(null, 'sermon') },
+  { label: 'Import PDF or PowerPoint…', action: addDeck },
+];
+
+const countdownMenu = () => [
+  ...[1, 2, 3, 5, 10, 15].map((m) => ({ label: `${m} min`, action: () => addToSchedule({ type: 'countdown', minutes: m }) })),
+  '-',
+  { label: 'To a Time…', action: () => {
+    // The next :00 or :30; the editor opens so it can be changed.
+    const now = new Date();
+    const next = ((Math.floor((now.getHours() * 60 + now.getMinutes()) / 30) + 1) * 30) % 1440;
+    editEntry(addToSchedule({ type: 'countdown', toMinute: next }));
+  } },
+];
+
+/** Mac SlideImporter: each page of the deck becomes a slide. */
+async function addDeck() {
+  try {
+    const deck = await importDeck((n, count) => notice(count ? `Importing page ${n} of ${count}` : 'Opening the deck. PowerPoint files take a little longer.', 120000));
+    if (!deck) return;
+    addToSchedule({ type: 'deck', title: deck.title, slides: deck.slides });
+    toast(`Added ${deck.title}: ${deck.slides.length} slide${deck.slides.length === 1 ? '' : 's'}`);
+  } catch (e) {
+    toast(String(e.message || e), true);
+  } finally {
+    notice('');
+  }
 }
 
 function renderSchedule() {
@@ -574,9 +638,9 @@ function renderSchedule() {
       ['music', 'Song', 'Lyrics from your library', () => showDock('songs', true)],
       ['book', 'Scripture', 'A reading, verse by verse', () => showDock('bible', true)],
       ['slides', 'Slides', 'Announcements and words', () => editEntry(null, 'text')],
-      ['sermon', 'Sermon deck', 'Points for the message', () => editEntry(null, 'sermon')],
+      ['sermon', 'Sermon deck', 'From PDF or PowerPoint, or write it', (b) => popMenu(b, sermonMenu())],
       ['video', 'Video', 'A clip from a file', addVideo],
-      ['timer', 'Countdown', 'Before the service starts', (b) => popMenu(b, [1, 2, 3, 5, 10, 15].map((m) => ({ label: `${m} min`, action: () => addToSchedule({ type: 'countdown', minutes: m }) })))],
+      ['timer', 'Countdown', 'Before the service starts', (b) => popMenu(b, countdownMenu())],
     ];
     for (const [glyph, title, detail, fn] of choices) {
       const b = el('button', 'choice', [el('span', 'ic', icon(glyph)), el('div', null, [el('div', 'tt', title), el('div', 'dt', detail)]), icon('chevRight', 'chev')]);
@@ -699,6 +763,7 @@ function saveSchedule() {
     if (fresh) live = { item: fresh, index: Math.min(live.index, fresh.slides.length - 1) };
     pres.next = nextSlideInfo();
     pushPres();
+    playByItself();
   }
   if (cued?.item.scheduleId) {
     const fresh = itemFromSchedule(schedule.find((e) => e.id === cued.item.scheduleId));
@@ -726,6 +791,7 @@ function buildDock() {
 
 function showDock(tab, focus = false) {
   dockTab = tab;
+  if (tab === 'bible') openMissed();
   $('dockSeg')?.sync(tab);
   renderDock();
   if (focus) setTimeout(() => (tab === 'bible' ? $('refBox') : $('songFind'))?.focus(), 0);
@@ -747,16 +813,20 @@ function bibleDock(body) {
   const bar = el('div', 'inbar');
   const row1 = el('div', 'row');
   const trans = el('button', 'trans-btn', [translation, icon('chevDown', 'chev')]);
-  trans.addEventListener('click', () => popMenu(trans, translations.map((t) => ({
-    label: t, checked: t === translation, action: () => { translation = t; loadChapter(); renderDock(); },
-  }))));
+  const choose = (code, label) => ({ label, checked: code === translation, action: () => { translation = code; lastChose = Date.now(); loadChapter(); if (bible.find) runFind(bible.find); } });
+  trans.addEventListener('click', () => popMenu(trans, [
+    ...translations.map((t) => choose(t, t)),
+    ...(addedBibles().length ? ['-', ...addedBibles().map((b) => choose(b.code, `${b.code}  ${b.name}`))] : []),
+    '-',
+    { label: 'Add a Bible…', action: () => document.dispatchEvent(new CustomEvent('open-settings', { detail: 'library' })) },
+  ]));
   const ref = el('input', 'ref-box');
   ref.id = 'refBox';
   ref.placeholder = 'Type a book, then Space…';
   ref.spellcheck = false;
   ref.value = bible.verses.length ? currentCitation() : '';
   ref.addEventListener('keydown', onRefKey);
-  ref.addEventListener('input', () => onRefInput(ref.value));
+  ref.addEventListener('input', () => { lastTyped = Date.now(); onRefInput(ref.value); });
   const browse = el('button', 'plain-btn', 'Browse');
   browse.addEventListener('click', () => popMenu(browse, [
     { heading: 'Old Testament' },
@@ -770,42 +840,27 @@ function bibleDock(body) {
   const fin = el('input');
   fin.placeholder = 'Find words, e.g. faith hope love';
   fin.value = bible.find;
-  fin.addEventListener('keydown', (e) => { if (e.key === 'Enter') runFind(fin.value); if (e.key === 'Escape') { fin.value = ''; runFind(''); } });
-  find.append(fin);
-  if (bible.find) {
-    const clear = el('button', 'clear', icon('xCircle'));
-    clear.addEventListener('click', () => runFind(''));
-    find.append(clear);
-  }
+  fin.id = 'wordFind';
+  fin.spellcheck = false;
+  const clear = el('button', 'clear', icon('xCircle'));
+  clear.title = 'Clear search';
+  clear.hidden = !bible.find;
+  const reset = () => { fin.value = ''; clear.hidden = true; runFind(''); };
+  clear.addEventListener('click', () => { reset(); fin.focus(); });
+  fin.addEventListener('input', () => {
+    lastTyped = Date.now();
+    clear.hidden = !fin.value;
+    clearTimeout(findTimer);
+    findTimer = setTimeout(() => runFind(fin.value), 160);
+  });
+  fin.addEventListener('keydown', (e) => { if (e.key === 'Enter') runFind(fin.value); if (e.key === 'Escape') reset(); });
+  find.append(fin, clear);
   bar.append(row1, find);
-  body.append(bar);
+  body.append(bar, listenBar(cueHeard));
 
   const list = el('div', 'verses');
   list.id = 'verseList';
-  if (bible.found) {
-    if (!bible.found.length) list.append(nothing('search', 'No verses found', `Nothing in ${translation} matches “${bible.find}”.`));
-    for (const v of bible.found) {
-      const r = el('div', 'verse wide', [el('span', 'vn', verseRef(v)), el('span', 'vt', v.text)]);
-      r.addEventListener('click', () => {
-        bible.find = '';
-        bible.found = null;
-        bible.book = v.book;
-        bible.chapter = v.chapter;
-        loadChapter([v.verse]);
-      });
-      list.append(r);
-    }
-  } else if (!bible.verses.length) {
-    list.append(nothing('book', 'Type a reference', 'For example John 3:16 or Psalm 23. Press Space to jump from the book to the chapter and verse.'));
-  } else {
-    for (const v of bible.verses) {
-      const r = el('div', `verse${bible.sel.has(v.verse) ? ' sel' : ''}`, [el('span', 'vn', String(v.verse)), el('span', 'vt', v.text)]);
-      r.dataset.v = String(v.verse);
-      r.addEventListener('click', (e) => selectVerse(v.verse, e));
-      r.addEventListener('dblclick', () => { selectVerse(v.verse, {}); takeCued(); });
-      list.append(r);
-    }
-  }
+  fillVerses(list);
   body.append(list);
 
   const foot = el('div', 'foot');
@@ -835,12 +890,50 @@ function bibleDock(body) {
   add.addEventListener('click', () => {
     const verses = selectedVerses();
     if (!verses.length) return;
-    addToSchedule({ type: 'scripture', ref: citation(verses), translation, verses }, { cueIt: false });
+    const copyright = addedBible(translation)?.copyright;
+    addToSchedule({ type: 'scripture', ref: citation(verses), translation, verses, ...(copyright && { copyright }) }, { cueIt: false });
     toast(`Added ${citation(verses)} to the service`);
   });
   foot.append(add);
   body.append(foot);
   list.querySelector('.verse.sel')?.scrollIntoView({ block: 'center' });
+}
+
+/** The search results, or the chapter showing. */
+function fillVerses(list) {
+  list.replaceChildren();
+  if (bible.found) {
+    if (bible.findProblem) list.append(nothing('search', 'The search didn’t work', bible.findProblem));
+    else if (!bible.found.length) {
+      list.append(addedBible(translation)?.kind === 'online'
+        ? nothing('search', 'Can’t search this one', `${translation} is read online a chapter at a time. Type a reference, or choose another translation to search.`)
+        : nothing('search', 'No verses found', `Nothing in ${translation} matches “${bible.find}”. For a reference like John 3:16, use the box above.`));
+    }
+    for (const v of bible.found) {
+      const r = el('div', 'verse wide', [el('span', 'vn', verseRef(v)), el('span', 'vt', v.text)]);
+      r.addEventListener('click', () => {
+        leaveFind();
+        bible.book = v.book;
+        bible.chapter = v.chapter;
+        loadChapter([v.verse]);
+      });
+      list.append(r);
+    }
+  } else if (bible.loading) {
+    list.append(nothing('book', `Getting ${bible.book} ${bible.chapter}`, `${translation} is read online.`));
+  } else if (bible.problem) {
+    list.append(nothing('book', `${bible.book} ${bible.chapter} isn’t available`, bible.problem));
+  } else if (!bible.verses.length) {
+    list.append(nothing('book', 'Type a reference', 'For example John 3:16 or Psalm 23. Press Space to jump from the book to the chapter and verse.'));
+  } else {
+    for (const v of bible.verses) {
+      const r = el('div', `verse${bible.sel.has(v.verse) ? ' sel' : ''}`, [el('span', 'vn', String(v.verse)), el('span', 'vt', v.text)]);
+      r.dataset.v = String(v.verse);
+      r.addEventListener('click', (e) => selectVerse(v.verse, e));
+      r.addEventListener('dblclick', () => { selectVerse(v.verse, {}); takeCued(); });
+      list.append(r);
+    }
+  }
 }
 
 function lowerThirdMenu(anchor) {
@@ -863,7 +956,7 @@ function bookMenu(b) {
   const n = Math.min(150, b.chapters || 1);
   return {
     label: b.name,
-    sub: Array.from({ length: n }, (_, i) => ({ label: `Chapter ${i + 1}`, action: () => { bible.book = b.name; bible.chapter = i + 1; loadChapter([1]); } })),
+    sub: Array.from({ length: n }, (_, i) => ({ label: `Chapter ${i + 1}`, action: () => { leaveFind(); bible.book = b.name; bible.chapter = i + 1; loadChapter([1]); } })),
   };
 }
 
@@ -881,6 +974,7 @@ function selectedVerses() {
 }
 
 function selectVerse(n, e) {
+  lastChose = Date.now();
   if (e.shiftKey && bible.anchor != null) {
     const [a, b] = [Math.min(bible.anchor, n), Math.max(bible.anchor, n)];
     bible.sel = new Set(bible.verses.filter((v) => v.verse >= a && v.verse <= b).map((v) => v.verse));
@@ -906,9 +1000,108 @@ function cueBibleSelection() {
   } else cue(scriptureItem({ ref: citation(sel), translation, verses: sel }), 0);
 }
 
+/** Reads the chapter showing. False when another one was asked for meanwhile. */
+let chapterRequest = 0;
+async function fetchChapter() {
+  const request = ++chapterRequest;
+  if (addedBible(translation)?.kind === 'online') {
+    Object.assign(bible, { verses: [], problem: '', loading: true });
+    bible.sel.clear();
+    if (dockTab === 'bible') renderDockKeepingFocus();
+  }
+  const { verses, problem } = await readChapter(translation, bible.book, bible.chapter);
+  if (request !== chapterRequest) return false;
+  Object.assign(bible, { verses, problem, loading: false });
+  return true;
+}
+
+/** Goes to a passage the preacher mentioned, cued in Preview: a verse with its chapter, or just the range. */
+async function cueHeard({ book, chapter, start, end }) {
+  const typing = document.activeElement === $('refBox');
+  leaveFind();
+  Object.assign(bible, { book, chapter });
+  const first = start || 1;
+  await loadChapter(Array.from({ length: (end || first) - first + 1 }, (_, i) => first + i));
+  if (typing) $('refBox')?.select(); // the box was redrawn; the next thing typed replaces the reference
+}
+
+// ---- Following the preacher (the Mac's VerseFollower.swift). It never interrupts the
+// operator, and never lifts Blackout, Hide Text or the logo.
+
+/** How long the operator must have stopped typing. */
+const TYPING_PAUSE = 3000;
+/** A passage must stay the same this long before it goes live: "John 3" is often on its way to "John 3:16". */
+const SETTLE = 1200;
+/** A passage that couldn't go live by then is old news. */
+const TOO_LATE = 8000;
+let lastTyped = 0; // in the reference or search box
+let lastChose = 0; // a verse or translation
+let followed = null; // the finder's passage acted on last
+let sentLive = null; // what this put on the screen last
+let ticket = 0;
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const following = () => listening.on && listening.verses && settings.listenMode !== 'suggest';
+
+onListening(() => {
+  const latest = listening.on && listening.verses ? listening.finder?.latest || null : null;
+  if (latest === followed) return;
+  followed = latest;
+  sentLive = null;
+  ticket++;
+  if (latest && following()) follow(latest);
+});
+
+async function follow(passage) {
+  const mine = ticket;
+  const heard = Date.now();
+  const onScreen = live?.item;
+  while (dockTab === 'bible' && Date.now() - lastTyped < TYPING_PAUSE) await pause(100);
+  if (mine !== ticket || !following()) return;
+  if (dockTab === 'bible') cueHeard(passage);
+  await goLive(passage, mine, heard, onScreen);
+}
+
+async function goLive(passage, mine, heard, onScreen) {
+  if (settings.listenMode !== 'live' || !mayGoLive(passage)) return;
+  const opened = Date.now();
+  const code = translation;
+  const [{ verses }] = await Promise.all([readChapter(code, passage.book, passage.chapter), pause(SETTLE)]);
+  // Anything the operator did meanwhile stands.
+  if (mine !== ticket || !following() || settings.listenMode !== 'live' || Date.now() - heard > TOO_LATE
+    || lastTyped > opened || lastChose > opened || code !== translation || live?.item !== onScreen
+    || pres.black || pres.clear || pres.logoOn) return;
+  const range = passage.end ? verses.filter((v) => v.verse >= passage.start && v.verse <= passage.end) : verses;
+  const at = range.findIndex((v) => v.verse >= passage.start);
+  if (at < 0) return;
+  sentLive = passage;
+  const ref = passage.end ? citation(range) : `${passage.book} ${passage.chapter}:${verses[0].verse}-${verses.at(-1).verse}`;
+  takeItem(scriptureItem({ ref, translation: code, verses: range }), at);
+}
+
+/** Verses heard while another tab was open. */
+function openMissed() {
+  if (followed && following()) cueHeard(followed);
+}
+
+/** "Read that in the ASV." */
+translationHeard.act = (code) => {
+  if (!following() || code === translation || !(translations.includes(code) || addedBible(code))) return;
+  translation = code;
+  if (dockTab === 'bible') loadChapter(bible.sel.size ? [...bible.sel].sort((a, b) => a - b) : undefined);
+  // What's on the screen changes too, if it was put there by this.
+  if (sentLive && sentLive === followed) goLive(sentLive, ++ticket, Date.now(), live?.item);
+};
+
+/** The church added or removed a Bible in Settings. */
+export async function biblesChanged() {
+  await loadAdded();
+  if (!translations.includes(translation) && !addedBible(translation)) translation = translations.includes('KJV') ? 'KJV' : translations[0];
+  loadChapter();
+}
+
 async function loadChapter(select) {
-  const verses = await invoke('bible_passage', { translation, book: bible.book, chapter: bible.chapter, start: 1, end: 999 }).catch(() => []);
-  bible.verses = verses;
+  if (!(await fetchChapter())) return;
+  const { verses } = bible;
   bible.sel = new Set(select || []);
   bible.anchor = select?.[0] ?? null;
   if (select?.length) cueBibleSelection();
@@ -925,16 +1118,14 @@ function onRefInput(text) {
   refTimer = setTimeout(async () => {
     const q = parseReference(text, books.map((b) => b.name));
     if (!q) return;
+    leaveFind();
     const changed = q.book !== bible.book || q.chapter !== bible.chapter || !bible.verses.length;
     bible.book = q.book;
     bible.chapter = q.chapter;
     const hasVerse = /:\s*\d/.test(text);
     const range = [];
     if (hasVerse) for (let v = q.start; v <= Math.min(q.end, q.start + 200); v++) range.push(v);
-    if (changed) {
-      const verses = await invoke('bible_passage', { translation, book: q.book, chapter: q.chapter, start: 1, end: 999 }).catch(() => []);
-      bible.verses = verses;
-    }
+    if (changed && !(await fetchChapter())) return;
     bible.sel = new Set(range.filter((v) => bible.verses.some((x) => x.verse === v)));
     bible.anchor = range[0] ?? null;
     if (bible.sel.size) cueBibleSelection();
@@ -963,17 +1154,21 @@ function onRefKey(e) {
     clearTimeout(refTimer);
     const q = parseReference(box.value, books.map((b) => b.name));
     if (!q) return;
+    leaveFind();
     (async () => {
       bible.book = q.book;
       bible.chapter = q.chapter;
-      bible.verses = await invoke('bible_passage', { translation, book: q.book, chapter: q.chapter, start: 1, end: 999 }).catch(() => []);
+      if (!(await fetchChapter())) return;
       const hasVerse = /:\s*\d/.test(box.value);
       const pick = [];
       for (let v = hasVerse ? q.start : 1; v <= (hasVerse ? q.end : 1); v++) pick.push(v);
       bible.sel = new Set(pick);
       bible.anchor = pick[0];
-      cueBibleSelection();
-      takeCued();
+      // Only what was asked for goes live, never whatever was cued before.
+      if (selectedVerses().length) {
+        cueBibleSelection();
+        takeCued();
+      } else toast(bible.problem || `${bible.book} ${bible.chapter} doesn’t have that verse.`, true);
       renderDock();
     })();
     return;
@@ -1004,10 +1199,37 @@ function onRefKey(e) {
   }
 }
 
+let findTimer;
+let findRequest = 0;
+
+/** Back to the chapter, dropping any search still on its way. */
+function leaveFind() {
+  clearTimeout(findTimer);
+  findRequest++;
+  Object.assign(bible, { find: '', found: null, findProblem: '' });
+}
+
+/** Searches as you type. Only the list is redrawn, so the box keeps its cursor. */
 async function runFind(text) {
+  leaveFind();
+  const request = findRequest;
   bible.find = text.trim();
-  bible.found = bible.find ? await invoke('bible_search', { translation, text: bible.find, limit: 100 }).catch(() => []) : null;
-  renderDock();
+  if (bible.find) {
+    let found = [];
+    let problem = '';
+    try {
+      found = await invoke('bible_search', { translation, text: bible.find, limit: 100 });
+    } catch (e) {
+      problem = String(e.message || e);
+    }
+    if (request !== findRequest) return;
+    bible.found = found;
+    bible.findProblem = problem;
+  }
+  const list = $('verseList');
+  if (!list) return;
+  fillVerses(list);
+  list.scrollTop = 0;
 }
 
 // ---- Songs
@@ -1026,8 +1248,14 @@ function songsDock(body) {
     renderSongList();
   });
   find.append(fin);
-  const add = el('button', 'btn', [icon('plus'), 'New Song']);
-  add.addEventListener('click', () => editSong(null));
+  const add = el('button', 'btn', [icon('plus'), 'Add Songs', icon('chevDown', 'chev')]);
+  add.addEventListener('click', () => popMenu(add, [
+    { label: 'New Song…', action: () => editSong(null) },
+    { label: 'Find Lyrics Online…', action: () => findOnline(songQuery) },
+    '-',
+    { label: 'Import Song Files…', action: importSongFiles },
+    { label: 'Import from EasyWorship…', action: importEasyWorship },
+  ]));
   row.append(find, add);
   bar.append(row);
   const list = el('div', 'lib-list');
@@ -1069,7 +1297,13 @@ function renderSongList() {
     });
     list.append(r);
   }
-  if (!found.length) list.append(nothing('music', songs.length ? 'No songs match' : 'No songs yet', songs.length ? 'Try fewer words.' : 'Click New Song to add one.'));
+  if (!found.length) list.append(nothing('music', songs.length ? 'No songs match' : 'No songs yet', songs.length ? 'Try fewer words, or look for it online.' : 'Click Add Songs to write, find or import some.'));
+  if (!found.length && songQuery.trim()) {
+    const online = el('button', 'btn', [icon('search'), `Find “${songQuery.trim()}” Online`]);
+    online.style.cssText = 'display:flex;margin:0 auto';
+    online.addEventListener('click', () => findOnline(songQuery));
+    list.append(online);
+  }
   const foot = $('songFoot');
   foot.replaceChildren();
   const song = songs.find((s) => s.id === songSel);
@@ -1086,6 +1320,82 @@ function renderSongList() {
   add.disabled = !song;
   add.addEventListener('click', () => addSongToService(song));
   foot.append(add);
+}
+
+// ---- Songs from elsewhere (Mac ResourceDock online search and SongImport)
+
+/** Search LRCLIB, choose one, check the words in the editor, then save. */
+async function findOnline(text = '') {
+  const box = Object.assign(el('input', 'tf'), { value: text.trim(), placeholder: 'Title, artist or a line of the song', spellcheck: false });
+  const list = el('div', 'lib-list online-list');
+  const status = el('p', 'hint', 'Lyrics come from LRCLIB, a free public library. Check the words before Sunday, and make sure your church is licensed to show them.');
+  let request = 0;
+  let chosen = null;
+  let close;
+  const search = async () => {
+    const q = box.value.trim();
+    if (!q) return;
+    const mine = ++request;
+    list.replaceChildren(nothing('search', 'Searching…', ''));
+    let found = [];
+    let problem = '';
+    try {
+      found = onlineResults(await invoke('lyrics_search', { query: q }));
+    } catch (e) {
+      problem = String(e.message || e);
+    }
+    if (mine !== request) return;
+    list.replaceChildren(...found.map((r) => {
+      const row = el('div', 'lib-row', [icon('music'), el('div', 'bd', [el('div', 't', r.title), el('div', 'm', [r.artist, r.album].filter(Boolean).join(' · ')), el('div', 'first', r.lyrics.split('\n').find((l) => l.trim()) || '')])]);
+      row.addEventListener('click', () => { chosen = r; close('chosen'); });
+      return row;
+    }));
+    if (problem) list.append(nothing('search', 'The search didn’t work', problem));
+    else if (!found.length) list.append(nothing('search', 'Nothing found', 'Try the title with the artist’s name, or fewer words.'));
+  };
+  box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); search(); } });
+  const go = el('button', 'btn', 'Search');
+  go.addEventListener('click', search);
+  const row = el('div', 'online-row', [box, go]);
+  await sheet({
+    title: 'Find Lyrics Online', body: el('div', null, [row, list, status]), width: 620,
+    buttons: [{ label: 'Cancel', value: null }],
+    onOpen: (_, c) => { close = c; search(); },
+  });
+  if (chosen) editSong(null, null, songFromOnline(chosen));
+}
+
+async function importSongs(paths) {
+  try {
+    const { songs: found, problems } = await invoke('songs_import', { paths });
+    const { added, existing } = addSongs(found);
+    const parts = [`Added ${added} song${added === 1 ? '' : 's'}.`];
+    if (existing) parts.push(`${existing} ${existing === 1 ? 'was' : 'were'} already in the library.`);
+    toast([...parts, ...problems.slice(0, 3)].join(' '), problems.length > 0);
+  } catch (e) {
+    toast(String(e.message || e), true);
+  }
+}
+
+export async function importSongFiles() {
+  const paths = await invoke('pick_files', {
+    title: 'Choose song files: OpenLyrics, SongSelect or plain text', filters: [{ name: 'Songs', extensions: ['xml', 'usr', 'txt', 'db'] }], directory: null,
+  });
+  if (paths?.length) importSongs(paths);
+}
+
+/** EasyWorship 6 and 7: this PC's library if it has one, or a folder copied from another. */
+export async function importEasyWorship() {
+  let folder = await invoke('easyworship_folder').catch(() => null);
+  const ok = await sheet({
+    title: 'Import from EasyWorship', cls: 'alert-sheet',
+    message: folder ? `Found your EasyWorship songs in ${folder}. They are copied; EasyWorship isn’t changed.`
+      : 'EasyWorship isn’t on this PC. Choose the folder that has Songs.db and SongWords.db, copied from the PC that has it.',
+    buttons: [{ label: 'Cancel', value: null }, folder && { label: 'Choose Another Folder…', value: 'pick' }, { label: folder ? 'Import Songs' : 'Choose Folder…', value: folder ? 'go' : 'pick', kind: 'prominent' }].filter(Boolean),
+  });
+  if (!ok) return;
+  if (ok === 'pick') folder = await invoke('pick_folder', { title: 'Choose the folder with Songs.db' });
+  if (folder) importSongs([folder]);
 }
 
 function addSongToService(song) {
@@ -1262,7 +1572,13 @@ function flyersDock(body) {
     addToSchedule({ type: 'deck', title: 'Announcements', slides: flyers.map((f) => ({ label: f.name, text: '', media: f.media })) }, { cueIt: false });
     toast('Added the flyers to the service');
   });
-  foot.append(el('span', 'sp'), all);
+  const loop = el('button', 'btn', 'Add as a Loop');
+  loop.title = 'Each flyer shows for 10 seconds, round and round, while the item is live';
+  loop.addEventListener('click', () => {
+    addToSchedule({ type: 'deck', title: 'Announcements', autoAdvance: 10, slides: flyers.map((f) => ({ label: f.name, text: '', media: f.media })) }, { cueIt: false });
+    toast('Added a loop of the flyers to the service');
+  });
+  foot.append(el('span', 'sp'), all, loop);
   body.append(bar, grid, foot);
 }
 
@@ -1375,7 +1691,7 @@ function renderSlideRows() {
       el('span', 'n', String(i + 1)),
       el('div', 'bd', [
         el('div', 'hd', [el('span', 'tt', s.title || s.label || ''), isLive ? el('span', 'fl', 'Live') : isCued ? el('span', 'fl', 'Preview') : null]),
-        s.text ? el('div', 'tx', s.text) : s.media ? el('div', 'tx', 'Picture') : s.countdown ? el('div', 'tx', formatDuration(s.countdown * 1000)) : null,
+        s.text ? el('div', 'tx', plainText(s.text)) : s.media ? el('div', 'tx', 'Picture') : countdownLeft(s) != null ? el('div', 'tx', formatDuration(countdownLeft(s))) : null,
       ]),
     ]);
     r.addEventListener('click', () => cue(item, i));
@@ -1483,17 +1799,21 @@ async function editEntry(entry, newKind) {
   if (kind === 'song') return editSong(songs.find((s) => s.id === entry.songId), entry);
   const isNew = !entry;
   const draft = entry ? structuredClone(entry) : { id: uid(), type: 'text', title: kind === 'sermon' ? 'Sermon' : 'Announcements', slides: [''], sermon: kind === 'sermon' };
+  if (draft.type === 'countdown') draft.shownTitle = countdownName(draft);
   let wordsText = '';
   if (draft.type === 'text') wordsText = draft.slides.join('\n\n');
   else if (draft.type === 'deck') wordsText = draft.slides.map((s) => s.text || '').join('\n\n');
   else if (draft.type === 'countdown') wordsText = draft.text ?? 'We’ll begin shortly';
   else if (draft.type === 'scripture') wordsText = (draft.verses || []).map((v) => `${v.verse}  ${v.text}`).join('\n\n');
-  const wordsEditable = draft.type !== 'scripture' && draft.type !== 'video';
+  // Imported pages are pictures: there are no words to edit.
+  const pictures = draft.type === 'deck' && draft.slides.every((s) => s.media && !s.text);
+  const wordsEditable = draft.type !== 'scripture' && draft.type !== 'video' && !pictures;
   const result = await itemEditor({
     title: draft.title || draft.ref || entryTitle(draft),
     words: wordsText,
     wordsEditable,
-    wordsHint: draft.type === 'video' ? 'Plays once, with sound, when it goes live' : draft.type === 'countdown' ? 'Words under the clock' : draft.type === 'scripture' ? `${draft.translation || ''} · one verse per slide` : 'A blank line starts a new slide',
+    timing: (changed) => timingControls(draft, changed),
+    wordsHint: pictures ? 'Each slide is a picture' : draft.type === 'video' ? 'Plays once, with sound, when it goes live' : draft.type === 'countdown' ? 'Words under the clock' : draft.type === 'scripture' ? `${draft.translation || ''} · one verse per slide` : 'Blank line: new slide. //: second language',
     kindKey: kind === 'scripture' ? 'scripture' : 'other',
     lookEditable: draft.type !== 'video',
     look: { bg: draft.bg, style: draft.style },
@@ -1517,10 +1837,50 @@ async function editEntry(entry, newKind) {
   }
 }
 
+/** How a countdown counts, or whether slides play by themselves. Changes `draft`. */
+function timingControls(draft, changed) {
+  const box = el('div', 'fmtbar');
+  const number = (value, min, max, set) => {
+    const n = Object.assign(el('input', 'tf num'), { type: 'number', min, max, value });
+    n.addEventListener('change', () => { set(Math.max(min, Math.min(max, Math.round(Number(n.value)) || min))); draw(); });
+    return n;
+  };
+  const draw = () => {
+    changed();
+    if (draft.type === 'countdown') {
+      const kind = el('select');
+      kind.append(new Option('Count down a length of time', 'length'), new Option('Count down to a time', 'time'));
+      kind.value = draft.toMinute != null ? 'time' : 'length';
+      kind.addEventListener('change', () => {
+        if (kind.value === 'time') draft.toMinute = 600;
+        else { delete draft.toMinute; draft.minutes ??= 5; }
+        draw();
+      });
+      if (draft.toMinute != null) {
+        const at = Object.assign(el('input', 'tf'), { type: 'time', value: clockTime(draft.toMinute).padStart(5, '0') });
+        at.addEventListener('change', () => {
+          const [h, m] = at.value.split(':').map(Number);
+          if (Number.isFinite(h + m)) { draft.toMinute = h * 60 + m; changed(); }
+        });
+        box.replaceChildren(kind, at);
+      } else box.replaceChildren(kind, number(draft.minutes ?? 5, 1, 120, (v) => { draft.minutes = v; }), el('span', 'hint', 'minutes'));
+    } else if (draft.type === 'text' || draft.type === 'deck') {
+      const on = Object.assign(el('input'), { type: 'checkbox', checked: Boolean(draft.autoAdvance) });
+      on.addEventListener('change', () => { if (on.checked) draft.autoAdvance = 8; else delete draft.autoAdvance; draw(); });
+      const label = el('label', 'check', [on, 'Play slides by themselves, then start again']);
+      box.replaceChildren(label, ...(draft.autoAdvance ? [number(draft.autoAdvance, 3, 120, (v) => { draft.autoAdvance = v; }), el('span', 'hint', 'seconds each')] : []));
+    }
+  };
+  draw();
+  return box.childNodes.length ? box : null;
+}
+
 function applyDraft(draft, title, words, look) {
   const d = structuredClone(draft);
   if (d.type === 'scripture') d.ref = title;
-  else d.title = title;
+  // An unchanged countdown keeps naming itself after its time.
+  else if (d.type !== 'countdown' || d.title || title.trim() !== d.shownTitle) d.title = title;
+  delete d.shownTitle;
   const parts = words.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
   if (d.type === 'text') d.slides = parts.length ? parts : [''];
   if (d.type === 'deck') d.slides = d.slides.map((s, i) => ({ ...s, text: parts[i] ?? s.text }));
@@ -1532,15 +1892,17 @@ function applyDraft(draft, title, words, look) {
   return d;
 }
 
-async function editSong(song, entry) {
+/** `start` fills in a new song, e.g. lyrics found online. */
+async function editSong(song, entry, start) {
   const isNew = !song;
-  const meta = { author: song?.author || '', key: song?.key || '', ccli: song?.ccli || '' };
+  const from = song ?? start;
+  const meta = { author: from?.author || '', key: from?.key || '', ccli: from?.ccli || '' };
   const result = await itemEditor({
-    title: song?.title || '',
+    title: from?.title || '',
     titlePlaceholder: 'Song title',
-    words: song?.lyrics || 'Verse 1\n\n\nChorus\n',
+    words: from?.lyrics || 'Verse 1\n\n\nChorus\n',
     wordsEditable: true,
-    wordsHint: 'Name each part (Verse 1, Chorus…) on its own line; a blank line starts a new slide',
+    wordsHint: 'Name parts (Verse 1, Chorus…) on their own line. Blank line: new slide. //: second language',
     kindKey: 'song',
     look: { bg: entry?.bg, style: entry?.style },
     lookEditable: Boolean(entry),
@@ -1642,10 +2004,7 @@ function itemEditor(opts) {
       { label: 'Picture…', action: () => pickImages(async ([f]) => { look.bg = { image: await imageToDataUrl(f, 1920, 1080) }; renderLook(); refresh(); }) },
     ]));
     const setStyle = (patch) => { look.style = { ...st, ...patch }; renderLook(); refresh(); };
-    const font = el('select');
-    for (const f of FONTS) font.append(new Option(f.name, f.id));
-    font.value = st.font || '';
-    font.addEventListener('change', () => setStyle({ font: font.value }));
+    const font = fontSelect(st.font, (v) => setStyle({ font: v }));
     const minus = el('button', 'key', 'A−');
     minus.addEventListener('click', () => setStyle({ scale: Math.max(0.5, Math.round((st.scale - 0.1) * 10) / 10) }));
     const plus = el('button', 'key', 'A+');
@@ -1659,13 +2018,15 @@ function itemEditor(opts) {
     reset.disabled = look.style === undefined;
     reset.addEventListener('click', () => { look.style = undefined; renderLook(); refresh(); });
     const artRow = look.bg?.art ? artControls(look.bg, (a) => { look.bg = a; renderLook(); refresh(); }) : null;
-    lookBox.append(el('div', 'row', [bgBtn]), artRow, el('div', 'fmtbar', [font, minus, el('span', 'hint', `${Math.round(st.scale * 100)}%`), plus, bold]), el('div', 'fmtbar', [align, vert]), el('div', 'row', [reset]));
+    lookBox.append(el('div', 'row', [bgBtn]), ...(artRow ? [artRow] : []), el('div', 'fmtbar', [font, minus, el('span', 'hint', `${Math.round(st.scale * 100)}%`), plus, bold]), el('div', 'fmtbar', [align, vert]), el('div', 'row', [reset]));
   };
 
   let timer;
   ta.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(refresh, 200); });
   title.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(refresh, 200); });
   renderLook();
+  const timing = opts.timing?.(() => refresh());
+  if (timing) prevs.append(timing);
   refresh();
   const buttons = [{ label: 'Cancel', value: null }, { label: 'Done', value: () => ({ title: title.value, words: ta.value, look }), kind: 'prominent' }];
   if (opts.canDelete || (!opts.isNew && !opts.meta)) buttons.unshift({ label: opts.meta ? 'Delete Song…' : 'Delete', value: { remove: true }, kind: 'danger', left: true });
@@ -1724,6 +2085,25 @@ export function upsertSong(song) {
   return added;
 }
 
+/** Adds songs to the library; ones already there (same title and author) aren't doubled. */
+export function addSongs(list) {
+  const key = (s) => [s.title, s.author].map((x) => String(x || '').trim().toLowerCase()).join('|');
+  const have = new Set(songs.map(key));
+  let added = 0;
+  for (const song of list) {
+    if (have.has(key(song))) continue;
+    have.add(key(song));
+    songs.push({ ...song, id: songId(), key: song.key || '', updatedAt: nowIso() });
+    added++;
+  }
+  if (added) {
+    songs.sort((a, b) => a.title.localeCompare(b.title));
+    libraryChanged();
+    if (dockTab === 'songs') renderDock();
+  }
+  return { added, existing: list.length - added };
+}
+
 export function getSchedule() {
   return schedule;
 }
@@ -1772,6 +2152,21 @@ export function gotoSlide(index) {
   if (!item?.slides[index]) throw new Error(`There is no slide ${index + 1}`);
   selectSlide(item, index);
   if (!isStreamShowingPresentation() && settings.scriptureSendMode !== 'lowerThird') showSlidesOnProgram();
+}
+
+/** The live slide, for crash recovery (recovery.js). */
+export function liveSnapshot() {
+  return live ? { item: live.item, index: live.index, since: pres.since } : { item: null, index: 0, since: 0 };
+}
+
+/** Puts a slide back exactly as it was. One still in the service order is used from there. */
+export function restoreLive(saved) {
+  const entry = schedule.find((e) => e.id === saved.item.scheduleId);
+  const current = entry && itemFromSchedule(entry);
+  selectSlide(current?.slides[saved.index] ? current : saved.item, saved.index);
+  // Countdowns keep counting from when the slide first went live.
+  if (saved.since) pres.since = saved.since;
+  pushPres();
 }
 
 /** What's live, for the remote control and linked desks. */
@@ -1828,6 +2223,7 @@ export async function initPresent(opts) {
   }
   schedule = await loadData('schedule', []);
   deletedSongs = await loadData('songs-deleted', []);
+  await loadSongUse();
   flyers = await loadData('flyers', []);
   mediaLibrary = await loadData('media-library', []);
   migrateSongIds();
@@ -1840,6 +2236,7 @@ export async function initPresent(opts) {
   } catch {
     toast('Bible database not found — reinstall to restore it.', true);
   }
+  await loadAdded();
 
   build($('page-presentation'));
   // A linked lead desk changed the live slide.

@@ -59,7 +59,7 @@ export const platforms = [
   },
   {
     id: 'windows' as const, name: 'Windows', needs: 'Windows 10 or 11',
-    body: 'A lighter app for lyrics, scripture, cameras, the stage, recording and streaming. Some features on this page, including the signature themes, are only on Mac. Streaming needs the free ffmpeg tool.',
+    body: 'Lyrics, scripture, cameras, the stage, recording and streaming, with the signature themes too. One installer has everything, so there’s nothing else to download.',
   },
 ];
 

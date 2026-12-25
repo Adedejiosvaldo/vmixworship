@@ -16,7 +16,7 @@ struct GraphicsManagerSheet: View {
                     .font(.system(size: 15, weight: .semibold))
                 Spacer()
                 Button("Done") { dismiss() }
-                    .buttonStyle(BroadcastActionButtonStyle(accentColor: BroadcastColors.accent, isActive: true))
+                    .buttonStyle(.themed(.primary))
                     .keyboardShortcut(.defaultAction)
             }
             .padding(14)
@@ -48,7 +48,7 @@ struct GraphicsManagerSheet: View {
             List(selection: $selectedId) {
                 ForEach(appState.graphics) { graphic in
                     HStack {
-                        Image(systemName: { if case .image = graphic.kind { return "photo" } else { return "rectangle.bottomthird.inset.filled" } }())
+                        Image(systemName: graphic.symbol)
                         Text(graphic.name).lineLimit(1)
                         Spacer()
                         if graphic.isOnAir {
@@ -68,6 +68,8 @@ struct GraphicsManagerSheet: View {
             HStack(spacing: 6) {
                 Button(action: add(.newLowerThird())) { Label("Name Strap", systemImage: "plus") }
                 Button(action: addImage) { Label("Image…", systemImage: "plus") }
+                Button(action: add(.newQR())) { Label("QR", systemImage: "plus") }
+                    .help("A QR code for giving, a connect card or sermon notes")
                 Spacer()
                 Button(action: { if let id = selectedId { delete(id) } }) { Image(systemName: "trash") }
                     .disabled(selectedId == nil)
@@ -153,6 +155,28 @@ private struct GraphicEditor: View {
                             )).textFieldStyle(.roundedBorder)
                         }
                     }
+                case .qr(let link, let caption):
+                    HStack(alignment: .top, spacing: 10) {
+                        field("Link") {
+                            TextField("https://", text: Binding(
+                                get: { link },
+                                set: { graphic.kind = .qr(link: $0, caption: caption) }
+                            )).textFieldStyle(.roundedBorder)
+                        }
+                        field("Words under it") {
+                            TextField("e.g. Scan to give", text: Binding(
+                                get: { caption },
+                                set: { graphic.kind = .qr(link: link, caption: $0) }
+                            )).textFieldStyle(.roundedBorder)
+                        }
+                    }
+                    if link.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Text("Add the link people should open. Nothing shows until there is one.")
+                            .font(.system(size: 12)).foregroundColor(BroadcastColors.textSecondary)
+                    } else if QRCode.image(link) == nil {
+                        Text("That's too long for a QR code. Use a shorter link.")
+                            .font(.system(size: 12)).foregroundColor(BroadcastColors.textSecondary)
+                    }
                 case .image(let url):
                     field("Image") {
                         HStack {
@@ -193,6 +217,7 @@ private struct GraphicEditor: View {
     
     private var graphicSizeRange: ClosedRange<Double> {
         if case .image = graphic.kind { return 0.04...0.6 }
+        if case .qr = graphic.kind { return 0.08...0.4 }
         return 0.6...1.6
     }
     

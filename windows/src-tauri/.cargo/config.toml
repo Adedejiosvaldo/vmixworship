@@ -1,0 +1,8 @@
+# The speech engine (whisper.cpp) must run on any PC, not only ones like the build machine:
+# this keeps it to AVX2 (every PC since about 2013), which listen.rs checks for before using it.
+[env]
+GGML_NATIVE = "OFF"
+
+# Puts the C++ runtime inside the app, so nothing else has to be installed.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

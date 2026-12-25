@@ -134,12 +134,22 @@ public final class AppState: ObservableObject {
                 VideoPlayerEngine.shared.setOnAir(self.onAirVideoIDs)
                 // Covers every way Program can change, including removing the live input.
                 self.audio.handleAudioFollowVideo(programInputID: self.programInput?.id)
+                self.releaseUnusedVideos()
             }
 
         // Schedule edits are part of the setup, so save them like any other change.
+        // Songs that go live are remembered for the CCLI report (the real app only, not tests).
+        if fusion === FusionEngine.shared {
+            SongUsageLog.shared.watch(fusion)
+            StingerClip.restore()
+            UpdateChecker.shared.startAutomaticChecks()
+        }
         scheduleObserver = fusion.$schedule
             .dropFirst()
-            .sink { [weak self] _ in self?.triggerAutoSave() }
+            .sink { [weak self] _ in
+                self?.triggerAutoSave()
+                DispatchQueue.main.async { self?.releaseUnusedVideos() }
+            }
         // So are these, whichever screen changed them.
         let routing = OutputRoutingManager.shared
         setupObserver = Publishers.MergeMany([
@@ -355,6 +365,26 @@ public final class AppState: ObservableObject {
     // Bus fallback is predictable, never silent-but-arbitrary: the live input hands off to
     // the cued preview input; the cued preview falls back to whatever is live. The removal
     // is recorded so ⌘Z (undoLastRemoval) restores the exact previous state.
+    /// Every video file a slide, theme or live item still uses.
+    var videoMediaInUse: Set<URL> {
+        var slides = fusion.schedule.flatMap(\.slides)
+        slides += fusion.activeItem?.slides ?? []
+        slides += fusion.cuedItem?.slides ?? []
+        var backgrounds = slides.compactMap(\.background)
+        backgrounds += [ThemeStore.shared.scripture.background, ThemeStore.shared.slides.background]
+        return Set(backgrounds.compactMap { background -> URL? in
+            switch background {
+            case .video(let url), .feature(let url): return url
+            default: return nil
+            }
+        })
+    }
+
+    func releaseUnusedVideos() {
+        let videos = Dictionary(inputs.filter { $0.type == .videoFile }.map { ($0.id, $0.fileURL) }, uniquingKeysWith: { a, _ in a })
+        VideoPlayerEngine.shared.release(keepingInputs: videos, media: videoMediaInUse)
+    }
+
     public func removeInput(id: UUID) {
         guard let removeIdx = inputs.firstIndex(where: { $0.id == id }), !isLockedByTransition() else { return }
         let removed = inputs[removeIdx]
@@ -550,8 +580,10 @@ public final class AppState: ObservableObject {
         transition.isAutoRunning = true
         
         let start = tBarPosition // carry on from a half-pulled fader instead of jumping back
-        let steps = 30
-        let intervalNs = UInt64((transition.durationMs / Double(steps)) * 1_000_000)
+        // A stinger takes as long as its clip, one step per frame so none are skipped.
+        let duration = transition.type == .stinger ? (StingerClip.shared.durationMs ?? transition.durationMs) : transition.durationMs
+        let steps = transition.type == .stinger ? max(30, Int(duration / 1000 * 30)) : 30
+        let intervalNs = UInt64((duration / Double(steps)) * 1_000_000)
         
         transitionTask?.cancel()
         transitionTask = Task { @MainActor [weak self] in
@@ -886,10 +918,10 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
     /// The sidebar, in the order a service is set up.
     static let groups: [(title: String?, sections: [SettingsSection])] = [
         (nil, [.check, .general]),
-        ("Sound and picture", [.audio, .video, .ndi]),
-        ("Where it goes", [.displays, .streaming, .recording]),
-        ("Slides", [.themes, .library]),
-        ("Other devices", [.remote])
+        ("Audio & Video", [.audio, .video, .ndi]),
+        ("Outputs", [.displays, .streaming, .recording]),
+        ("Presentation", [.themes, .library]),
+        ("Network", [.remote])
     ]
 
     public var icon: String {
@@ -905,22 +937,6 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         case .themes: return "paintpalette"
         case .library: return "books.vertical"
         case .remote: return "iphone"
-        }
-    }
-
-    var summary: String {
-        switch self {
-        case .check: return "What's ready for the service, and what still needs you."
-        case .general: return "How AetherCast looks and behaves on this Mac."
-        case .audio: return "The sound that goes to your stream and recording."
-        case .video: return "Picture size and quality for streaming and recording."
-        case .ndi: return "Cameras and video over your network, including NDI|HX cameras."
-        case .displays: return "The projector and the stage screen."
-        case .streaming: return "Where your live stream goes."
-        case .recording: return "Where recordings are saved."
-        case .themes: return "The logo, and the normal look of your slides."
-        case .library: return "Share songs between computers, and move services between them."
-        case .remote: return "Control the service from a phone, Stream Deck or another computer."
         }
     }
 }

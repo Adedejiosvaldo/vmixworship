@@ -3,7 +3,8 @@
 import { invoke, isNative } from './bridge.js';
 import { importServiceDoc } from './files.js';
 import {
-  applyServer, fetchLeadDoc, followState, linkSettings, onFollowChange, startFollowing, stopFollowing,
+  applyServer, fetchLeadDoc, followState, forgetPaired, linkSettings, newPin, onFollowChange, onPairedChange,
+  startFollowing, stopFollowing,
 } from './link.js';
 import { saveSettings } from './store.js';
 import { toast } from './ui.js';
@@ -32,8 +33,8 @@ async function renderServer(st) {
     }));
     remote.hidden = !urls.length;
     msg.textContent = urls.length
-      ? `On as “${status.name}”. Other desks find this one automatically.`
-      : 'On, but this computer has no network address. Connect it to the church network.';
+      ? ''
+      : 'No network connection';
     if (urls[0]) {
       try {
         $('lkQr').innerHTML = await invoke('link_qr', { text: urls[0] });
@@ -43,7 +44,7 @@ async function renderServer(st) {
     }
   } else {
     remote.hidden = true;
-    msg.textContent = status.error || (l.enabled ? '' : 'Off. Turn it on to use a phone as a remote or to let another desk follow this one.');
+    msg.textContent = status.error || (l.enabled ? '' : '');
   }
   syncTopButton();
 }
@@ -73,12 +74,12 @@ function renderFollow(f) {
 
 async function findDesks() {
   const list = $('lkPeers');
-  list.replaceChildren(el('li', 'empty-list', 'Looking…'));
+  list.replaceChildren(el('li', 'empty-list', 'Searching…'));
   try {
     const peers = isNative ? await invoke('link_discover') : [];
     list.replaceChildren();
     if (!peers.length) {
-      list.append(el('li', 'empty-list', 'No other desks found. Make sure the remote is turned on there, or type its address below.'));
+      list.append(el('li', 'empty-list', 'None found. Check that remote access is on there, or enter its address.'));
       return;
     }
     for (const p of peers) {
@@ -127,15 +128,30 @@ export async function initLinkUi(initialStatus) {
   };
   for (const id of ['lkEnabled', 'lkName', 'lkPort', 'lkPin']) $(id).addEventListener('change', apply);
   $('lkNewPin').addEventListener('click', () => {
-    $('lkPin').value = String(Math.floor(1000 + Math.random() * 9000));
+    $('lkPin').value = newPin();
     apply();
+  });
+  const renderPaired = () => {
+    const n = l.paired.length;
+    $('lkPairedCount').textContent = n || 'None';
+    $('lkForget').disabled = !n;
+  };
+  onPairedChange(renderPaired);
+  renderPaired();
+  $('lkForget').addEventListener('click', async () => {
+    try {
+      await forgetPaired();
+      toast('Paired devices removed');
+    } catch (e) {
+      toast(`Couldn’t remove devices: ${e.message || e}`, true);
+    }
   });
   $('lkFind').addEventListener('click', findDesks);
   $('lkFollow').addEventListener('click', () => {
     const url = normalizeUrl($('lkUrl').value);
     const pin = $('lkLeadPin').value.trim();
     if (!url || !pin) {
-      toast('Enter the lead desk’s address and its PIN.', true);
+      toast('Enter an address and PIN.', true);
       return;
     }
     $('lkUrl').value = url;

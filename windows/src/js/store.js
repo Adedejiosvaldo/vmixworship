@@ -26,11 +26,12 @@ export const pres = {
 };
 
 export const settings = {
-  platform: 'youtube',
-  server: 'rtmp://a.rtmp.youtube.com/live2',
-  key: '',
+  destinations: undefined, // where the stream goes (outputs.js); older settings had platform, server and key
   bitrate: 4500,
   ffmpeg: '',
+  listenMic: '', // the preacher's microphone; empty for the PC's default
+  listenQuotes: true,
+  listenMode: 'preview', // a mentioned verse: 'suggest', 'preview' or 'live' (present.js)
   res: '1280x720',
   fps: 30,
   lines: 4,
@@ -46,6 +47,11 @@ export const settings = {
   },
   audioDevice: '',
   recordFolder: '',
+  recordFormat: 'mp4', // mp4 | hevc | prores
+  apiBibleKey: '',
+  planningId: '', // Planning Center personal access token
+  planningSecret: '',
+  songUse: true, // note songs as they go live, for the CCLI report
 };
 
 let pending = false;

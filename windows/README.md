@@ -2,21 +2,25 @@
 
 A lightweight Windows version of AetherCast: live switcher + church
 presentation in one app. Built with **Tauri 2** (Rust) on the Edge WebView2
-that ships with Windows 10/11 — no bundled browser, ~5 MB executable.
+that ships with Windows 10/11, with no bundled browser.
 
 ## What it does
 
 | Workspace | |
 | --- | --- |
-| **Live** | Preview / Program monitors with tally, CUT, AUTO, T-bar, Fade · Dip · Wipe · Slide · Zoom, Fade-to-black. Inputs: cameras & capture cards, screen/window share, video files (with audio), images, full-screen slides, motion backgrounds, countdown, colour bars, solid colour. Overlays: lyrics lower third (follows the live slide), logo bug, ticker, picture-in-picture. Audio mixer with meters, mute, audio-follow-video and headphone monitor. |
-| **Present** | Service order, song library (paste lyrics; blank lines = slides), Bible lookup in 11 offline translations (`jn 3:16`, `1 cor 13 4-7`, or words to search), slide grid, clear text, black, background and text style, projector and stage window placement. |
-| **Stage** | Confidence monitor with current/next slide, clock, sermon timer (amber in the last minute, red when over) and messages to the stage. |
-| **Settings** | Stream platform/server/key/bitrate, ffmpeg location, resolution and frame rate, lines per lyric slide, shortcut list. |
+| **Switcher** | Preview and Program with tally, CUT, AUTO, T-bar, Mix · Slide · Wipe · Zoom · Stinger, fade to black. Inputs: cameras and capture cards, NDI, screens and windows, web pages, video files (kept between launches), pictures, slides, motion backgrounds, countdown, colour. Each has zoom, position, fill and colour. Overlays: lyrics lower third, name straps, pictures, logo, ticker, QR code, picture-in-picture, live captions. PTZ cameras (VISCA). Mixer with meters, tone (low cut, EQ, compressor, gate), follow video and sound delay. |
+| **Presentation** | Service order, song library, online lyrics, song import (OpenLyrics, SongSelect, text, EasyWorship), Planning Center, PDF and PowerPoint decks, two-language lyrics, self-playing announcements, 11 offline Bibles plus ones the church adds, word search, and listening for the verses a preacher mentions or quotes. |
+| **Stage** | Current and next slide, clock, sermon timer and messages to the stage. |
+| **Settings** | Service Check, audio, video quality up to 4K, NDI, screens, streaming to several places, recording (MP4, HEVC, ProRes), themes, songs and files, remote control, updates. |
 
-Recording writes MP4 (or WebM on older WebView2) to `Videos\AetherCast`.
-Streaming pipes the program feed through **ffmpeg** to YouTube, Facebook,
-Twitch or any RTMP/RTMPS/SRT server. Install ffmpeg once with
-`winget install ffmpeg`, or point Settings at an `ffmpeg.exe`.
+Recordings go to `Videos\AetherCast`. Streaming, HEVC, ProRes and stingers use
+**FFmpeg**, which the installer includes (`scripts/fetch-ffmpeg.mjs`; GPL v3, as a
+separate program). Settings can point at another copy.
+
+Listening runs on the PC with whisper.cpp (`src-tauri/src/listen.rs`). The
+installer includes its 60 MB English model (`scripts/fetch-speech.mjs`); a build
+without it offers to download it. It needs a processor with
+AVX2, which nearly every PC since 2013 has. PowerPoint decks need PowerPoint or LibreOffice.
 
 ## Get the installer
 
@@ -27,17 +31,33 @@ workflow, whose run page has the installer under *Artifacts*.
 
 ## Develop
 
-Requirements: Node 20+, Rust (stable), and on Windows the
-[Tauri prerequisites](https://tauri.app/start/prerequisites/) (MSVC build tools; WebView2 is already installed on Windows 10/11).
+On Windows, once, in PowerShell:
 
-```bash
-cd windows
-npm install
-npm run dev        # run the app with live reload of src/
-npm test           # JS unit tests (scripture parser, songs, stream URLs)
-cd src-tauri && cargo test   # Rust tests against the real Bible database
-npm run build      # installer in src-tauri/target/release/bundle/
+```powershell
+winget install Git.Git
+winget install OpenJS.NodeJS.LTS
+winget install Rustlang.Rustup
+winget install Kitware.CMake
+winget install LLVM.LLVM
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 ```
+
+Then, in a new PowerShell window:
+
+```powershell
+cd windows
+npm.cmd ci
+npm.cmd run dev    # the app, reloading as you change src/
+npm.cmd test       # JS unit tests
+```
+
+The first run downloads FFmpeg and the speech model and compiles everything; later
+runs are much quicker. `npm run dev` sets the speech engine's compiler flags. If you
+run `cargo` or `npm run build` yourself, set `CMAKE_C_FLAGS_RELEASE` and
+`CMAKE_CXX_FLAGS_RELEASE` as in `.github/workflows/windows.yml` first.
+
+An installer with everything inside:
+`npx.cmd tauri build --config src-tauri/tauri.release.conf.json`
 
 UI-only work without Rust: `npm run preview` serves `src/` at
 http://localhost:1420 (sample verses only; streaming disabled).
@@ -63,7 +83,4 @@ The Bible database is shared with the macOS app
 
 ## Keyboard
 
-Space cut (next slide in Present) · Enter auto · 1–9 preview · Ctrl+1–9 cut ·
-→/PgDn next slide · ←/PgUp previous · C clear text · B black · F9 fade to black ·
-Esc clear overlays · Shift+1–4 toggle overlay · Ctrl+R record ·
-Ctrl+Shift+S stream · Alt+1–4 workspaces.
+The list is in Settings › General.

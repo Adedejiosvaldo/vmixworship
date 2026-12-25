@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "resources": {
+      "speech/base.en-q5_1.bin": "speech/base.en-q5_1.bin",
+      "ffmpeg/ffmpeg.exe": "ffmpeg.exe",
+      "ffmpeg/FFMPEG-LICENSE.txt": "FFMPEG-LICENSE.txt",
+      "ffmpeg/FFMPEG-NOTICE.txt": "FFMPEG-NOTICE.txt"
+    }
+  }
+}

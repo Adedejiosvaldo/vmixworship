@@ -169,7 +169,7 @@ extension AppState {
 
     private var isLiveNow: Bool {
         let routing = OutputRoutingManager.shared
-        return broadcast.isStreaming || broadcast.isConnectingStream || broadcast.isRecording
+        return broadcast.isStreamOn || broadcast.isRecording
             || broadcast.isNDIOutputRunning || routing.isFOHFullscreenActive || routing.isStageFullscreenActive
     }
 

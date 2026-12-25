@@ -21,7 +21,8 @@ let package = Package(
             name: "AetherCast",
             dependencies: [
                 .product(name: "HaishinKit", package: "HaishinKit.swift"),
-                .product(name: "RTMPHaishinKit", package: "HaishinKit.swift")
+                .product(name: "RTMPHaishinKit", package: "HaishinKit.swift"),
+                .product(name: "SRTHaishinKit", package: "HaishinKit.swift")
             ],
             path: "Sources/AetherCast",
             resources: [

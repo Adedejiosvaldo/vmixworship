@@ -1,15 +1,65 @@
 // Recording and streaming of the program feed.
 // The program canvas + master audio go through the WebView's MediaRecorder
 // (hardware-encoded where available). Chunks are handed to the Rust side,
-// which writes them to disk or pipes them into ffmpeg for RTMP/SRT.
+// which writes them to disk, or pipes them into ffmpeg for HEVC, ProRes and streams.
 import { invoke, isNative } from './bridge.js';
 
 export const PLATFORMS = {
-  youtube: { server: 'rtmp://a.rtmp.youtube.com/live2' },
-  facebook: { server: 'rtmps://live-api-s.facebook.com:443/rtmp' },
-  twitch: { server: 'rtmp://live.twitch.tv/app' },
-  custom: { server: '' },
+  youtube: { name: 'YouTube', server: 'rtmp://a.rtmp.youtube.com/live2' },
+  facebook: { name: 'Facebook', server: 'rtmps://live-api-s.facebook.com:443/rtmp' },
+  twitch: { name: 'Twitch', server: 'rtmp://live.twitch.tv/app' },
+  custom: { name: 'Custom server', server: '' },
 };
+
+export function newDestination(platform = 'youtube', more = {}) {
+  return { id: crypto.randomUUID(), platform, name: PLATFORMS[platform].name, server: PLATFORMS[platform].server, key: '', on: true, ...more };
+}
+
+/** Settings from before there could be several destinations held just one. */
+export function destinationsFrom(s) {
+  if (Array.isArray(s.destinations)) return s.destinations;
+  if (!s.key && s.platform !== 'custom') return [];
+  const platform = PLATFORMS[s.platform] ? s.platform : 'custom';
+  return [newDestination(platform, { server: s.server || PLATFORMS[platform].server, key: s.key || '' })];
+}
+
+/** What's missing, in words for the operator; '' when it's ready. */
+export function destinationProblem(d) {
+  const url = (d.server || '').trim().toLowerCase();
+  if (!url) return 'Add the server address.';
+  if (!/^(rtmps?|srt):\/\//.test(url)) return 'The server address should start with rtmp://, rtmps:// or srt://.';
+  if (!url.startsWith('srt://') && !(d.key || '').trim()) return 'Add the stream key.';
+  return '';
+}
+
+/** The stream in one word, from its destinations: '' | connecting | live | reconnecting | failed. */
+export function streamSummary(states) {
+  const all = states.map((s) => s.state);
+  if (!all.length) return '';
+  if (all.includes('reconnecting')) return 'reconnecting';
+  if (all.includes('live')) return 'live';
+  return all.includes('connecting') ? 'connecting' : 'failed';
+}
+
+export function streamStateText(s) {
+  if (!s) return '';
+  switch (s.state) {
+    case 'connecting': return 'Connecting…';
+    case 'live': return s.drops ? `Live (reconnected ${s.drops}×)` : 'Live';
+    case 'reconnecting': return `Reconnecting, try ${s.attempt}. ${s.reason}`;
+    case 'failed': return `Couldn’t connect: ${s.reason}`;
+    default: return '';
+  }
+}
+
+export const RECORD_FORMATS = {
+  mp4: { name: 'MP4', ext: 'mp4' },
+  hevc: { name: 'HEVC (H.265)', ext: 'mp4' },
+  prores: { name: 'ProRes 422', ext: 'mov' },
+};
+
+/** Recording bitrate for a frame height, in bits a second. */
+export const recordBitrate = (height) => (height >= 2160 ? 45_000_000 : height >= 1080 ? 16_000_000 : 10_000_000);
 
 export function streamUrl(server, key) {
   const s = (server || '').trim().replace(/\/+$/, '');
@@ -32,6 +82,7 @@ class Job {
     this.startedAt = 0;
     this.failed = null;
     this.localChunks = [];
+    this.waiting = 0; // bytes not yet written
   }
 
   get running() {
@@ -48,12 +99,15 @@ class Job {
         return;
       }
       // Keep chunks in order: each write waits for the previous one.
+      this.waiting += e.data.size;
+      if (this.waiting > 300_000_000) this.failed ??= 'this computer can’t keep up. Choose a smaller picture size or another format.';
       this.chain = this.chain
         .then(() => e.data.arrayBuffer())
         .then((buf) => invoke(this.chunkCmd, new Uint8Array(buf)))
         .catch((err) => {
-          this.failed = String(err);
-        });
+          this.failed ??= String(err);
+        })
+        .finally(() => { this.waiting -= e.data.size; });
     };
     this.recorder.start(timeslice);
     this.startedAt = Date.now();
@@ -83,6 +137,8 @@ export class Outputs {
     this.rec = new Job('record', 'rec_chunk');
     this.live = new Job('stream', 'stream_chunk');
     this.recPath = '';
+    this.states = new Map(); // destination id -> { state, attempt, drops, reason }
+    this.restarts = 0;
     this.onChange = () => {};
   }
 
@@ -94,7 +150,12 @@ export class Outputs {
   }
 
   async startRecording() {
-    const mime = pickMime([
+    const s = this.getSettings();
+    const format = RECORD_FORMATS[s.recordFormat] ? s.recordFormat : 'mp4';
+    const encoded = format !== 'mp4' && isNative;
+    const height = this.getCanvas().height;
+    // HEVC and ProRes are made by ffmpeg from a high-quality copy.
+    const mime = pickMime(encoded ? ['video/webm;codecs=h264,opus', 'video/webm;codecs=vp8,opus', 'video/webm'] : [
       'video/mp4;codecs=avc1.640028,mp4a.40.2',
       'video/mp4;codecs=avc1,opus',
       'video/mp4',
@@ -103,14 +164,19 @@ export class Outputs {
       'video/webm',
     ]);
     if (!mime) throw new Error('Recording is not supported by this WebView2 version.');
-    const ext = mime.startsWith('video/mp4') ? 'mp4' : 'webm';
+    const ext = encoded ? RECORD_FORMATS[format].ext : mime.startsWith('video/mp4') ? 'mp4' : 'webm';
+    const bitrate = recordBitrate(height);
     const d = new Date();
     const pad = (n) => String(n).padStart(2, '0');
     const fileName = `AetherCast-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}.${ext}`;
-    this.recPath = await invoke('rec_start', { fileName });
+    this.recPath = await invoke('rec_start', {
+      fileName,
+      folder: s.recordFolder || null,
+      encoded: encoded ? { format, kbps: bitrate / 1000, fps: Number(s.fps) || 30, ffmpeg: s.ffmpeg || null } : null,
+    });
     this.rec.localChunks = [];
     this.rec.ext = ext;
-    this.rec.start(this.mediaStream(), mime, { videoBitsPerSecond: 12_000_000, audioBitsPerSecond: 192_000 }, 1000);
+    this.rec.start(this.mediaStream(), mime, { videoBitsPerSecond: encoded ? Math.max(bitrate * 2, 40_000_000) : bitrate, audioBitsPerSecond: 192_000 }, 1000);
     this.onChange();
   }
 
@@ -128,28 +194,69 @@ export class Outputs {
     return path || this.recPath;
   }
 
-  async startStreaming() {
+  /** The destinations that are switched on. */
+  get destinations() {
+    return destinationsFrom(this.getSettings()).filter((d) => d.on);
+  }
+
+  get streamState() {
+    return this.live.running ? streamSummary([...this.states.values()]) : '';
+  }
+
+  async startStreaming({ again = false } = {}) {
     const s = this.getSettings();
-    const url = streamUrl(s.server, s.key);
-    if (!url) throw new Error('Add your stream server and key in Settings first.');
-    const mime = pickMime(['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm']);
+    const to = this.destinations;
+    if (!to.length) throw new Error('Add somewhere to stream to in Settings › Streaming first.');
+    for (const d of to) {
+      const problem = destinationProblem(d);
+      if (problem) throw new Error(`${d.name}: ${problem}`);
+    }
+    const mime = pickMime(['video/webm;codecs=h264,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm']);
     if (!mime) throw new Error('Streaming is not supported by this WebView2 version.');
-    await invoke('stream_start', { url, bitrateKbps: Number(s.bitrate) || 4500, ffmpeg: s.ffmpeg || null });
+    if (!again) this.restarts = 0;
+    this.states = new Map(to.map((d) => [d.id, { state: again ? 'reconnecting' : 'connecting', attempt: 1, drops: 0, reason: '' }]));
+    const bitrate = Number(s.bitrate) || 4500;
+    await invoke('stream_start', {
+      destinations: to.map((d) => ({ id: d.id, url: streamUrl(d.server, d.key), key: (d.key || '').trim() })),
+      bitrateKbps: bitrate,
+      fps: Number(s.fps) || 30,
+      wasLive: again,
+      ffmpeg: s.ffmpeg || null,
+    });
+    const since = this.live.startedAt;
     // High-quality intermediate; ffmpeg re-encodes to H.264 at the chosen bitrate.
-    this.live.start(this.mediaStream(), mime, { videoBitsPerSecond: 10_000_000, audioBitsPerSecond: 192_000 }, 200);
+    this.live.start(this.mediaStream(), mime, { videoBitsPerSecond: Math.max(10_000_000, bitrate * 2500), audioBitsPerSecond: 192_000 }, 200);
+    if (again) this.live.startedAt = since;
     this.onChange();
   }
 
   async stopStreaming() {
     await this.live.stop();
     await invoke('stream_stop');
+    this.states.clear();
     this.onChange();
   }
 
-  /** ffmpeg exited on its own (wrong key, network loss). */
-  async streamEnded() {
-    if (!this.live.running) return;
+  /** News from one destination. True when none is left trying, so the stream is over. */
+  streamReport({ id, ...state }) {
+    if (!this.live.running || !this.states.has(id)) return false;
+    this.states.set(id, state);
+    return streamSummary([...this.states.values()]) === 'failed';
+  }
+
+  /**
+   * The encoder itself stopped (rare: a graphics driver reset, out of memory). Starts
+   * everything again. False when it keeps happening.
+   */
+  async restartStream() {
+    if (!this.live.running) return true;
     await this.live.stop();
-    this.onChange();
+    await invoke('stream_stop');
+    if (++this.restarts > 5) {
+      this.states.clear();
+      return false;
+    }
+    await this.startStreaming({ again: true });
+    return true;
   }
 }

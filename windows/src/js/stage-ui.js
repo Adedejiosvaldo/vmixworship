@@ -49,6 +49,13 @@ export function setTimer({ minutes, countDown, title } = {}) {
   syncStageUi();
 }
 
+/** Puts a running timer back after a crash, with the lost time counted. */
+export function restoreTimer(saved) {
+  Object.assign(timer(), saved);
+  pushPres();
+  syncStageUi();
+}
+
 export function setStageMessage(text) {
   pres.stage.message = String(text || '').slice(0, 200);
   pushPres();

@@ -152,7 +152,7 @@ public struct InputMatrixView: View {
                         .frame(maxWidth: 380)
                     HStack(spacing: 10) {
                         Button("Add Input…") { isAddInputSheetOpen = true }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.themed(.primary))
                         Button("Use the Sunday Template") { appState.chooseNewSetup(from: .sunday) }
                             .buttonStyle(.themed)
                     }

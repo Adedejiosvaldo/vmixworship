@@ -16,13 +16,10 @@ public struct SettingsView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(appState.settingsSection.rawValue)
-                            .font(AetherType.ui(22, .semibold))
-                            .foregroundColor(BroadcastColors.textPrimary)
-                            .accessibilityAddTraits(.isHeader)
-                        Text(appState.settingsSection.summary).settingsNote()
-                    }
+                    Text(appState.settingsSection.rawValue)
+                        .font(AetherType.ui(22, .semibold))
+                        .foregroundColor(BroadcastColors.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
                     page
                 }
                 .padding(.horizontal, 32)
@@ -234,14 +231,13 @@ private struct ServiceCheck: View {
     }
 
     var body: some View {
-        SettingsGroup(title: "Coming in") {
+        SettingsGroup(title: "Inputs") {
             SoundCheck()
             row("Cameras and video", cameras.0, cameras.1) {
                 Button("Open Switcher") { appState.activeStudioTab = StudioTab.switcher.rawValue }
             }
         }
-        SettingsGroup(title: "Going out",
-                      footnote: "Streaming isn't tested until you start it. Try a private or unlisted stream before Sunday.") {
+        SettingsGroup(title: "Outputs") {
             row("Projector", projector.0, projector.1) { open(.displays) }
             row("Streaming", streaming.0, streaming.1) { open(.streaming) }
             row("Recording", recording.0, recording.1) { open(.recording) }
@@ -266,56 +262,58 @@ private struct ServiceCheck: View {
     private var cameras: (Mark, String) {
         let live = appState.inputs.filter { [.camera, .ndi, .screen].contains($0.type) }
         if live.contains(where: { $0.type == .camera }), hub.cameraAccess != .authorized {
-            return (.attention, "AetherCast isn't allowed to use cameras. Allow it in System Settings → Privacy & Security → Camera.")
+            return (.attention, "Camera access is off. Allow it in System Settings → Privacy & Security → Camera.")
         }
         if live.contains(where: { $0.type == .ndi }), !hub.isNDIAvailable {
-            return (.attention, "You have an NDI input, but NDI's library isn't installed. See Settings → NDI.")
+            return (.attention, "NDI Runtime not installed. See Settings → NDI.")
         }
         if let missing = live.first(where: { input in
             input.type == .camera && input.deviceID != nil && !hub.cameras.contains { $0.id == input.deviceID }
         }) {
-            return (.attention, "\(missing.name) isn't connected.")
+            return (.attention, "\(missing.name) disconnected")
         }
-        return live.isEmpty ? (.off, "No camera has been added.") : (.ready, live.map(\.name).joined(separator: ", "))
+        return live.isEmpty ? (.off, "No cameras added") : (.ready, live.map(\.name).joined(separator: ", "))
     }
 
     private var projector: (Mark, String) {
         let name = routing.screens.first { $0.id == routing.selectedFOHScreenIndex }?.name ?? "the projector"
         switch routing.fohOutput {
-        case .showing(let screen): return (.ready, "Projecting on \(screen).")
-        case .disconnected(let screen): return (.attention, "\(screen) is disconnected, so nothing is showing. Plug it back in.")
+        case .showing(let screen): return (.ready, "Live on \(screen)")
+        case .disconnected(let screen): return (.attention, "\(screen) disconnected")
         case .off: break
         }
-        if routing.screens.count < 2 { return (.attention, "Only one screen is connected. Plug in the projector.") }
-        return (.off, "Not showing yet. It will use \(name).")
+        if routing.screens.count < 2 { return (.attention, "No second screen detected") }
+        return (.off, "Off. Assigned to \(name).")
     }
 
     private var streaming: (Mark, String) {
-        if broadcast.isStreaming { return (.ready, "Streaming now.") }
-        return broadcast.canStream
-            ? (.ready, "The server and stream key for \(broadcast.streamPlatform.rawValue) are filled in.")
-            : (.off, "Add your stream key first.")
+        if broadcast.isReconnecting { return (.attention, "Reconnecting. Check your internet connection.") }
+        if broadcast.isStreaming { return (.ready, "Live") }
+        let ready = broadcast.readyDestinations.map(\.name)
+        if ready.isEmpty { return (.off, "No destinations") }
+        return (.ready, "\(ready.joined(separator: ", ")) set up. Not tested.")
     }
 
     private var recording: (Mark, String) {
-        guard let folder = broadcast.recordingFolder else { return (.off, "You'll be asked for a folder the first time you record.") }
+        guard let folder = broadcast.recordingFolder else { return (.off, "No folder selected") }
         guard FileManager.default.isWritableFile(atPath: folder.path) else {
-            return (.attention, "Can't save to \(folder.lastPathComponent). Choose another folder.")
+            return (.attention, "Can't write to \(folder.lastPathComponent). Choose another folder.")
         }
-        guard let free = RecordingSettings.freeSpace(folder) else { return (.ready, "Saves to \(folder.lastPathComponent).") }
+        guard let free = RecordingSettings.freeSpace(folder) else { return (.ready, folder.lastPathComponent) }
         let space = ByteCountFormatter.string(fromByteCount: free, countStyle: .file)
         return free < 20_000_000_000
-            ? (.attention, "Only \(space) free where recordings are saved.")
-            : (.ready, "Saves to \(folder.lastPathComponent). \(space) free.")
+            ? (.attention, "Low disk space: \(space) free")
+            : (.ready, "\(folder.lastPathComponent) · \(space) free")
     }
 
     /// Sound, with a real level, so you can speak and see it move.
     private struct SoundCheck: View {
         @ObservedObject private var audio = AudioMixerEngine.shared
+        @State private var heard = SoundHeard()
 
         var body: some View {
             let isOutMuted = audio.isMasterMuted || audio.masterVolume < 0.01
-            let mark: Mark = audio.problem != nil || isOutMuted ? .attention : .ready
+            let mark: Mark = audio.problem != nil || isOutMuted ? .attention : heard.isHeard ? .ready : .off
             HStack(spacing: 14) {
                 Image(systemName: mark.symbol)
                     .font(.system(size: 18))
@@ -323,13 +321,18 @@ private struct ServiceCheck: View {
                     .frame(width: 24)
                     .accessibilityLabel(mark.spoken)
                 SettingsRow(label: "Sound", detail: audio.problem
-                            ?? (isOutMuted ? "Main is muted or turned all the way down, so nothing goes out."
-                                : "Speak or play something. This is the level going to your stream and recording.")) {
+                            ?? (isOutMuted ? "Main is muted"
+                                : heard.isHeard ? "Receiving audio"
+                                : "No signal")) {
                     HStack(spacing: 12) {
                         ConsoleMeter(level: max(audio.masterPeakLeft, audio.masterPeakRight)).frame(width: 150)
                         Button("Open Audio") { AppState.shared.settingsSection = .audio }
                     }
                 }
+            }
+            // Checked on a clock too, because silence sends no changes.
+            .onReceive(Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()) { now in
+                heard.update(max(audio.masterPeakLeft, audio.masterPeakRight), now: now)
             }
         }
     }
@@ -341,8 +344,7 @@ private struct LibrarySyncSettings: View {
     @ObservedObject var sync: LibrarySync
 
     var body: some View {
-        SettingsGroup(title: "Shared song library",
-                      footnote: "Keep the library in a folder that iCloud Drive, OneDrive, Dropbox or a network share syncs, and every AetherCast computer, Mac or Windows, gets the same songs. Edits merge; the newest change wins. Service files you export go in its Services folder.") {
+        SettingsGroup(title: "Shared Library", footnote: "Use a folder synced by iCloud Drive, OneDrive or Dropbox.") {
             SettingsRow(label: "Folder", detail: sync.folder?.path ?? "Not shared") {
                 HStack {
                     Button(sync.folder == nil ? "Choose Folder…" : "Change…") { sync.chooseFolder() }
@@ -356,12 +358,45 @@ private struct LibrarySyncSettings: View {
                 Text(sync.status).settingsNote()
             }
         }
-        SettingsGroup(title: "Files", footnote: "Service and library files open in AetherCast on Mac and Windows.") {
+        SettingsGroup(title: "Files") {
             HStack {
                 Button("Open Service File…") { Interchange.importServiceWithPanel(AppState.shared) }
                 Button("Export Service File…") { Interchange.exportServiceWithPanel(AppState.shared) }
                 Button("Import Song Library…") { Interchange.importLibraryWithPanel() }
                 Button("Export Song Library…") { Interchange.exportLibraryWithPanel() }
+            }
+        }
+        SettingsGroup(title: "Import") {
+            SettingsRow(label: "Songs", detail: "OpenLyrics, SongSelect, EasyWorship 6 and 7, plain text") {
+                Button("Import Songs…") { SongImport.importWithPanel() }
+            }
+        }
+        SongUseSettings(log: SongUsageLog.shared)
+        BibleSettings(online: OnlineBibles.shared)
+        PlanningCenterSettings(center: PlanningCenter.shared)
+    }
+}
+
+/// Which songs were used, for the CCLI report.
+private struct SongUseSettings: View {
+    @ObservedObject var log: SongUsageLog
+    @State private var start = Calendar.current.date(byAdding: .month, value: -6, to: Date()) ?? Date()
+    @State private var end = Date()
+
+    private func songCount(_ n: Int) -> String { n == 1 ? "1 song" : "\(n) songs" }
+
+    var body: some View {
+        SettingsGroup(title: "CCLI Reporting") {
+            SettingsRow(label: "Log songs used") {
+                Toggle("", isOn: $log.isRecording).toggleStyle(.switch).labelsHidden()
+            }
+            SettingsRow(label: "Report", detail: songCount(log.report(from: start, to: end).count)) {
+                HStack {
+                    DatePicker("From", selection: $start, displayedComponents: .date).labelsHidden()
+                    Text("to").settingsNote()
+                    DatePicker("To", selection: $end, displayedComponents: .date).labelsHidden()
+                    Button("Export…") { log.exportWithPanel(from: start, to: end) }
+                }
             }
         }
     }
@@ -377,13 +412,12 @@ private struct RemoteLinkSettings: View {
     @State private var followName = ""
 
     var body: some View {
-        SettingsGroup(title: "Phone remote",
-                      footnote: "Anyone on this network with the PIN can move slides, switch inputs and run the stage timer. Companion and Stream Deck use the same address.") {
-            SettingsRow(label: "Let phones and other desks connect") {
-                Toggle("Let phones and other desks connect", isOn: Binding(get: { link.enabled }, set: { link.enabled = $0; link.applyServer() }))
+        SettingsGroup(title: "Remote Access") {
+            SettingsRow(label: "Enable remote access") {
+                Toggle("Enable remote access", isOn: Binding(get: { link.enabled }, set: { link.enabled = $0; link.applyServer() }))
                     .toggleStyle(.switch).labelsHidden()
             }
-            SettingsRow(label: "Desk name", detail: "Shown on phones and to other desks.") {
+            SettingsRow(label: "Name") {
                 TextField(link.displayName, text: $link.deskName, onCommit: { link.applyServer() })
                     .textFieldStyle(.roundedBorder).frame(width: 220)
             }
@@ -392,11 +426,17 @@ private struct RemoteLinkSettings: View {
                     .textFieldStyle(.roundedBorder).frame(width: 90)
                     .onSubmit { link.applyServer() }
             }
-            SettingsRow(label: "PIN") {
+            SettingsRow(label: "PIN", detail: "Required to connect.") {
                 HStack {
                     Text(link.pin).font(.system(size: 16, weight: .semibold, design: .monospaced)).foregroundColor(BroadcastColors.textPrimary)
                     Button("New PIN") { link.newPin() }
                 }
+            }
+            SettingsRow(label: "Paired devices",
+                        detail: link.pairedDevices.isEmpty ? "None" : link.pairedDevices.map(\.name).joined(separator: ", ")) {
+                Button("Remove All") { link.forgetPairedDevices() }
+                    .disabled(link.pairedDevices.isEmpty)
+                    .help("Devices must enter the PIN again.")
             }
             if link.running, let first = link.remoteURLs.first {
                 HStack(alignment: .top, spacing: 16) {
@@ -405,7 +445,7 @@ private struct RemoteLinkSettings: View {
                             .background(Color.white).clipShape(RoundedRectangle(cornerRadius: 6))
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Scan with a phone on the same Wi-Fi, or open:")
+                        Text("Scan or open on the same network:")
                             .settingsNote()
                         ForEach(link.remoteURLs, id: \.self) { url in
                             Text(url).font(.system(size: 12, design: .monospaced)).textSelection(.enabled).foregroundColor(BroadcastColors.textPrimary)
@@ -418,8 +458,7 @@ private struct RemoteLinkSettings: View {
                 Text("Starting…").settingsNote()
             }
         }
-        SettingsGroup(title: "Follow another desk",
-                      footnote: "Linked desks run one show: this Mac shows the lead desk's live slide on its projector, stream and stage display, and its arrow keys and clicker move the lead. Video and audio stay separate.") {
+        SettingsGroup(title: "Follow Another Computer", footnote: "Mirrors the lead computer's live slides. Slide keys control the lead.") {
             if link.isFollowing {
                 HStack {
                     Circle().fill(link.followConnected ? BroadcastColors.previewGreen : BroadcastColors.overlayAmber).frame(width: 8, height: 8)
@@ -431,7 +470,7 @@ private struct RemoteLinkSettings: View {
                 }
             } else {
                 HStack {
-                    Button(link.isSearching ? "Looking…" : "Find Desks on This Network") { link.discover() }
+                    Button(link.isSearching ? "Searching…" : "Search Network") { link.discover() }
                         .disabled(link.isSearching)
                     Spacer()
                 }
@@ -467,10 +506,8 @@ private struct GeneralSettings: View {
     @AppStorage(TextSize.storageKey) private var sizeRaw = TextSize.large.rawValue
 
     var body: some View {
-        SettingsGroup(title: "Appearance",
-                      footnote: "Changes this window only. The projector, stage monitor and stream are never affected.") {
-            SettingsRow(label: "Theme",
-                        detail: "Sanctuary is warm with brass highlights. Black and Light are neutral.") {
+        SettingsGroup(title: "Appearance", footnote: "Doesn't affect outputs.") {
+            SettingsRow(label: "Theme") {
                 Picker("Theme", selection: $themeRaw) {
                     ForEach(AppTheme.allCases) { Text($0.displayName).tag($0.rawValue) }
                 }
@@ -478,8 +515,7 @@ private struct GeneralSettings: View {
                 .labelsHidden()
                 .fixedSize()
             }
-            SettingsRow(label: "Text size",
-                        detail: "Makes the operator screen easier to read from a distance.") {
+            SettingsRow(label: "Text size") {
                 Picker("Text size", selection: $sizeRaw) {
                     ForEach(TextSize.allCases) { Text($0.displayName).tag($0.rawValue) }
                 }
@@ -489,21 +525,20 @@ private struct GeneralSettings: View {
             }
         }
         SettingsGroup(title: "Switcher") {
-            SettingsRow(label: "Double-click an input to take it live",
-                        detail: "Single-click always sends an input to Preview.") {
-                Toggle("Double-click an input to take it live", isOn: $appState.doubleClickSendsToLive).toggleStyle(.switch).labelsHidden()
+            SettingsRow(label: "Double-click input to go live") {
+                Toggle("Double-click input to go live", isOn: $appState.doubleClickSendsToLive).toggleStyle(.switch).labelsHidden()
             }
         }
-        SettingsGroup(title: "Keyboard shortcuts",
-                      footnote: "Shortcuts are ignored while you're typing in a text field.") {
+        SettingsGroup(title: "Keyboard Shortcuts") {
             shortcut("Space", "Cut Preview to Program")
-            shortcut("1 – 9", "Put that input in Preview (Switcher)")
-            shortcut("Return", "Go live with the cued slide (Presentation)")
-            shortcut("← →", "Previous / next live slide")
-            shortcut("Esc", "Clear all overlays")
-            shortcut("⇧⌘C", "Hide or show slide text")
+            shortcut("1 – 9", "Input to Preview (Switcher)")
+            shortcut("Return", "Go live (Presentation)")
+            shortcut("← →", "Previous / next slide")
+            shortcut("Esc", "Clear overlays")
+            shortcut("⇧⌘C", "Hide slide text")
             shortcut("⇧⌘L / ⇧⌘R", "Start or stop streaming / recording")
         }
+        UpdateSettings(updates: UpdateChecker.shared)
     }
 
     private func shortcut(_ keys: String, _ action: String) -> some View {
@@ -524,8 +559,7 @@ private struct VideoSettings: View {
     @ObservedObject var broadcast: BroadcastEngine
 
     var body: some View {
-        SettingsGroup(title: "Output",
-                      footnote: "Applies to both recording and streaming. Changes take effect the next time you start an output.") {
+        SettingsGroup(title: "Output", footnote: "Applies to streaming and recording.") {
             SettingsRow(label: "Resolution") {
                 Picker("Resolution", selection: $broadcast.selectedResolution) {
                     ForEach(VideoResolution.allCases) { Text($0.rawValue).tag($0) }
@@ -541,7 +575,7 @@ private struct VideoSettings: View {
                 .labelsHidden()
                 .frame(width: 200, alignment: .trailing)
             }
-            SettingsRow(label: "Recording codec", detail: "Streams always use H.264.") {
+            SettingsRow(label: "Recording codec", detail: "Streams use H.264.") {
                 Picker("Recording codec", selection: $broadcast.selectedCodec) {
                     ForEach(EncoderCodec.allCases) { Text($0.rawValue).tag($0) }
                 }
@@ -563,18 +597,17 @@ private struct AudioSettings: View {
     }
 
     var body: some View {
-        SettingsGroup(title: "Microphone or sound desk",
-                      footnote: "For the best sound, connect your sound desk's stream or aux output to a USB audio interface. While you're streaming or recording, AetherCast never moves to another microphone by itself.") {
+        SettingsGroup(title: "Input") {
             if let problem = audio.problem { SettingsWarning(text: problem) }
-            SettingsRow(label: "Use") {
-                Picker("Microphone or sound desk", selection: Binding(
+            SettingsRow(label: "Device") {
+                Picker("Input device", selection: Binding(
                     get: { audio.inputDeviceUID ?? "" },
                     set: { audio.inputDeviceUID = $0.isEmpty ? nil : $0 }
                 )) {
-                    Text("This Mac's default").tag("")
+                    Text("System default").tag("")
                     ForEach(audio.inputDevices) { Text($0.name).tag($0.id) }
                     if let chosen = audio.inputDeviceUID, !audio.inputDevices.contains(where: { $0.id == chosen }) {
-                        Text("Chosen device (not connected)").tag(chosen)
+                        Text("Selected device (disconnected)").tag(chosen)
                     }
                 }
                 .labelsHidden()
@@ -583,17 +616,16 @@ private struct AudioSettings: View {
             switch audio.microphoneAccess {
             case .authorized:
                 if let channel = deviceChannel {
-                    SettingsRow(label: "Level", detail: channel.isMuted ? "\(channel.name) is muted in the Switcher."
-                                : "Speak into it. The bar should move.") {
+                    SettingsRow(label: "Level", detail: channel.isMuted ? "Muted in Switcher" : nil) {
                         ConsoleMeter(level: max(channel.peakLevelLeft, channel.peakLevelRight)).frame(width: 280)
                     }
                 }
             case .notDetermined:
-                SettingsRow(label: "Permission", detail: "macOS needs your OK before AetherCast can hear it.") {
+                SettingsRow(label: "Microphone access", detail: "Not allowed yet") {
                     Button("Allow Microphone") { audio.requestMicrophoneAccess() }
                 }
             default:
-                SettingsRow(label: "Permission", detail: "Without it, only the sound of videos and NDI can be heard.") {
+                SettingsRow(label: "Microphone access", detail: "Turned off in macOS") {
                     Button("Open Privacy Settings") {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
                             NSWorkspace.shared.open(url)
@@ -603,22 +635,20 @@ private struct AudioSettings: View {
             }
         }
 
-        SettingsGroup(title: "What you send out",
-                      footnote: "Faders, mutes and the delay all change what your stream and recording get.") {
-            SettingsRow(label: "Level", detail: "Everything mixed together.") {
+        SettingsGroup(title: "Output") {
+            SettingsRow(label: "Level") {
                 ConsoleMeter(level: max(audio.masterPeakLeft, audio.masterPeakRight)).frame(width: 280)
             }
-            SettingsRow(label: "Delay", detail: "Raise this if you hear words before you see lips move.") {
+            SettingsRow(label: "Audio delay", detail: "Increase if sound is ahead of video.") {
                 HStack {
-                    Slider(value: $audio.delayMs, in: 0...500, step: 10) { Text("Delay") }
+                    Slider(value: $audio.delayMs, in: 0...500, step: 10) { Text("Audio delay") }
                         .labelsHidden()
                         .frame(width: 200, alignment: .trailing)
                     Text("\(Int(audio.delayMs)) ms").monospacedDigit().font(AetherType.ui(13)).frame(width: 72, alignment: .trailing)
                 }
             }
-            SettingsRow(label: "Listen on this Mac",
-                        detail: "Use headphones. Speakers near a live microphone can squeal.") {
-                Toggle("Listen on this Mac", isOn: $audio.isMonitoring).toggleStyle(.switch).labelsHidden()
+            SettingsRow(label: "Monitor on this Mac", detail: "Use headphones to avoid feedback.") {
+                Toggle("Monitor on this Mac", isOn: $audio.isMonitoring).toggleStyle(.switch).labelsHidden()
             }
         }
     }
@@ -632,53 +662,50 @@ private struct NDISettings: View {
 
     var body: some View {
         let isInstalled = hub.isNDIAvailable
-        SettingsGroup(title: "NDI® on this Mac", footnote: NDIRuntime.trademark) {
+        SettingsGroup(title: "NDI® Runtime", footnote: NDIRuntime.trademark) {
             if isInstalled {
                 SettingsRow(label: "Installed", detail: "Version \(NDIRuntime.shared.version ?? "unknown")") {
                     Link("ndi.video", destination: NDIRuntime.websiteURL)
                 }
             } else {
-                SettingsRow(label: "NDI's free library isn't installed",
-                            detail: "NDI Tools doesn't include the copy other apps can use. Download it from NDI, run the installer, then reopen AetherCast.") {
+                SettingsRow(label: "Not installed",
+                            detail: "Separate from NDI Tools. Restart AetherCast after installing.") {
                     HStack(spacing: 8) {
                         Button("Download from NDI") { NSWorkspace.shared.open(NDIRuntime.downloadURL) }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.themed(.primary))
                         Link("ndi.video", destination: NDIRuntime.websiteURL)
                     }
                 }
             }
         }
 
-        SettingsGroup(title: "Cameras and video coming in",
-                      footnote: "NDI|HX cameras appear in this list with full NDI ones. An NDI input's sound starts muted, so a camera's own microphone can't join your mix by accident. Unmute it on the Switcher.") {
+        SettingsGroup(title: "Sources", footnote: "New NDI sources start muted.") {
             if hub.ndiSources.isEmpty {
-                Text(isInstalled ? "Nothing found yet. Check that the camera is on, uses the same network, and has NDI turned on."
-                     : "Cameras will appear here once NDI's library is installed.").settingsNote()
+                Text(isInstalled ? "No sources found"
+                     : "Requires NDI Runtime").settingsNote()
             }
             ForEach(hub.ndiSources, id: \.self) { source in
                 let isAdded = AppState.shared.inputs.contains { $0.type == .ndi && $0.deviceID == source }
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    SettingsRow(label: source, detail: isAdded ? hub.ndiStatusText(source) : "Found. Add it from the Switcher → Add Input.") {
+                    SettingsRow(label: source, detail: isAdded ? hub.ndiStatusText(source) : "Available") {
                         EmptyView()
                     }
                 }
             }
-            SettingsRow(label: "Camera addresses",
-                        detail: "Only if a camera doesn't appear. Type its IP address. Separate several with commas.") {
+            SettingsRow(label: "Manual IP addresses", detail: "Separate with commas.") {
                 TextField("192.168.1.50", text: $hub.ndiAddresses)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 280)
                     .disabled(!isInstalled)
-                    .accessibilityLabel("Camera addresses")
+                    .accessibilityLabel("Manual IP addresses")
             }
         }
 
-        SettingsGroup(title: "Send Program to other apps",
-                      footnote: "Sends your live picture and sound as full NDI. Sending NDI|HX needs a paid licence from NDI, so AetherCast doesn't offer it.") {
+        SettingsGroup(title: "Output") {
             SettingsRow(label: "Send Program as NDI") {
                 Toggle("Send Program as NDI", isOn: $routing.isNDIOutputActive).toggleStyle(.switch).labelsHidden()
             }
-            SettingsRow(label: "Name", detail: "What other apps will see.") {
+            SettingsRow(label: "Source name") {
                 TextField("AetherCast-PGM", text: $routing.ndiChannelName)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 280)
@@ -693,49 +720,32 @@ private struct NDISettings: View {
 
 private struct StreamingSettings: View {
     @ObservedObject var broadcast: BroadcastEngine
-    @State private var isKeyVisible = false
 
     var body: some View {
-        SettingsGroup(title: "Destination",
-                      footnote: "Find the server URL and stream key in your platform's live dashboard (e.g. YouTube Studio → Go Live → Stream).") {
-            SettingsRow(label: "Platform") {
-                Picker("Platform", selection: $broadcast.streamPlatform) {
-                    ForEach(StreamPlatform.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .labelsHidden()
-                .frame(width: 260, alignment: .trailing)
-                .onChange(of: broadcast.streamPlatform) { _, platform in
-                    broadcast.serverURL = platform.defaultServerURL
-                }
+        SettingsGroup(title: "Destinations", footnote: "Dropped streams reconnect automatically.") {
+            ForEach($broadcast.destinations) { $destination in
+                DestinationEditor(destination: $destination,
+                                  session: broadcast.sessions.first { $0.id == destination.id },
+                                  onRemove: { broadcast.destinations.removeAll { $0.id == destination.id } })
             }
-            SettingsRow(label: "Server URL") {
-                TextField("rtmp://…", text: $broadcast.serverURL)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 320)
-            }
-            SettingsRow(label: "Stream key", detail: "Required. Keep this private: anyone with it can stream to your channel.") {
-                HStack(spacing: 6) {
-                    Group {
-                        if isKeyVisible {
-                            TextField("Paste your stream key", text: $broadcast.streamKey)
-                        } else {
-                            SecureField("Paste your stream key", text: $broadcast.streamKey)
-                        }
+            HStack {
+                Menu("Add Destination") {
+                    ForEach(StreamPlatform.allCases) { platform in
+                        Button(platform.title) { broadcast.destinations.append(StreamDestination(platform: platform)) }
                     }
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 280)
-                    Button(action: { isKeyVisible.toggle() }) {
-                        Image(systemName: isKeyVisible ? "eye.slash" : "eye")
-                    }
-                    .help(isKeyVisible ? "Hide key" : "Show key")
-                    .accessibilityLabel(isKeyVisible ? "Hide stream key" : "Show stream key")
                 }
+                .menuStyle(.button)
+                .buttonStyle(.themed)
+                .fixedSize()
+                if broadcast.destinations.isEmpty { Text("No destinations").settingsNote() }
+                Spacer()
             }
+            .padding(12)
         }
-        .disabled(broadcast.isStreaming || broadcast.isConnectingStream)
+        .disabled(broadcast.isStreamOn)
 
         SettingsGroup(title: "Quality") {
-            SettingsRow(label: "Video bitrate", detail: "6,000 kbps suits 1080p on most connections.") {
+            SettingsRow(label: "Video bitrate", detail: "Per destination. 6,000 kbps recommended for 1080p.") {
                 HStack {
                     Slider(value: Binding(
                         get: { Double(broadcast.targetBitrateKbps) },
@@ -749,12 +759,74 @@ private struct StreamingSettings: View {
                 }
             }
         }
-        .disabled(broadcast.isStreaming || broadcast.isConnectingStream)
+        .disabled(broadcast.isStreamOn)
 
-        Text(broadcast.canStream ? "Ready. Start and stop with Stream, at the top right of the window."
-             : "Add your server URL and stream key. Then use Stream, at the top right of the window.")
-            .settingsNote()
+        if broadcast.isStreamOn { Text("Stop the stream to make changes.").settingsNote() }
     }
+}
+
+/// One destination: on/off, name, platform, server and key.
+private struct DestinationEditor: View {
+    @Binding var destination: StreamDestination
+    var session: StreamSession?
+    var onRemove: () -> Void
+    @State private var isKeyVisible = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Toggle(isOn: $destination.isEnabled) { EmptyView() }
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                    .accessibilityLabel("Stream to \(destination.name)")
+                TextField("Name", text: $destination.name)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 180)
+                Picker("Platform", selection: $destination.platform) {
+                    ForEach(StreamPlatform.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .frame(width: 250)
+                .onChange(of: destination.platform) { old, platform in
+                    destination.serverURL = platform.defaultServerURL
+                    if destination.name == old.shortName { destination.name = platform.shortName }
+                }
+                Spacer()
+                Button("Remove", role: .destructive, action: onRemove)
+                    .buttonStyle(.themed)
+            }
+            HStack(spacing: 10) {
+                TextField("rtmp://, rtmps:// or srt://", text: $destination.serverURL)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 300)
+                Group {
+                    if isKeyVisible {
+                        TextField(keyPrompt, text: $destination.streamKey)
+                    } else {
+                        SecureField(keyPrompt, text: $destination.streamKey)
+                    }
+                }
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 240)
+                Button(action: { isKeyVisible.toggle() }) {
+                    Image(systemName: isKeyVisible ? "eye.slash" : "eye")
+                }
+                .help(isKeyVisible ? "Hide key" : "Show key")
+                .accessibilityLabel(isKeyVisible ? "Hide stream key" : "Show stream key")
+            }
+            if let session, session.state != .idle {
+                Text(session.statusText).settingsNote()
+            } else if destination.isEnabled, let problem = destination.problem {
+                Text(problem).settingsNote()
+            } else {
+                Text(destination.protocolKind == .srt ? "Include the stream ID and passphrase in the address."
+                     : "Keep your stream key private.").settingsNote()
+            }
+        }
+        .padding(12)
+    }
+
+    private var keyPrompt: String { destination.protocolKind == .srt ? "Not needed for SRT" : "Stream key" }
 }
 
 // MARK: - Recording
@@ -767,10 +839,9 @@ private struct RecordingSettings: View {
     }
 
     var body: some View {
-        SettingsGroup(title: "Folder",
-                      footnote: "Recordings are saved as QuickTime movies named with the date and time.") {
-            SettingsRow(label: "Save recordings to",
-                        detail: broadcast.recordingFolder?.path ?? "Not set. You'll be asked when you first record.") {
+        SettingsGroup(title: "Folder") {
+            SettingsRow(label: "Save to",
+                        detail: broadcast.recordingFolder?.path ?? "No folder selected") {
                 Button("Choose…") { broadcast.chooseRecordingFolder() }
                     .disabled(broadcast.isRecording)
             }
@@ -812,7 +883,7 @@ private struct LiveScreenRow: View {
             .background(RoundedRectangle(cornerRadius: 6).fill(Console.red))
             .accessibilityElement(children: .combine)
         case .disconnected(let name):
-            SettingsWarning(text: "\(name) is disconnected, so nothing is showing. It comes back by itself when you plug it in.")
+            SettingsWarning(text: "\(name) disconnected. Resumes when reconnected.")
         }
     }
 }
@@ -823,11 +894,11 @@ private struct DisplaySettings: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        SettingsGroup(title: "Projector", footnote: routing.fohSource.shortDescription) {
+        SettingsGroup(title: "Projector") {
             if routing.isFOHFullscreenActive { LiveScreenRow(output: routing.fohOutput, verb: "Projecting") }
             screenPicker(selection: $routing.selectedFOHScreenIndex)
-            SettingsRow(label: "Show") {
-                Picker("Show", selection: $routing.fohSource) {
+            SettingsRow(label: "Content") {
+                Picker("Content", selection: $routing.fohSource) {
                     ForEach(FOHSourceType.allCases) { Text($0.title).tag($0) }
                 }
                 .labelsHidden()
@@ -837,15 +908,14 @@ private struct DisplaySettings: View {
                 Button(routing.isFOHFullscreenActive ? "Stop Projecting" : "Project Full Screen") {
                     routing.toggleFOHFullscreen(appState: appState)
                 }
-                .buttonStyle(.themed(routing.isFOHFullscreenActive ? .live : .selected))
+                .buttonStyle(.themed(routing.isFOHFullscreenActive ? .live : .primary))
                 Button("Open in a Window") { openWindow(id: "foh-window") }
             }
         }
 
-        SettingsGroup(title: "Stage display",
-                      footnote: "A confidence monitor for the stage: current and next slide, clock, timer and alerts.") {
-            SettingsRow(label: "Use a stage display", detail: "Adds the Stage tab and stage output.") {
-                Toggle("Use a stage display", isOn: $appState.isStageDisplayEnabled).toggleStyle(.switch).labelsHidden()
+        SettingsGroup(title: "Stage Display") {
+            SettingsRow(label: "Enable stage display") {
+                Toggle("Enable stage display", isOn: $appState.isStageDisplayEnabled).toggleStyle(.switch).labelsHidden()
             }
             if appState.isStageDisplayEnabled {
                 if routing.isStageFullscreenActive { LiveScreenRow(output: routing.stageOutput, verb: "Showing") }
@@ -854,7 +924,7 @@ private struct DisplaySettings: View {
                     Button(routing.isStageFullscreenActive ? "Stop Stage Display" : "Show Full Screen") {
                         routing.toggleStageFullscreen(appState: appState)
                     }
-                    .buttonStyle(.themed(routing.isStageFullscreenActive ? .live : .selected))
+                    .buttonStyle(.themed(routing.isStageFullscreenActive ? .live : .primary))
                     Button("Open in a Window") { openWindow(id: "stage-window") }
                 }
             }
@@ -872,9 +942,89 @@ private struct DisplaySettings: View {
                 Button(action: { routing.refreshScreens() }) {
                     Image(systemName: "arrow.clockwise")
                 }
-                .help("Look for newly connected screens")
-                .accessibilityLabel("Look for newly connected screens")
+                .help("Refresh screens")
+                .accessibilityLabel("Refresh screens")
             }
+        }
+    }
+}
+
+/// Bibles beyond the 11 bundled ones: files the church owns, or API.Bible with its own key.
+private struct BibleSettings: View {
+    @ObservedObject var online: OnlineBibles
+    @State private var installed = BibleLibrary.shared.translations
+
+    var body: some View {
+        SettingsGroup(title: "Bibles", footnote: "Only add Bibles your church is licensed to use.") {
+            ForEach(installed, id: \.code) { bible in
+                SettingsRow(label: "\(bible.code)  \(bible.name)", detail: bible.kind == "online" ? "API.Bible" : "Imported") {
+                    Button("Remove") { BibleLibrary.shared.remove(code: bible.code); installed = BibleLibrary.shared.translations }
+                }
+            }
+            SettingsRow(label: "Bible file", detail: "Zefania XML or OSIS") {
+                Button("Import Bible…") { BibleLibrary.shared.importWithPanel(); installed = BibleLibrary.shared.translations }
+            }
+            SettingsRow(label: "API.Bible key", detail: "Get a key at api.bible") {
+                HStack {
+                    SecureField("Key", text: $online.apiKey).textFieldStyle(.roundedBorder).frame(width: 220)
+                    Button("Show Bibles") { online.loadAvailable() }
+                        .disabled(online.apiKey.trimmingCharacters(in: .whitespaces).isEmpty || online.isBusy)
+                }
+            }
+            if let problem = online.problem {
+                Text(problem).settingsNote().padding(.horizontal, 12).padding(.bottom, 10)
+            }
+            if !online.available.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(online.available) { bible in
+                            HStack {
+                                Text("\(bible.abbreviation)  \(bible.name)").lineLimit(1)
+                                Text(bible.language).settingsNote()
+                                Spacer()
+                                Button("Add") { online.add(bible); installed = BibleLibrary.shared.translations }
+                                    .disabled(installed.contains { $0.code == bible.abbreviation.uppercased() })
+                            }
+                        }
+                    }
+                    .padding(12)
+                }
+                .frame(maxHeight: 220)
+            }
+        }
+    }
+}
+
+/// Tells the operator about new versions. Nothing installs by itself.
+private struct UpdateSettings: View {
+    @ObservedObject var updates: UpdateChecker
+
+    var body: some View {
+        SettingsGroup(title: "Updates") {
+            SettingsRow(label: "Version", detail: status) {
+                switch updates.status {
+                case .available(let release):
+                    Button("Download \(release.version)") { updates.download(release) }
+                        .buttonStyle(.themed(.primary))
+                default:
+                    Button("Check Now") { Task { await updates.check() } }
+                        .disabled(updates.status == .checking || updates.currentVersion == nil)
+                }
+            }
+            SettingsRow(label: "Check for updates automatically") {
+                Toggle("Check for updates automatically", isOn: $updates.checksAutomatically).toggleStyle(.switch).labelsHidden()
+            }
+        }
+    }
+
+    private var status: String {
+        let version = updates.currentVersion ?? "Development build"
+        switch updates.status {
+        case .idle: return version
+        case .checking: return "\(version) · Checking…"
+        case .upToDate: return "\(version) · Up to date"
+        case .available(let release): return "\(version) · \(release.version) available"
+        case .failed(let problem): return "\(version) · \(problem)"
         }
     }
 }

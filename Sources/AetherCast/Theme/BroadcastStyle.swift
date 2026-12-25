@@ -86,7 +86,8 @@ public struct BroadcastActionButtonStyle: ButtonStyle {
 /// The app's normal push button. Use this instead of `.bordered`: in the active window
 /// macOS draws that style's text in the app's tint, a dark grey that can't be read.
 struct ThemedButtonStyle: ButtonStyle {
-    enum Kind { case normal, selected, live }
+    /// One meaning each: `primary` is the main action, `selected` is a quiet brass "on", `live` is on air.
+    enum Kind { case normal, primary, selected, live }
     var kind: Kind = .normal
 
     func makeBody(configuration: Configuration) -> some View {
@@ -111,7 +112,8 @@ struct ThemedButtonStyle: ButtonStyle {
         private var fill: Color {
             switch kind {
             case .live: return Console.red
-            case .selected: return BroadcastColors.brass
+            case .primary: return BroadcastColors.primaryActionBg.opacity(isHovered && isEnabled ? 0.88 : 1)
+            case .selected: return BroadcastColors.brassSoft
             case .normal: return isHovered && isEnabled ? BroadcastColors.cardHover : BroadcastColors.cardBg
             }
         }
@@ -119,21 +121,23 @@ struct ThemedButtonStyle: ButtonStyle {
         private var text: Color {
             switch kind {
             case .live: return .white
-            case .selected: return Console.legend(on: BroadcastColors.brass)
+            case .primary: return BroadcastColors.primaryActionFg
+            case .selected: return BroadcastColors.brass
             case .normal: return BroadcastColors.textPrimary
             }
         }
 
         var body: some View {
             configuration.label
-                .font(.system(size: controlSize == .small ? 12 : 13, weight: .medium))
+                .font(.system(size: controlSize == .small ? 12 : 13, weight: kind == .primary ? .semibold : .medium))
                 .lineLimit(1)
                 .foregroundStyle(text)
                 .padding(.horizontal, controlSize == .small ? 10 : 13)
                 .frame(height: height) // fixed: a minimum would stretch whatever is beside it
                 .background(Capsule().fill(fill))
+                .overlay(Capsule().strokeBorder(kind == .selected ? BroadcastColors.brass.opacity(0.65) : .clear).allowsHitTesting(false))
                 .overlay(Capsule().fill(Color.black.opacity(configuration.isPressed ? 0.2 : 0)).allowsHitTesting(false))
-                .opacity(isEnabled ? 1 : 0.5)
+                .opacity(isEnabled ? 1 : 0.6)
                 .contentShape(Capsule())
                 .onHover { isHovered = $0 }
         }

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import CoreImage
 
 /// Where a graphic sits on the Program frame.
 public enum GraphicPosition: String, Codable, CaseIterable, Sendable {
@@ -27,6 +28,17 @@ public struct Graphic: Identifiable, Codable, Hashable, Sendable {
         case lowerThird(title: String, subtitle: String)
         /// A PNG (transparency kept) or other image file.
         case image(URL)
+        /// A QR code people can scan from their seats or at home: giving, connect card, notes.
+        case qr(link: String, caption: String)
+    }
+
+    /// For the list and the editor.
+    public var symbol: String {
+        switch kind {
+        case .lowerThird: return "rectangle.bottomthird.inset.filled"
+        case .image: return "photo"
+        case .qr: return "qrcode"
+        }
     }
     
     public var id: UUID
@@ -60,6 +72,10 @@ public struct Graphic: Identifiable, Codable, Hashable, Sendable {
                 position: .bottomLeft, size: 1, autoOffSeconds: 8)
     }
     
+    public static func newQR() -> Graphic {
+        Graphic(name: "Giving QR", kind: .qr(link: "", caption: "Scan to give"), position: .bottomRight, size: 0.16)
+    }
+
     public static func newImage(_ url: URL) -> Graphic {
         Graphic(name: url.deletingPathExtension().lastPathComponent, kind: .image(url), position: .topRight, size: 0.12, opacity: 0.9)
     }
@@ -123,6 +139,53 @@ struct GraphicView: View {
                     .scaledToFit()
                     .frame(width: frame.width * graphic.size)
             }
+        case .qr(let link, let caption):
+            if let code = QRCode.image(link) {
+                let side = frame.width * graphic.size
+                VStack(spacing: side * 0.05) {
+                    Image(decorative: code, scale: 1)
+                        .interpolation(.none)
+                        .resizable()
+                        .frame(width: side, height: side)
+                    if !caption.isEmpty {
+                        Text(caption)
+                            .font(.system(size: max(10, side * 0.11), weight: .semibold))
+                            .foregroundColor(.black)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                    }
+                }
+                .padding(side * 0.07)
+                .frame(width: side * 1.14)
+                .background(Color.white)
+                .clipShape(RoundedRectangle(cornerRadius: side * 0.04))
+            }
         }
+    }
+}
+
+/// QR codes, made on this Mac. White modules around a dark code, with the quiet zone
+/// handled by the white card the graphic sits on.
+public enum QRCode {
+    nonisolated(unsafe) private static var cache: [String: CGImage] = [:]
+    private static let lock = NSLock()
+
+    /// nil when the text is empty or too long for a QR code.
+    public static func image(_ text: String) -> CGImage? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        if let hit = lock.withLock({ cache[text] }) { return hit }
+        guard let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
+        filter.setValue(Data(text.utf8), forKey: "inputMessage")
+        // M: survives a little blur or glare on a projected screen.
+        filter.setValue("M", forKey: "inputCorrectionLevel")
+        guard let output = filter.outputImage else { return nil }
+        // Removes the generator's own margin, then scales each module to a crisp 16-pixel block
+        // so the edges stay sharp however the graphic is sized.
+        let cropped = output.cropped(to: output.extent.insetBy(dx: 1, dy: 1))
+        let scaled = cropped.samplingNearest().transformed(by: CGAffineTransform(scaleX: 16, y: 16))
+        guard let image = CIContext().createCGImage(scaled, from: scaled.extent) else { return nil }
+        lock.withLock { cache[text] = image }
+        return image
     }
 }

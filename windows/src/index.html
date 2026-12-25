@@ -48,31 +48,30 @@
              Songs & Files are built by settings-ui.js. Remote Control keeps its markup for link-ui.js. -->
         <div data-section="remote" hidden>
           <h1>Remote Control</h1>
-          <p class="sum">Phones, Bitfocus Companion and other AetherCast desks on this network.</p>
           <div class="sgroup" id="linkCard">
-            <h2>Phone remote</h2>
+            <h2>Remote Access</h2>
             <div class="box">
-              <div class="srow"><div class="lbl"><b>Let phones and other desks connect</b><span>Anyone on this network with the PIN can change slides, the switcher and the stage timer.</span></div><input type="checkbox" class="switch" id="lkEnabled"></div>
-              <div class="srow"><div class="lbl"><b>Desk name</b></div><input id="lkName" placeholder="Booth PC" maxlength="40"></div>
+              <div class="srow"><div class="lbl"><b>Enable remote access</b></div><input type="checkbox" class="switch" id="lkEnabled"></div>
+              <div class="srow"><div class="lbl"><b>Name</b></div><input id="lkName" placeholder="Booth PC" maxlength="40"></div>
               <div class="srow"><div class="lbl"><b>Port</b></div><input id="lkPort" type="number" min="1024" max="65535" value="7420"></div>
-              <div class="srow"><div class="lbl"><b>PIN</b></div><div class="ctl"><input id="lkPin" maxlength="8" spellcheck="false" inputmode="numeric" style="min-width:120px"><button class="btn" id="lkNewPin">New PIN</button></div></div>
+              <div class="srow"><div class="lbl"><b>PIN</b><span>Required to connect.</span></div><div class="ctl"><input id="lkPin" maxlength="8" spellcheck="false" inputmode="numeric" style="min-width:120px"><button class="btn" id="lkNewPin">New PIN</button></div></div>
+              <div class="srow"><div class="lbl"><b>Paired devices</b><span id="lkPairedCount"></span></div><button class="btn" id="lkForget">Remove All</button></div>
               <div class="lk-remote" id="lkRemote" hidden>
                 <div class="lk-qr" id="lkQr" aria-label="QR code for the phone remote"></div>
                 <div class="lk-urls">
-                  <p>Scan with a phone on the same Wi-Fi, or open:</p>
+                  <p>Scan or open on the same network:</p>
                   <ul id="lkUrls"></ul>
-                  <p class="hint">Companion and Stream Deck use the same address.</p>
                 </div>
               </div>
             </div>
             <p class="foot-note" id="lkStatus"></p>
           </div>
           <div class="sgroup">
-            <h2>Follow another desk</h2>
+            <h2>Follow Another Computer</h2>
             <div class="box">
-              <div class="srow"><div class="lbl"><b>Linked desks run one show</b><span>This computer shows the lead desk's live slide on its own projector, stream and stage display. Its slide keys move the lead. Video and sound stay separate.</span></div><button class="btn" id="lkFind">Find Desks</button></div>
+              <div class="srow"><div class="lbl"><b>Find a computer</b><span>Mirrors the lead computer’s live slides. Slide keys control the lead.</span></div><button class="btn" id="lkFind">Search Network</button></div>
               <ul class="lk-peers" id="lkPeers"></ul>
-              <div class="srow"><div class="lbl"><b>Lead desk address and PIN</b></div><div class="ctl"><input id="lkUrl" placeholder="http://192.168.1.20:7420" spellcheck="false"><input id="lkLeadPin" placeholder="PIN" maxlength="8" style="min-width:70px;width:70px"><button class="btn prominent" id="lkFollow">Follow</button></div></div>
+              <div class="srow"><div class="lbl"><b>Address and PIN</b></div><div class="ctl"><input id="lkUrl" placeholder="http://192.168.1.20:7420" spellcheck="false"><input id="lkLeadPin" placeholder="PIN" maxlength="8" style="min-width:70px;width:70px"><button class="btn prominent" id="lkFollow">Follow</button></div></div>
               <div class="srow" id="lkFollowActions" hidden><div class="lbl"></div><div class="ctl"><button class="btn" id="lkCopyService">Copy Service from Lead</button><button class="btn danger" id="lkStop">Stop Following</button></div></div>
             </div>
             <p class="foot-note" id="lkFollowStatus"></p>

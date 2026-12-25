@@ -203,7 +203,8 @@ public final class AudioMixerEngine: ObservableObject {
     public static let slideVideoChannel = AudioChannelSource.videoInput(UUID(uuidString: "5A1DE000-0000-4000-8000-00000000F00D")!)
     
     /// Routes a slide video's soundtrack to the shared "Slide videos" channel.
-    public func attachSlideVideoAudio(item: AVPlayerItem) {
+    @discardableResult
+    public func attachSlideVideoAudio(item: AVPlayerItem) -> UUID {
         if !channels.contains(where: { $0.source == Self.slideVideoChannel }) {
             channels.append(AudioChannel(source: Self.slideVideoChannel, name: "Slide videos", sourceName: "Presentation", volume: 0.85))
         }
@@ -213,6 +214,12 @@ public final class AudioMixerEngine: ObservableObject {
             guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first else { return }
             core.attachTap(inputID: key, item: item, track: track, channel: Self.slideVideoChannel)
         }
+        return key
+    }
+
+    /// Disconnects a slide video that's no longer in the service.
+    public func detachSlideVideoAudio(key: UUID) {
+        core.removeVideoSource(key)
     }
     
     // MARK: Switching
@@ -245,7 +252,34 @@ public final class AudioMixerEngine: ObservableObject {
     private func applyChannelSettings() {
         for channel in channels {
             core.setChannel(channel.source, volume: isAudible(channel) ? Float(channel.volume) : 0, pan: Float(channel.pan))
+            core.setProcessing(channel.source, processing(for: channel.source))
         }
+    }
+
+    // MARK: Tone and level
+
+    /// Saved per source (microphone or video), so it comes back next time.
+    @Published public private(set) var processingSettings: [String: ChannelProcessing] = {
+        guard let data = UserDefaults.standard.data(forKey: "audio.processing"),
+              let saved = try? JSONDecoder().decode([String: ChannelProcessing].self, from: data) else { return [:] }
+        return saved
+    }()
+
+    static func key(_ source: AudioChannelSource) -> String {
+        switch source {
+        case .device(let uid): return "device:\(uid)"
+        case .videoInput(let id): return "video:\(id.uuidString)"
+        }
+    }
+
+    public func processing(for source: AudioChannelSource) -> ChannelProcessing {
+        processingSettings[Self.key(source)] ?? .off
+    }
+
+    public func setProcessing(_ settings: ChannelProcessing, for source: AudioChannelSource) {
+        processingSettings[Self.key(source)] = settings
+        if let data = try? JSONEncoder().encode(processingSettings) { UserDefaults.standard.set(data, forKey: "audio.processing") }
+        core.setProcessing(source, settings)
     }
 
     // MARK: Meters
@@ -432,6 +466,22 @@ final class AudioCore: @unchecked Sendable {
         engine.mainMixerNode.outputVolume = on ? 1 : 0
     }
     
+    private var processors: [AudioChannelSource: ChannelProcessor] = [:]
+    private var pendingProcessing: [AudioChannelSource: ChannelProcessing] = [:]
+
+    func setProcessing(_ source: AudioChannelSource, _ settings: ChannelProcessing) {
+        lock.lock()
+        pendingProcessing[source] = settings
+        let processor = processors[source]
+        lock.unlock()
+        processor?.apply(settings)
+    }
+
+    private func detachProcessor(_ source: AudioChannelSource) {
+        lock.lock(); let processor = processors.removeValue(forKey: source); lock.unlock()
+        processor?.detach(from: engine)
+    }
+
     func setChannel(_ source: AudioChannelSource, volume: Float, pan: Float) {
         lock.lock()
         pendingSettings[source] = (volume, pan)
@@ -446,7 +496,14 @@ final class AudioCore: @unchecked Sendable {
         let mixer = AVAudioMixerNode()
         engine.attach(mixer)
         engine.connect(input, to: mixer, format: inputFormat)
-        engine.connect(mixer, to: programMixer, format: format)
+        // Tone and level sit between the channel and the mix.
+        let processor = ChannelProcessor()
+        processor.attach(to: engine)
+        processor.connect(mixer, to: programMixer, in: engine, format: format)
+        lock.lock()
+        processors[source] = processor
+        if let settings = pendingProcessing[source] { processor.apply(settings) }
+        lock.unlock()
         mixer.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
             guard let self else { return }
             let peak = Self.peak(buffer)
@@ -507,6 +564,7 @@ final class AudioCore: @unchecked Sendable {
             mixer.removeTap(onBus: 0)
             engine.detach(mixer)
         }
+        detachProcessor(source)
     }
 
     /// Removes NDI sources that are no longer inputs. The audio device is managed separately.
@@ -595,6 +653,14 @@ final class AudioCore: @unchecked Sendable {
         return Set(videoNodes.keys.filter { key in channelMixers[.videoInput(key)] == nil })
     }
     
+    func removeVideoSource(_ id: UUID) {
+        lock.lock()
+        let node = videoNodes.removeValue(forKey: id)
+        videoRings[id] = nil
+        lock.unlock()
+        if let node { engine.detach(node) }
+    }
+
     func removeVideoSources(except keep: Set<UUID>) {
         lock.lock()
         let removed = videoNodes.filter { !keep.contains($0.key) }
@@ -605,6 +671,7 @@ final class AudioCore: @unchecked Sendable {
         lock.unlock()
         for node in removed.values { engine.detach(node) }
         for mixer in mixers { engine.detach(mixer) }
+        for id in removed.keys { detachProcessor(.videoInput(id)) }
     }
     
     // MARK: Meters

@@ -122,10 +122,25 @@ public final class OutputRoutingManager: ObservableObject {
             stageOutput = .off
         } else if let screen = screen(at: selectedStageScreenIndex) {
             let output = FullscreenOutput(screen: screen,
-                                          content: StageDisplayView(appState: appState).background(OutputColors.background))
+                                          content: StageDisplayView(appState: appState, isOutput: true).background(OutputColors.background))
             stage = output
             stageOutput = output.followScreen()
         }
+    }
+
+    /// Opens the outputs that were on, each on the screen it was on. Returns any it couldn't,
+    /// rather than covering the operator's screen with them.
+    func reopen(projector: String?, stage stageName: String?, appState: AppState) -> [String] {
+        refreshScreens()
+        func index(_ name: String) -> Int? { ScreenMatch.index(id: nil, name: name, in: screens.map { (id: nil, name: $0.name) }) }
+        var missing: [String] = []
+        if let projector, foh == nil {
+            if let i = index(projector) { selectedFOHScreenIndex = i; toggleFOHFullscreen(appState: appState) } else { missing.append("the projector") }
+        }
+        if let stageName, stage == nil {
+            if let i = index(stageName) { selectedStageScreenIndex = i; toggleStageFullscreen(appState: appState) } else { missing.append("the stage display") }
+        }
+        return missing
     }
 
     private func screen(at index: Int) -> NSScreen? {
@@ -148,6 +163,14 @@ public enum ScreenOutputState: Equatable, Sendable {
     case showing(String)
     /// Turned on, but this screen is unplugged. It comes back when the screen does.
     case disconnected(String)
+
+    /// The screen it's meant to be on, plugged in or not.
+    var screenName: String? {
+        switch self {
+        case .off: return nil
+        case .showing(let name), .disconnected(let name): return name
+        }
+    }
 
     public var isShowing: Bool { if case .showing = self { return true } else { return false } }
 }
