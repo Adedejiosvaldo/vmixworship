@@ -995,6 +995,16 @@ struct AetherCastTests {
         #expect(state.fusion.cuedItem?.title == "Proverbs 3:5-7,9")
         #expect(state.fusion.cuedItem?.slides.map(\.title) == ["Proverbs 3:5", "Proverbs 3:6", "Proverbs 3:7", "Proverbs 3:9"])
         #expect(state.fusion.cuedSlideIndex == 0)
+
+        // The preacher names a verse: the box and Preview go there, with nothing on the screen.
+        let follower = VerseFollower.shared
+        #expect(follower.pane != nil)
+        let live = state.fusion.activeItem?.id
+        follower.pane?.open(HeardPassage(book: "Revelation", chapter: 2, startVerse: 5, source: .reference))
+        try await settle()
+        #expect(field.stringValue == "Revelation 2:5")
+        #expect(state.fusion.cuedItem?.title.contains("Revelation 2") == true && state.fusion.cuedSlideIndex == 4)
+        #expect(state.fusion.activeItem?.id == live)
     }
 
     @Test("Removing an input asks first whenever the audience can see it")

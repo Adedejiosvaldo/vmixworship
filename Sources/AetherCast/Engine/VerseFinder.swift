@@ -98,11 +98,21 @@ final class SpeechListener: NSObject, AVCaptureAudioDataOutputSampleBufferDelega
     }
 }
 
-/// Listens to the preacher and suggests the passages they mention. A suggestion only ever
-/// goes to Preview, and only when the operator clicks it.
+/// Listens to the preacher and finds the passages they mention. What happens to one is up to
+/// `mode`; `VerseFollower` does it.
 @MainActor
 public final class VerseFinder: ObservableObject {
     public static let shared = VerseFinder()
+
+    /// What to do with a passage as it's mentioned.
+    public enum Mode: String, CaseIterable, Sendable {
+        /// Only list it.
+        case suggest = "Suggest"
+        /// Go to it in the Bible, cued in Preview.
+        case preview = "Preview"
+        /// The same, and put spoken references on the screen.
+        case live = "Live"
+    }
 
     public struct Suggestion: Identifiable, Equatable {
         public let id = UUID()
@@ -111,7 +121,16 @@ public final class VerseFinder: ObservableObject {
         public let time: Date
     }
 
-    @Published public private(set) var isListening = false
+    @Published public internal(set) var isListening = false
+    /// Listening for verses, not only for captions.
+    @Published public internal(set) var isFollowing = false
+    @Published public var mode: Mode = .preview { didSet { UserDefaults.standard.set(mode.rawValue, forKey: "verseFinder.mode") } }
+    /// The passage being talked about now.
+    @Published public private(set) var latest: HeardPassage?
+    private var latestAt = Date.distantPast
+    /// "Read that in the ASV": called with the translation's code, once each time it's said.
+    var onTranslation: ((String) -> Void)?
+    private var translationHeard: String?
     @Published public private(set) var problem: String?
     /// Newest first.
     @Published public private(set) var suggestions: [Suggestion] = []
@@ -127,6 +146,8 @@ public final class VerseFinder: ObservableObject {
     /// Captions clear this long after the last words.
     static let captionHold: TimeInterval = 4
     static let maxSuggestions = 6
+    /// "Verse 10" on its own belongs to the last passage for this long.
+    static let contextWindow: TimeInterval = 20 * 60
 
     private let parser: SpokenReferenceParser
     private var quoteIndex: VerseQuoteIndex?
@@ -146,14 +167,18 @@ public final class VerseFinder: ObservableObject {
         self.quoteIndex = quoteIndex
         microphoneUID = UserDefaults.standard.string(forKey: "verseFinder.mic")
         recognisesQuotes = UserDefaults.standard.object(forKey: "verseFinder.quotes") as? Bool ?? true
+        mode = UserDefaults.standard.string(forKey: "verseFinder.mode").flatMap(Mode.init) ?? .preview
         listener.onText = { [weak self] text in Task { @MainActor in self?.heard(text) } }
-        listener.onProblem = { [weak self] problem in Task { @MainActor in self?.problem = problem; self?.isListening = false } }
+        listener.onProblem = { [weak self] problem in Task { @MainActor in self?.problem = problem; self?.isListening = false; self?.isFollowing = false } }
     }
 
     // MARK: Listening
 
     public func toggleListening() {
-        isListening ? stopListening() : startListening()
+        if isListening, isFollowing { return stopListening() }
+        latest = nil
+        isFollowing = true
+        if !isListening { startListening() } // it may be on already, for captions
     }
 
     public func startListening() {
@@ -162,6 +187,7 @@ public final class VerseFinder: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 guard status == .authorized else {
+                    self.isFollowing = false
                     self.problem = "Speech recognition is off for AetherCast. Turn it on in System Settings → Privacy & Security → Speech Recognition."
                     return
                 }
@@ -176,6 +202,7 @@ public final class VerseFinder: ObservableObject {
     public func stopListening() {
         listener.stop()
         isListening = false
+        isFollowing = false
         caption = ""
     }
 
@@ -198,15 +225,36 @@ public final class VerseFinder: ObservableObject {
 
         // Only the latest words: earlier ones were looked at already.
         let recent = words.suffix(24).joined(separator: " ")
-        if let passage = parser.references(in: recent).last {
+        let context = now().timeIntervalSince(latestAt) < Self.contextWindow ? latest : nil
+        if let passage = parser.references(in: words.suffix(28).joined(separator: " "), after: context, skipping: words.count > 28 ? 4 : 0).last {
             suggest(passage, heard: recent)
         } else if recognisesQuotes, let passage = quoteIndex?.match(words.suffix(30).joined(separator: " ")) {
             suggest(passage, heard: recent)
         }
         updateCaption(words)
+
+        let code = SpokenReferenceParser.translation(in: words.suffix(12).joined(separator: " "),
+                                                     of: BibleTranslation.allCases.map { ($0.code, $0.fullName) })
+        if code != translationHeard {
+            translationHeard = code
+            if let code { onTranslation?(code) }
+        }
+    }
+
+    /// Going back to an earlier passage counts, though it isn't suggested again.
+    private func note(_ passage: HeardPassage) {
+        latestAt = now()
+        if let latest {
+            // "John chapter 3" while on John 3:16 doesn't lose the verse.
+            if passage.startVerse == nil, latest.book == passage.book, latest.chapter == passage.chapter { return }
+            // The reference said after its words is surer than the words were.
+            if latest.citation == passage.citation, latest.source == .reference || passage.source == .quote { return }
+        }
+        latest = passage
     }
 
     private func suggest(_ passage: HeardPassage, heard: String) {
+        note(passage)
         let time = now()
         // A partial "John 3" becomes "John 3:16" a moment later: replace rather than add.
         if let latest = suggestions.first, time.timeIntervalSince(latest.time) < 6, latest.passage.book == passage.book,

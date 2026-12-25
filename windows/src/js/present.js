@@ -13,7 +13,9 @@ import { importDeck } from './deck-import.js';
 import { onlineResults, songFromOnline } from './song-sources.js';
 import { loadSongUse, recordSongUse } from './song-use.js';
 import { fontSelect } from './fonts.js';
+import { listening, onListening, translationHeard } from './listen.js';
 import { listenBar } from './listen-ui.js';
+import { mayGoLive } from './verse-finder.js';
 import { importVideo, saveMedia } from './media.js';
 import { ARTWORKS, artwork, artworkInfo, artworkStyle, newVersion } from './artwork.js';
 import { notice, notify, pres, pushPres, saveSettings, settings } from './store.js';
@@ -275,10 +277,13 @@ function nextSlideInfo() {
 
 /** Return on the Presentation page: whatever is in Preview goes live. */
 export function takeCued() {
+  if (cued) takeItem(cued.item, cued.index);
+}
+
+function takeItem(item, index) {
   if (slideForwarder) return;
-  if (!cued) return;
-  const lowerThird = cued.item.kind === 'scripture' && settings.scriptureSendMode === 'lowerThird';
-  selectSlide(cued.item, cued.index);
+  const lowerThird = item.kind === 'scripture' && settings.scriptureSendMode === 'lowerThird';
+  selectSlide(item, index);
   if (lowerThird) {
     if (programIsSlides()) returnToVideo(true);
     else setLowerThird(true);
@@ -786,6 +791,7 @@ function buildDock() {
 
 function showDock(tab, focus = false) {
   dockTab = tab;
+  if (tab === 'bible') openMissed();
   $('dockSeg')?.sync(tab);
   renderDock();
   if (focus) setTimeout(() => (tab === 'bible' ? $('refBox') : $('songFind'))?.focus(), 0);
@@ -807,7 +813,7 @@ function bibleDock(body) {
   const bar = el('div', 'inbar');
   const row1 = el('div', 'row');
   const trans = el('button', 'trans-btn', [translation, icon('chevDown', 'chev')]);
-  const choose = (code, label) => ({ label, checked: code === translation, action: () => { translation = code; loadChapter(); if (bible.find) runFind(bible.find); } });
+  const choose = (code, label) => ({ label, checked: code === translation, action: () => { translation = code; lastChose = Date.now(); loadChapter(); if (bible.find) runFind(bible.find); } });
   trans.addEventListener('click', () => popMenu(trans, [
     ...translations.map((t) => choose(t, t)),
     ...(addedBibles().length ? ['-', ...addedBibles().map((b) => choose(b.code, `${b.code}  ${b.name}`))] : []),
@@ -820,7 +826,7 @@ function bibleDock(body) {
   ref.spellcheck = false;
   ref.value = bible.verses.length ? currentCitation() : '';
   ref.addEventListener('keydown', onRefKey);
-  ref.addEventListener('input', () => onRefInput(ref.value));
+  ref.addEventListener('input', () => { lastTyped = Date.now(); onRefInput(ref.value); });
   const browse = el('button', 'plain-btn', 'Browse');
   browse.addEventListener('click', () => popMenu(browse, [
     { heading: 'Old Testament' },
@@ -842,6 +848,7 @@ function bibleDock(body) {
   const reset = () => { fin.value = ''; clear.hidden = true; runFind(''); };
   clear.addEventListener('click', () => { reset(); fin.focus(); });
   fin.addEventListener('input', () => {
+    lastTyped = Date.now();
     clear.hidden = !fin.value;
     clearTimeout(findTimer);
     findTimer = setTimeout(() => runFind(fin.value), 160);
@@ -967,6 +974,7 @@ function selectedVerses() {
 }
 
 function selectVerse(n, e) {
+  lastChose = Date.now();
   if (e.shiftKey && bible.anchor != null) {
     const [a, b] = [Math.min(bible.anchor, n), Math.max(bible.anchor, n)];
     bible.sel = new Set(bible.verses.filter((v) => v.verse >= a && v.verse <= b).map((v) => v.verse));
@@ -1007,13 +1015,82 @@ async function fetchChapter() {
   return true;
 }
 
-/** A passage the preacher mentioned, into Preview: a verse with its chapter, or just the range. */
-function cueHeard({ book, chapter, start, end }) {
+/** Goes to a passage the preacher mentioned, cued in Preview: a verse with its chapter, or just the range. */
+async function cueHeard({ book, chapter, start, end }) {
+  const typing = document.activeElement === $('refBox');
   leaveFind();
   Object.assign(bible, { book, chapter });
   const first = start || 1;
-  loadChapter(Array.from({ length: (end || first) - first + 1 }, (_, i) => first + i));
+  await loadChapter(Array.from({ length: (end || first) - first + 1 }, (_, i) => first + i));
+  if (typing) $('refBox')?.select(); // the box was redrawn; the next thing typed replaces the reference
 }
+
+// ---- Following the preacher (the Mac's VerseFollower.swift). It never interrupts the
+// operator, and never lifts Blackout, Hide Text or the logo.
+
+/** How long the operator must have stopped typing. */
+const TYPING_PAUSE = 3000;
+/** A passage must stay the same this long before it goes live: "John 3" is often on its way to "John 3:16". */
+const SETTLE = 1200;
+/** A passage that couldn't go live by then is old news. */
+const TOO_LATE = 8000;
+let lastTyped = 0; // in the reference or search box
+let lastChose = 0; // a verse or translation
+let followed = null; // the finder's passage acted on last
+let sentLive = null; // what this put on the screen last
+let ticket = 0;
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const following = () => listening.on && listening.verses && settings.listenMode !== 'suggest';
+
+onListening(() => {
+  const latest = listening.on && listening.verses ? listening.finder?.latest || null : null;
+  if (latest === followed) return;
+  followed = latest;
+  sentLive = null;
+  ticket++;
+  if (latest && following()) follow(latest);
+});
+
+async function follow(passage) {
+  const mine = ticket;
+  const heard = Date.now();
+  const onScreen = live?.item;
+  while (dockTab === 'bible' && Date.now() - lastTyped < TYPING_PAUSE) await pause(100);
+  if (mine !== ticket || !following()) return;
+  if (dockTab === 'bible') cueHeard(passage);
+  await goLive(passage, mine, heard, onScreen);
+}
+
+async function goLive(passage, mine, heard, onScreen) {
+  if (settings.listenMode !== 'live' || !mayGoLive(passage)) return;
+  const opened = Date.now();
+  const code = translation;
+  const [{ verses }] = await Promise.all([readChapter(code, passage.book, passage.chapter), pause(SETTLE)]);
+  // Anything the operator did meanwhile stands.
+  if (mine !== ticket || !following() || settings.listenMode !== 'live' || Date.now() - heard > TOO_LATE
+    || lastTyped > opened || lastChose > opened || code !== translation || live?.item !== onScreen
+    || pres.black || pres.clear || pres.logoOn) return;
+  const range = passage.end ? verses.filter((v) => v.verse >= passage.start && v.verse <= passage.end) : verses;
+  const at = range.findIndex((v) => v.verse >= passage.start);
+  if (at < 0) return;
+  sentLive = passage;
+  const ref = passage.end ? citation(range) : `${passage.book} ${passage.chapter}:${verses[0].verse}-${verses.at(-1).verse}`;
+  takeItem(scriptureItem({ ref, translation: code, verses: range }), at);
+}
+
+/** Verses heard while another tab was open. */
+function openMissed() {
+  if (followed && following()) cueHeard(followed);
+}
+
+/** "Read that in the ASV." */
+translationHeard.act = (code) => {
+  if (!following() || code === translation || !(translations.includes(code) || addedBible(code))) return;
+  translation = code;
+  if (dockTab === 'bible') loadChapter(bible.sel.size ? [...bible.sel].sort((a, b) => a - b) : undefined);
+  // What's on the screen changes too, if it was put there by this.
+  if (sentLive && sentLive === followed) goLive(sentLive, ++ticket, Date.now(), live?.item);
+};
 
 /** The church added or removed a Bible in Settings. */
 export async function biblesChanged() {

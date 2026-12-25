@@ -1,12 +1,15 @@
 // Listening to the preacher: microphone → speech engine (src-tauri/src/listen.rs) →
 // suggested verses and captions. Everything happens on this PC.
-import { bibleShape } from './bibles.js';
+import { addedBibles, bibleShape } from './bibles.js';
 import { invoke, listen } from './bridge.js';
 import { saveSettings, settings } from './store.js';
 import { CAPTION_HOLD_MS, VerseFinder } from './verse-finder.js';
 import { el, sheet } from './ui.js';
 
-export const listening = { on: false, starting: false, problem: '', finder: null, captions: false };
+export const listening = { on: false, starting: false, problem: '', finder: null, captions: false, verses: false }; // verses: not only for captions
+export const translationHeard = { act: () => {} }; // set by present.js
+/** What the bundled ones are called when someone says the whole name. */
+const bundled = ['KJV', 'BSB', 'WEB', 'NHEB', 'ASV', 'BBE', 'YLT', 'DBY', 'WBT', 'DRC', 'GNV'].map((code) => ({ code, name: '' }));
 const watchers = new Set();
 export const onListening = (fn) => watchers.add(fn);
 const changed = () => watchers.forEach((fn) => fn());
@@ -66,6 +69,9 @@ export async function startListening() {
     if (!(await haveModel())) return false;
     listening.finder ??= new VerseFinder(await bibleShape(), findQuote);
     listening.finder.said = [];
+    listening.finder.latest = null; // so a new microphone doesn't act on the last verse again
+    listening.finder.translations = () => [...bundled, ...addedBibles()];
+    listening.finder.onTranslation = (code) => translationHeard.act(code);
     if (!hooked) {
       hooked = true;
       listen('heard', async (h) => {
@@ -91,7 +97,7 @@ export async function startListening() {
     tap.port.onmessage = ({ data }) => invoke('listen_push', new Uint8Array(data)).catch(() => {});
     ctx.createMediaStreamSource(stream).connect(tap);
     stream.getAudioTracks()[0].addEventListener('ended', () => {
-      stopListening();
+      stopAll();
       listening.problem = 'The microphone was unplugged. Plug it in, then listen again.';
       changed();
     });
@@ -101,10 +107,16 @@ export async function startListening() {
     listening.problem = String(e.message || e);
   } finally {
     listening.starting = false;
-    if (!listening.on) listening.captions = false;
+    if (!listening.on) listening.captions = listening.verses = false;
     changed();
   }
   return listening.on;
+}
+
+/** Turns everything off. */
+function stopAll() {
+  listening.captions = listening.verses = false;
+  stopListening();
 }
 
 export function stopListening() {
@@ -119,10 +131,12 @@ export function stopListening() {
   changed();
 }
 
-export const toggleListening = () => (listening.on ? (stopCaptions(), stopListening()) : startListening());
-
-function stopCaptions() {
-  listening.captions = false;
+export async function toggleListening() {
+  if (listening.on && listening.verses) return stopAll();
+  if (listening.finder) listening.finder.latest = null;
+  listening.verses = true;
+  if (listening.on) changed(); // it was on already, for captions
+  else await startListening();
 }
 
 /** Captions on the stream and recording. They need listening, so it starts too. */

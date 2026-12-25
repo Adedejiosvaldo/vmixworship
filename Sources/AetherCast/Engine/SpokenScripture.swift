@@ -132,14 +132,16 @@ public struct SpokenReferenceParser: Sendable {
 
     // MARK: Parsing
 
-    /// Every reference in the text, in order.
-    public func references(in text: String) -> [HeardPassage] {
+    /// Every reference in the text, in order. After `context`, "verse 10" means verse 10 of
+    /// that chapter, and "chapter 4 verse 10" that book. References starting in the first
+    /// `skipping` words are left out: "first" may have been cut from "first John 3:16".
+    public func references(in text: String, after context: HeardPassage? = nil, skipping: Int = 0) -> [HeardPassage] {
         let w = Self.words(text)
         var found: [HeardPassage] = []
         var i = 0
         while i < w.count {
-            if let (passage, used) = reference(w, at: i) {
-                found.append(passage)
+            if let (passage, used) = reference(w, at: i) ?? followUp(w, at: i, after: found.last ?? context) {
+                if i >= skipping { found.append(passage) }
                 i += used
             } else {
                 i += 1
@@ -184,13 +186,37 @@ public struct SpokenReferenceParser: Sendable {
             }
             return nil
         }
-        let verseCount = verses(name.book, chapter)
         var passage = HeardPassage(book: name.book, chapter: chapter, startVerse: nil, endVerse: nil, source: .reference)
 
         // Verse: ":" 16, "verse 16", "verses 4 to 7", or just "16" after the chapter.
         var j = i
         if j < w.count, w[j] == ":" || w[j] == "verse" || w[j] == "verses" || w[j] == "and" { j += 1 }
         if j < w.count, w[j] == "verse" || w[j] == "verses" { j += 1 }
+        if let next = readVerses(w, at: j, into: &passage) { i = next }
+        return (passage, i - start)
+    }
+
+    /// "verse 10", "verses 4 to 7" or "chapter 4 verse 10", after a reference.
+    private func followUp(_ w: [String], at start: Int, after context: HeardPassage?) -> (HeardPassage, Int)? {
+        guard let context else { return nil }
+        var i = start, chapter = context.chapter
+        if w[i] == "chapter" {
+            guard let (c, used) = Self.number(w, at: i + 1), c >= 1, c <= chapters(context.book) else { return nil }
+            chapter = c
+            i += 1 + used
+        }
+        guard i < w.count, w[i] == "verse" || w[i] == "verses" else { return nil }
+        var passage = HeardPassage(book: context.book, chapter: chapter, startVerse: nil, source: .reference)
+        guard let next = readVerses(w, at: i + 1, into: &passage) else { return nil }
+        // "verse two of the hymn"
+        if next < w.count, w[next] == "of" { return nil }
+        return (passage, next - start)
+    }
+
+    /// Reads "16" or "4 to 7" at `start`, if the chapter has them. Returns where it ends.
+    private func readVerses(_ w: [String], at start: Int, into passage: inout HeardPassage) -> Int? {
+        let verseCount = verses(passage.book, passage.chapter)
+        var j = start
         if let (v, used) = Self.number(w, at: j), v >= 1, v <= verseCount {
             passage.startVerse = v
             j += used
@@ -202,9 +228,43 @@ public struct SpokenReferenceParser: Sendable {
                     j = k + used2
                 }
             }
-            i = j
+            return j
         }
-        return (passage, i - start)
+        return nil
+    }
+
+    // MARK: Translations
+
+    /// Other ways people say the bundled ones.
+    static let translationNames: [String: [String]] = [
+        "KJV": ["king james"], "ASV": ["american standard"], "BSB": ["berean standard", "berean bible"], "WEB": ["world english"],
+        "NHEB": ["new heart"], "BBE": ["basic english"], "YLT": ["young s literal", "youngs literal"], "DBY": ["darby translation", "darby bible"],
+        "WBT": ["webster s bible", "websters bible"], "DRC": ["douay rheims"], "GNV": ["geneva bible"],
+    ]
+    /// Codes that are also words.
+    static let everydayCodes: Set<String> = ["web", "net", "the", "one", "amp"]
+
+    /// The translation asked for last: "read that in the ASV", "in King James".
+    /// `translations` is each one's code and full name.
+    static func translation(in text: String, of translations: [(code: String, name: String)]) -> String? {
+        let w = words(text)
+        var best: (at: Int, code: String)?
+        for (code, name) in translations {
+            let short = words(code).joined()
+            var phrases = (translationNames[code] ?? []).map { $0.split(separator: " ").map(String.init) }
+            if short.count >= 3, !everydayCodes.contains(short) { phrases += [[short], short.map(String.init)] }
+            var full = words(name)
+            if full.count >= 2 { phrases.append(full) }
+            if full.count >= 3, ["version", "bible", "translation"].contains(full.last) { full.removeLast(); phrases.append(full) }
+            for phrase in phrases where phrase.count <= w.count {
+                for i in 0...(w.count - phrase.count) where Array(w[i..<(i + phrase.count)]) == phrase {
+                    let before = i > 0 && w[i - 1] == "the" ? i - 2 : i - 1
+                    guard before >= 0, ["in", "from", "to"].contains(w[before]) else { continue }
+                    if best == nil || i > best!.at { best = (i, code) }
+                }
+            }
+        }
+        return best?.code
     }
 }
 

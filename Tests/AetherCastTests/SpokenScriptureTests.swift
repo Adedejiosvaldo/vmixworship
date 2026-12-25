@@ -169,3 +169,152 @@ struct VerseFinderTests {
         #expect(caption.hasSuffix("pray together now"))
     }
 }
+
+@Suite("Follow-ups and translations")
+struct FollowUpTests {
+    let parser = SpokenReferenceParser.bible
+    func after(_ text: String, _ context: HeardPassage?) -> [String] { parser.references(in: text, after: context).map(\.citation) }
+
+    @Test("A verse on its own belongs to the last passage")
+    func followUps() {
+        let james = HeardPassage(book: "James", chapter: 4, startVerse: nil, source: .reference)
+        #expect(after("look at verse ten", james) == ["James 4:10"])
+        #expect(after("verses four to seven", james) == ["James 4:4-7"])
+        #expect(after("now chapter five verse sixteen", james) == ["James 5:16"])
+        #expect(after("James 4 7 and then verse 10", nil) == ["James 4:7", "James 4:10"])
+        #expect(after("look at verse ten", nil).isEmpty)
+        #expect(after("verse ninety nine", james).isEmpty)
+        #expect(after("let us sing verse two of the hymn", james).isEmpty)
+    }
+
+    @Test("Asking for a translation")
+    func translations() {
+        let have = [("KJV", "King James Version"), ("ASV", "American Standard Version"), ("WEB", "World English Bible"),
+                    ("YLT", "Young's Literal Translation"), ("NLT", "New Living Translation")]
+        func asked(_ text: String) -> String? { SpokenReferenceParser.translation(in: text, of: have.map { (code: $0.0, name: $0.1) }) }
+        #expect(asked("read that in the ASV") == "ASV")
+        #expect(asked("read that in N L T please") == "NLT")
+        #expect(asked("what does it say in the New Living Translation") == "NLT")
+        #expect(asked("in the King James version and now from the American Standard") == "ASV")
+        #expect(asked("in Young's Literal Translation") == "YLT")
+        #expect(asked("caught in the web of sin") == nil)
+        #expect(asked("King James was a king") == nil)
+        #expect(asked("in the NIV") == nil)
+    }
+}
+
+@Suite("Following the preacher", .serialized)
+@MainActor
+struct VerseFollowerTests {
+    let finder = VerseFinder(parser: .bible, quoteIndex: VerseQuoteTests.index)
+    let state = AppState(fusion: FusionEngine())
+    let follower: VerseFollower
+    final class Opened { var list: [String] = [] }
+    let opened = Opened()
+
+    init() {
+        follower = VerseFollower(finder: finder, appState: state)
+        follower.settle = 0.2
+        follower.typingPause = 0.3
+        let opened = opened
+        follower.pane = .init(id: UUID(), open: { opened.list.append($0.citation) }, setTranslation: { opened.list.append($0.code) })
+        finder.isListening = true
+        finder.isFollowing = true
+    }
+
+    /// Runs with a mode, leaving the saved settings as they were.
+    func with(_ mode: VerseFinder.Mode, _ work: () async throws -> Void) async rethrows {
+        let d = UserDefaults.standard
+        let saved = ["verseFinder.mode", "scriptureSendMode"].map { ($0, d.object(forKey: $0)) }
+        defer { for (key, value) in saved { d.set(value, forKey: key) } }
+        d.removeObject(forKey: "scriptureSendMode")
+        finder.mode = mode
+        try await work()
+    }
+    var live: String? { state.fusion.activeSlide?.title }
+    func until(_ done: () -> Bool) async throws {
+        for _ in 0..<1000 where !done() { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(done())
+    }
+    func wait(_ seconds: Double = 0.8) async throws { try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+
+    @Test("Preview is the default, goes to the verse and never puts it on the screen")
+    func preview() async throws {
+        try await with(.preview) {
+            finder.heard("turn with me to John chapter three verse sixteen")
+            try await until { opened.list == ["John 3:16"] }
+            try await wait()
+            #expect(state.fusion.activeItem == nil)
+        }
+    }
+
+    @Test("Suggest only lists; captions alone do nothing")
+    func suggest() async throws {
+        try await with(.suggest) {
+            finder.heard("John chapter three verse sixteen")
+            try await wait()
+            #expect(opened.list.isEmpty && finder.suggestions.count == 1)
+        }
+        try await with(.live) {
+            finder.isFollowing = false
+            finder.heard("Romans eight twenty eight")
+            try await wait()
+            #expect(opened.list.isEmpty && state.fusion.activeItem == nil)
+        }
+    }
+
+    @Test("Live puts a named verse on the screen once it has settled, then follows on")
+    func goesLive() async throws {
+        try await with(.live) {
+            finder.heard("John chapter three")
+            finder.heard("John chapter three verse one")
+            finder.heard("John chapter three verse sixteen")
+            try await until { state.fusion.activeItem != nil }
+            #expect(state.fusion.activeItem?.activeSlideIndex == 15)
+            #expect(opened.list.last == "John 3:16")
+            finder.heard("and now verse eighteen")
+            try await until { state.fusion.activeItem?.activeSlideIndex == 17 }
+            let before = state.fusion.activeItem?.id
+            finder.heard("read that in the ASV")
+            try await until { state.fusion.activeItem?.id != before }
+            #expect(opened.list.last == "ASV" && follower.translation == .asv)
+            #expect(state.fusion.activeItem?.activeSlideIndex == 17)
+        }
+    }
+
+    @Test("Quotes and whole chapters stop at Preview")
+    func notSure() async throws {
+        try await with(.live) {
+            finder.recognisesQuotes = true
+            finder.heard("I can do all things through Christ which strengtheneth me")
+            try await until { opened.list == ["Philippians 4:13"] }
+            finder.heard("turn to Romans chapter eight")
+            try await until { opened.list.last == "Romans 8" }
+            try await wait()
+            #expect(state.fusion.activeItem == nil)
+        }
+    }
+
+    @Test("Blackout stays, and what the operator does meanwhile stands")
+    func operatorFirst() async throws {
+        try await with(.live) {
+            state.fusion.isBlackout = true
+            finder.heard("John chapter three verse sixteen")
+            try await wait()
+            #expect(state.fusion.activeItem == nil && state.fusion.isBlackout)
+            state.fusion.isBlackout = false
+
+            finder.heard("Romans eight twenty eight")
+            try await until { opened.list.last == "Romans 8:28" }
+            follower.lastChose = Date()
+            try await wait()
+            #expect(state.fusion.activeItem == nil)
+
+            follower.lastTyped = Date()
+            finder.heard("Psalm twenty three verse one")
+            try await Task.sleep(nanoseconds: 50_000_000)
+            #expect(opened.list.last == "Romans 8:28", "still typing")
+            try await until { opened.list.last == "Psalms 23:1" }
+        }
+    }
+}

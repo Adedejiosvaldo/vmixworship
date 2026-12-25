@@ -1,12 +1,14 @@
 // Turns what the microphone hears into suggested verses and captions (the Mac's
-// VerseFinder.swift). A suggestion only ever goes to Preview, when someone clicks it.
-import { citationOf, spokenReferences } from './spoken.js';
+// VerseFinder.swift). What happens to a passage is up to settings.listenMode (present.js).
+import { citationOf, spokenReferences, spokenTranslation } from './spoken.js';
 
 /** The same passage isn't suggested twice within this time. */
 const REPEAT_MS = 90000;
 /** Captions clear this long after the last words. */
 export const CAPTION_HOLD_MS = 4000;
 const MOST = 6;
+/** "Verse 10" on its own belongs to the last passage for this long. */
+const CONTEXT_MS = 20 * 60000;
 
 /** The last words, as at most two lines, filled from the newest word back so it's never a lone word. */
 export function captionText(words, lineLength = 42) {
@@ -24,6 +26,12 @@ export function captionText(words, lineLength = 42) {
   return lines.join('\n');
 }
 
+/**
+ * Only a verse that was named goes live by itself. A quote is a guess, and a whole chapter is
+ * usually about to become a verse.
+ */
+export const mayGoLive = (passage) => Boolean(passage.start) && !passage.quoted;
+
 export class VerseFinder {
   /**
    * @param bible  the real chapter and verse counts (spoken.js)
@@ -33,6 +41,11 @@ export class VerseFinder {
     this.bible = bible;
     this.quote = quote;
     this.suggestions = []; // newest first: { id, passage, citation, quoted, heard, at }
+    this.latest = null; // the passage being talked about now, with `quoted` if only its words were said
+    this.latestAt = -Infinity;
+    this.translations = () => []; // [{ code, name }]
+    this.onTranslation = () => {}; // "read that in the ASV": its code, once each time it's said
+    this.translationHeard = null;
     this.said = []; // the last words of finished phrases
     this.caption = '';
     this.ids = 0;
@@ -50,7 +63,13 @@ export class VerseFinder {
     this.caption = captionText(words);
     const number = this.phrase - (done ? 1 : 0) || 0;
     const recent = words.slice(-24).join(' ');
-    const passage = spokenReferences(recent, this.bible).at(-1);
+    const code = spokenTranslation(words.slice(-12).join(' '), this.translations());
+    if (code !== this.translationHeard) {
+      this.translationHeard = code;
+      if (code) this.onTranslation(code);
+    }
+    const context = now - this.latestAt < CONTEXT_MS ? this.latest : null;
+    const passage = spokenReferences(words.slice(-28).join(' '), this.bible, context, words.length > 28 ? 4 : 0).at(-1);
     if (passage) this.suggest(passage, { heard: recent, now, number });
     else {
       const quoted = await this.quote(words.slice(-30).join(' '));
@@ -58,7 +77,21 @@ export class VerseFinder {
     }
   }
 
+  /** Going back to an earlier passage counts, though it isn't suggested again. */
+  note(passage, quoted, now) {
+    this.latestAt = now;
+    const on = this.latest;
+    if (on) {
+      // "John chapter 3" while on John 3:16 doesn't lose the verse.
+      if (!passage.start && on.book === passage.book && on.chapter === passage.chapter) return;
+      // The reference said after its words is surer than the words were.
+      if (citationOf(on) === citationOf(passage) && (!on.quoted || quoted)) return;
+    }
+    this.latest = { ...passage, quoted };
+  }
+
   suggest(passage, { heard, now, number, quoted = false }) {
+    this.note(passage, quoted, now);
     const citation = citationOf(passage);
     const next = { id: ++this.ids, passage, citation, quoted, heard, at: now, number };
     const latest = this.suggestions[0];

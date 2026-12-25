@@ -31,6 +31,7 @@ export const settings = {
   ffmpeg: '',
   listenMic: '', // the preacher's microphone; empty for the PC's default
   listenQuotes: true,
+  listenMode: 'preview', // a mentioned verse: 'suggest', 'preview' or 'live' (present.js)
   res: '1280x720',
   fps: 30,
   lines: 4,

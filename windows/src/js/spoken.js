@@ -93,15 +93,20 @@ export function speechWords(text) {
     .split(' ').filter(Boolean);
 }
 
-/** Every reference in the text, in order: { book, chapter, start, end } (start null for a whole chapter). */
-export function spokenReferences(text, bible) {
+/**
+ * Every reference in the text, in order: { book, chapter, start, end } (start null for a whole
+ * chapter). After `context`, "verse 10" means verse 10 of that chapter, and "chapter 4 verse 10"
+ * that book. References starting in the first `skipping` words are left out: "first" may have
+ * been cut from "first John 3:16".
+ */
+export function spokenReferences(text, bible, context = null, skipping = 0) {
   const w = speechWords(text);
   const found = [];
   let i = 0;
   while (i < w.length) {
-    const r = referenceAt(w, i, bible);
+    const r = referenceAt(w, i, bible) || followUpAt(w, i, bible, found.at(-1) || context);
     if (r) {
-      found.push(r.passage);
+      if (i >= skipping) found.push(r.passage);
       i += r.used;
     } else i++;
   }
@@ -140,11 +145,34 @@ function referenceAt(w, at, bible) {
     }
     return null;
   }
-  const verseCount = bible.verses(name.book, chapter);
   const passage = { book: name.book, chapter, start: null, end: null };
   let j = i;
   if ([':', 'verse', 'verses', 'and'].includes(w[j])) j++;
   if (w[j] === 'verse' || w[j] === 'verses') j++;
+  return { passage, used: (readVerses(w, j, passage, bible) ?? i) - at };
+}
+
+/** "verse 10", "verses 4 to 7" or "chapter 4 verse 10", after a reference. */
+function followUpAt(w, at, bible, context) {
+  if (!context) return null;
+  let i = at;
+  let { chapter } = context;
+  if (w[i] === 'chapter') {
+    const n = numberAt(w, i + 1);
+    if (!n || n[0] < 1 || n[0] > bible.chapters(context.book)) return null;
+    [chapter] = n;
+    i += 1 + n[1];
+  }
+  if (w[i] !== 'verse' && w[i] !== 'verses') return null;
+  const passage = { book: context.book, chapter, start: null, end: null };
+  const next = readVerses(w, i + 1, passage, bible);
+  // "verse two of the hymn"
+  return next == null || w[next] === 'of' ? null : { passage, used: next - at };
+}
+
+/** Reads "16" or "4 to 7" at `j` into the passage, if the chapter has them. Returns where it ends, or null. */
+function readVerses(w, j, passage, bible) {
+  const verseCount = bible.verses(passage.book, passage.chapter);
   const v = numberAt(w, j);
   if (v && v[0] >= 1 && v[0] <= verseCount) {
     [passage.start] = v;
@@ -158,9 +186,40 @@ function referenceAt(w, at, bible) {
         j = k + e[1];
       }
     }
-    i = j;
+    return j;
   }
-  return { passage, used: i - at };
+  return null;
+}
+
+/** Other ways people say the bundled translations. */
+const TRANSLATION_NAMES = {
+  KJV: ['king james'], ASV: ['american standard'], BSB: ['berean standard', 'berean bible'], WEB: ['world english'],
+  NHEB: ['new heart'], BBE: ['basic english'], YLT: ['young s literal', 'youngs literal'], DBY: ['darby translation', 'darby bible'],
+  WBT: ['webster s bible', 'websters bible'], DRC: ['douay rheims'], GNV: ['geneva bible'],
+};
+/** Codes that are also words. */
+const EVERYDAY_CODES = new Set(['web', 'net', 'the', 'one', 'amp']);
+
+/** The translation asked for last ("read that in the ASV", "in King James"), or null. `translations`: [{ code, name }]. */
+export function spokenTranslation(text, translations) {
+  const said = ` ${speechWords(text).join(' ')} `;
+  let best = null;
+  for (const { code, name } of translations) {
+    const short = speechWords(code).join('');
+    const phrases = [...(TRANSLATION_NAMES[code] || [])];
+    if (short.length >= 3 && !EVERYDAY_CODES.has(short)) phrases.push(short, [...short].join(' '));
+    const full = speechWords(name || '');
+    if (full.length >= 2) phrases.push(full.join(' '));
+    if (full.length >= 3 && ['version', 'bible', 'translation'].includes(full.at(-1))) phrases.push(full.slice(0, -1).join(' '));
+    for (const p of phrases) {
+      for (const lead of ['in', 'from', 'to'].flatMap((x) => [x, `${x} the`])) {
+        const at = said.lastIndexOf(` ${lead} ${p} `);
+        const where = at + lead.length;
+        if (at >= 0 && (!best || where > best.at)) best = { at: where, code };
+      }
+    }
+  }
+  return best?.code || null;
 }
 
 export function citationOf({ book, chapter, start, end }) {
