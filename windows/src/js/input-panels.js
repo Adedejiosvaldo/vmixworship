@@ -86,16 +86,16 @@ export async function toneSheet(ch, mixer) {
   const band = (label, key) => slider(label, { min: -12, max: 12, step: 1, value: t[key], show: db }, (v) => apply({ [key]: v }));
   const cut = check('', 'lowCut');
   const cutAt = slider('Cut below', { min: 40, max: 200, step: 10, value: t.lowCutHz, show: (v) => `${v} Hz` }, (lowCutHz) => apply({ lowCutHz }));
-  const bands = { low: band('Low', 'low'), mid: band('Middle', 'mid'), high: band('High', 'high') };
-  const comp = check('Compressor: evens out loud and quiet', 'compressor');
-  const gate = check('Noise gate: quiets the room between phrases', 'gate');
+  const bands = { low: band('Low', 'low'), mid: band('Mid', 'mid'), high: band('High', 'high') };
+  const comp = check('Compressor', 'compressor');
+  const gate = check('Noise gate', 'gate');
   const custom = el('span', 'hint', 'Custom');
   function sync() {
     const name = toneName(t);
     presets.sync(name);
     custom.hidden = name !== 'Custom';
     cut.box.checked = t.lowCut;
-    cut.text.textContent = 'Low cut: removes rumble';
+    cut.text.textContent = 'Low cut';
     cutAt.node.hidden = !t.lowCut;
     cutAt.set(t.lowCutHz);
     for (const k of Object.keys(bands)) bands[k].set(t[k]);
@@ -104,7 +104,7 @@ export async function toneSheet(ch, mixer) {
   }
   sync();
   const ok = await sheet({
-    title: `Tone: ${ch.name}`, message: 'Speech suits a preacher’s microphone. Music only removes rumble.', width: 440,
+    title: `Tone: ${ch.name}`, width: 440,
     body: el('div', 'tone-panel', [el('div', 'row', [presets, custom]), cut.node, cutAt.node, bands.low.node, bands.mid.node, bands.high.node, comp.node, gate.node]),
     buttons: [{ label: 'Cancel', value: false }, { label: 'Done', value: true, kind: 'prominent' }],
   });

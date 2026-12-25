@@ -229,6 +229,8 @@ func testSnapshotHarness() throws {
 
     // Phase 2 checks: heard verses on the Bible page, and captions on Program.
     let finder = VerseFinder.shared
+    finder.isListening = true
+    finder.isFollowing = true
     finder.heard("turn with me to first Corinthians thirteen verses four to seven")
     finder.heard("and also John chapter three verse sixteen, for God so loved the world")
     finder.captionsOnAir = true
@@ -239,6 +241,8 @@ func testSnapshotHarness() throws {
     try renderSnapshot("captions") { MainStudioView(appState: state) }
     finder.captionsOnAir = false
     finder.clearSuggestions()
+    finder.isListening = false
+    finder.isFollowing = false
     AppTheme.apply(.sanctuary)
 
     // Phase 4 checks: a two-language slide, the item editor's loop and countdown, the stinger key.
@@ -271,8 +275,13 @@ func testSnapshotHarness() throws {
 
     // Phase 5 checks: tone controls, and a channel set to Speech.
     AppTheme.apply(.dark)
-    try renderSnapshot("tone-controls", width: 320, height: 420) {
+    try renderSnapshot("tone-controls", width: 340, height: 340) {
         ToneControls(name: "Pulpit mic", settings: .constant(.speech)).padding(16).background(BroadcastColors.panelBg)
+    }
+    var custom = ChannelProcessing.off
+    custom.compressor = true
+    try renderSnapshot("tone-controls-custom", width: 340, height: 340) {
+        ToneControls(name: "MacBook Pro Microphone", settings: .constant(custom)).padding(16).background(BroadcastColors.panelBg)
     }
     if let first = state.audio.channels.first {
         let saved = state.audio.processing(for: first.source)

@@ -5,7 +5,7 @@ network. It powers the phone remote, linked desks (two computers running one
 show), Bitfocus Companion / Stream Deck buttons, and any tool that can make an
 HTTP request.
 
-- Default port **7420** (change it in Settings › Remote & link).
+- Default port **7420** (change it in Settings › Remote Control).
 - Off until you turn it on. When on, it listens on every network interface of
   the computer, so phones on the church Wi-Fi can reach it.
 - Every `/api/*` call except `/api/info` needs either the **PIN** shown in
@@ -13,7 +13,7 @@ HTTP request.
   token** (`?token=…` or `X-AetherCast-Token`). Wrong or missing → `401`.
 - Phones pair once: `POST /api/pair?pin=…` with `{"name": "iPhone"}` returns
   `{ "ok": true, "token": "…" }`. The remote page does this by itself and keeps
-  the token. Settings → Remote Control → Forget Paired Phones cancels them all.
+  the token. Settings → Remote Control → Remove All cancels them all.
 - After 5 wrong PINs in 10 minutes, that address gets `429` for 10 minutes.
   After 20 wrong PINs from anywhere, PINs are refused for 5 minutes; paired
   tokens keep working.

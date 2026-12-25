@@ -99,7 +99,7 @@ private struct ChannelStrip: View {
                     .buttonStyle(.consoleKey(lit: processing.wrappedValue.isOff ? nil : Console.selected, fillsWidth: true))
                     .help("Low cut, EQ, compressor and noise gate for \(name)")
                     .popover(isPresented: $isToneOpen, arrowEdge: .leading) {
-                        ToneControls(name: name, settings: processing).padding(16).frame(width: 300)
+                        ToneControls(name: name, settings: processing).padding(16).frame(width: 340)
                     }
             }
 
@@ -139,33 +139,35 @@ struct ToneControls: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(name).font(.system(size: 14, weight: .semibold))
-            Picker("Preset", selection: Binding(
-                get: { settings.presetName },
-                set: { name in
-                    switch name {
-                    case "Speech": settings = .speech
-                    case "Music": settings = .music
-                    case "Off": settings = .off
-                    default: break
-                    }
-                })) {
-                Text("Off").tag("Off")
-                Text("Speech").tag("Speech")
-                Text("Music").tag("Music")
-                if settings.presetName == "Custom" { Text("Custom").tag("Custom") }
+            HStack {
+                Text("Preset").fixedSize().frame(width: 52, alignment: .leading)
+                Picker("Preset", selection: Binding(
+                    get: { settings.presetName },
+                    set: { name in
+                        switch name {
+                        case "Speech": settings = .speech
+                        case "Music": settings = .music
+                        case "Off": settings = .off
+                        default: break
+                        }
+                    })) {
+                    Text("Off").tag("Off")
+                    Text("Speech").tag("Speech")
+                    Text("Music").tag("Music")
+                    if settings.presetName == "Custom" { Text("Custom").tag("Custom") }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
             }
-            .pickerStyle(.segmented)
-            Toggle("Low cut, below \(Int(settings.lowCutHz)) Hz", isOn: $settings.lowCut)
+            Toggle("Low cut \(Int(settings.lowCutHz)) Hz", isOn: $settings.lowCut)
             if settings.lowCut {
                 Slider(value: $settings.lowCutHz, in: 40...200, step: 10).labelsHidden().accessibilityLabel("Low cut frequency")
             }
             gain("Low", $settings.lowGain)
-            gain("Middle", $settings.midGain)
+            gain("Mid", $settings.midGain)
             gain("High", $settings.highGain)
-            Toggle("Compressor: evens out loud and quiet", isOn: $settings.compressor)
-            Toggle("Noise gate: quiets the room between phrases", isOn: $settings.gate)
-            Text("Speech suits a preacher's microphone. Music only removes rumble.")
-                .font(.system(size: 12)).foregroundColor(.secondary)
+            Toggle("Compressor", isOn: $settings.compressor)
+            Toggle("Noise gate", isOn: $settings.gate)
         }
         .toggleStyle(.checkbox)
         .font(.system(size: 13))

@@ -188,8 +188,7 @@ struct PlanningCenterSettings: View {
     @State private var replacing = true
 
     var body: some View {
-        SettingsGroup(title: "Planning Center",
-                      footnote: "Create a personal access token in Planning Center (api.planningcenteronline.com → Personal Access Tokens) and paste both parts here. Songs use your library's copy when it has one, otherwise the plan's lyrics.") {
+        SettingsGroup(title: "Planning Center", footnote: "Requires a personal access token from api.planningcenteronline.com.") {
             SettingsRow(label: "Application ID") {
                 TextField("Application ID", text: $center.applicationID).textFieldStyle(.roundedBorder).frame(width: 300)
             }
@@ -230,7 +229,7 @@ struct PlanningCenterSettings: View {
             if let problem = center.problem {
                 Text(problem).settingsNote().padding(.horizontal, 12).padding(.bottom, 10)
             } else if center.isBusy {
-                Text("Talking to Planning Center…").settingsNote().padding(.horizontal, 12).padding(.bottom, 10)
+                Text("Connecting…").settingsNote().padding(.horizontal, 12).padding(.bottom, 10)
             }
         }
     }

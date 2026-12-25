@@ -39,7 +39,7 @@ class AetherCastInstance extends InstanceBase {
     return [
       {
         type: 'static-text', id: 'info', width: 12, label: 'Setup',
-        value: 'In AetherCast, open Settings › Phone remote (Windows) or Settings › Remote & Link (Mac), turn it on, and copy the address and PIN here.',
+        value: 'In AetherCast, open Settings › Remote Control, turn on Enable remote access, and copy the address and PIN here.',
       },
       { type: 'textinput', id: 'host', label: 'Computer address (IP)', width: 6, default: '', regex: Regex.HOSTNAME },
       { type: 'number', id: 'port', label: 'Port', width: 3, default: 7420, min: 1, max: 65535 },

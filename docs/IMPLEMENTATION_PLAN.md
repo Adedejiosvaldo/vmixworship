@@ -294,3 +294,15 @@ it hears something louder than -45 dBFS, and back after 10 quiet seconds.
   windows and listening in the real app on a Mac; layouts in a browser.
 - Not yet tried: a Windows PC with real cameras, a real preacher and accents, a
   noisy room, choosing a web window and its sound, a slow PC while streaming.
+
+### Verse following (Mac and Windows)
+
+- Beside Listen for Verses: Suggest lists verses, Preview (the default) goes to
+  them, Live also puts named verses on screen. Quotes and whole chapters stop at
+  Preview.
+- Live waits for the verse to settle, pauses while the operator types, never lifts
+  Blackout, Hide Text or the logo, and gives way to anything the operator does.
+- Follow-ups ("verse 10", "chapter 4 verse 10") and installed translations asked
+  for by name ("read that in the ASV").
+- Settings on both apps use the same short labels.
+- Tested with unit tests and simulated speech. Not yet tried in a real service.

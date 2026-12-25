@@ -1082,22 +1082,22 @@ struct HeardVersesBar: View {
                 }
                 .buttonStyle(.themed(isOn ? .selected : .normal))
                 .fixedSize()
-                .help(isOn ? "Stop listening" : "Find the verses the preacher mentions. Speech stays on this Mac.")
-                Picker("When a verse is mentioned", selection: $finder.mode) {
+                .help(isOn ? "Stop listening" : "Detect spoken verses. Audio stays on this Mac.")
+                Picker("Detected verses", selection: $finder.mode) {
                     ForEach(VerseFinder.Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
-                .help("When a verse is mentioned:\nSuggest lists it here.\nPreview goes to it, ready in Preview.\nLive also puts it on the screen, if it was named. Quoted verses stop at Preview.")
+                .help("Suggest: list verses\nPreview: cue in Preview\nLive: put on screen. Quoted verses only cue.")
                 Menu {
                     Picker("Microphone", selection: Binding(get: { finder.microphoneUID ?? "" },
                                                             set: { finder.microphoneUID = $0.isEmpty ? nil : $0
                                                                    if finder.isListening { finder.startListening() } })) {
-                        Text("Mac's default microphone").tag("")
+                        Text("System default").tag("")
                         ForEach(audio.inputDevices) { Text($0.name).tag($0.id) }
                     }
-                    Toggle("Recognise quoted verses", isOn: $finder.recognisesQuotes)
+                    Toggle("Detect quoted verses", isOn: $finder.recognisesQuotes)
                     if !finder.suggestions.isEmpty {
                         Divider()
                         Button("Clear Suggestions") { finder.clearSuggestions() }
@@ -1146,13 +1146,13 @@ struct HeardVersesBar: View {
 
     private var hint: String {
         switch finder.mode {
-        case .suggest: "Verses the preacher mentions appear here. Click one to put it in Preview."
-        case .preview: "Goes to verses the preacher mentions, ready in Preview."
-        case .live: "Verses the preacher names go straight on the screen."
+        case .suggest: "Lists verses as they're spoken."
+        case .preview: "Cues verses in Preview as they're spoken."
+        case .live: "Puts named verses on screen as they're spoken."
         }
     }
 
     private var micName: String {
-        audio.inputDevices.first { $0.id == finder.microphoneUID }?.name ?? "Default microphone"
+        audio.inputDevices.first { $0.id == finder.microphoneUID }?.name ?? "System default"
     }
 }

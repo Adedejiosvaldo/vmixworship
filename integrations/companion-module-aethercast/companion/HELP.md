@@ -4,7 +4,7 @@ Control AetherCast Studio on a Mac or Windows PC: slides, the service order, the
 
 **Setup**
 
-1. In AetherCast open **Settings › Phone remote & linked desks** (Windows) or **Settings › Remote & Link** (Mac) and turn on *Let phones and other desks connect*.
+1. In AetherCast open **Settings › Remote Control** and turn on *Enable remote access*.
 2. Copy the computer's address (for example `192.168.1.20`), the port (`7420`) and the PIN into this connection.
 
 **Variables** include the live slide text and label, the next slide, the stage timer, program / preview input names, and recording / streaming state, so buttons can show what's on screen.

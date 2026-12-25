@@ -6,9 +6,9 @@ import { el, icon, popMenu, segmented } from './ui.js';
 
 let node;
 const HINTS = {
-  suggest: 'Verses the preacher mentions appear here. Click one to put it in Preview.',
-  preview: 'Goes to verses the preacher mentions, ready in Preview.',
-  live: 'Verses the preacher names go straight on the screen.',
+  suggest: 'Lists verses as they’re spoken.',
+  preview: 'Cues verses in Preview as they’re spoken.',
+  live: 'Puts named verses on screen as they’re spoken.',
 };
 
 /** The bar. The same one is reused, so new suggestions don't disturb what's being typed. */
@@ -25,7 +25,7 @@ function render(cue) {
   const { starting, problem, finder } = listening;
   const on = listening.on && listening.verses; // listening for captions alone doesn't count
   const main = el('button', `btn${on ? ' sel' : ''}`, [icon('wave'), on ? 'Listening' : starting ? 'Starting…' : 'Listen for Verses']);
-  main.title = on ? 'Stop listening' : 'Find the verses the preacher mentions. Speech stays on this PC.';
+  main.title = on ? 'Stop listening' : 'Detect spoken verses. Audio stays on this PC.';
   main.setAttribute('aria-pressed', String(on));
   main.disabled = starting;
   main.addEventListener('click', toggleListening);
@@ -33,19 +33,19 @@ function render(cue) {
   more.addEventListener('click', async () => {
     const mics = ((await navigator.mediaDevices?.enumerateDevices?.().catch(() => [])) || []).filter((d) => d.kind === 'audioinput' && d.deviceId && !['default', 'communications'].includes(d.deviceId));
     popMenu(more, [
-      { label: 'Default microphone', checked: !settings.listenMic, action: () => chooseMic('') },
+      { label: 'System default', checked: !settings.listenMic, action: () => chooseMic('') },
       ...mics.map((d) => ({ label: d.label || 'Microphone', checked: settings.listenMic === d.deviceId, action: () => chooseMic(d.deviceId) })),
       '-',
-      { label: 'Recognise Quoted Verses', checked: settings.listenQuotes !== false, action: () => { settings.listenQuotes = settings.listenQuotes === false; saveSettings(); } },
+      { label: 'Detect Quoted Verses', checked: settings.listenQuotes !== false, action: () => { settings.listenQuotes = settings.listenQuotes === false; saveSettings(); } },
       { label: 'Clear Suggestions', disabled: !finder?.suggestions.length, action: () => { finder.suggestions = []; render(cue); } },
     ]);
   });
   const mode = segmented([
-    { value: 'suggest', label: 'Suggest', title: 'List verses here' },
-    { value: 'preview', label: 'Preview', title: 'Go to each verse, ready in Preview' },
-    { value: 'live', label: 'Live', title: 'Also put verses that are named on the screen. Quoted verses stop at Preview.' },
+    { value: 'suggest', label: 'Suggest', title: 'List verses' },
+    { value: 'preview', label: 'Preview', title: 'Cue in Preview' },
+    { value: 'live', label: 'Live', title: 'Put on screen. Quoted verses only cue.' },
   ], settings.listenMode, (v) => { settings.listenMode = v; saveSettings(); render(cue); });
-  mode.setAttribute('aria-label', 'When a verse is mentioned');
+  mode.setAttribute('aria-label', 'Detected verses');
   const rows = [el('div', 'row', [main, mode, more])];
   if (problem) rows.push(el('p', 'hint bad', problem));
   if (on) rows.push(el('p', 'hint said', finder?.caption ? `“…${finder.caption.replace('\n', ' ')}”` : HINTS[settings.listenMode]));

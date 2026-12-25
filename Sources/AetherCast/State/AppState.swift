@@ -918,10 +918,10 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
     /// The sidebar, in the order a service is set up.
     static let groups: [(title: String?, sections: [SettingsSection])] = [
         (nil, [.check, .general]),
-        ("Sound and picture", [.audio, .video, .ndi]),
-        ("Where it goes", [.displays, .streaming, .recording]),
-        ("Slides", [.themes, .library]),
-        ("Other devices", [.remote])
+        ("Audio & Video", [.audio, .video, .ndi]),
+        ("Outputs", [.displays, .streaming, .recording]),
+        ("Presentation", [.themes, .library]),
+        ("Network", [.remote])
     ]
 
     public var icon: String {
@@ -937,22 +937,6 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         case .themes: return "paintpalette"
         case .library: return "books.vertical"
         case .remote: return "iphone"
-        }
-    }
-
-    var summary: String {
-        switch self {
-        case .check: return "What's ready for the service, and what still needs you."
-        case .general: return "How AetherCast looks and behaves on this Mac."
-        case .audio: return "The sound that goes to your stream and recording."
-        case .video: return "Picture size and quality for streaming and recording."
-        case .ndi: return "Cameras and video over your network, including NDI|HX cameras."
-        case .displays: return "The projector and the stage screen."
-        case .streaming: return "Where your live stream goes."
-        case .recording: return "Where recordings are saved."
-        case .themes: return "The logo, and the normal look of your slides."
-        case .library: return "Share songs between computers, and move services between them."
-        case .remote: return "Control the service from a phone, Stream Deck or another computer."
         }
     }
 }
