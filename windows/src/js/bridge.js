@@ -107,6 +107,10 @@ async function mock(cmd, args = {}) {
     case 'listen_stop':
       clearInterval(globalThis.mockHeard);
       return null;
+    case 'font_families':
+      return ['Arial', 'Avenir Next', 'Futura', 'Georgia', 'Helvetica Neue', 'Optima'];
+    case 'update_latest':
+      return { tag_name: 'v9.0.0', html_url: 'https://github.com/Adedejiosvaldo/vmixworship/releases', assets: [] };
     case 'listen_push':
       return null;
     case 'listen_download':

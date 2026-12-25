@@ -1,13 +1,15 @@
 // Settings page — the Mac SettingsView: a sidebar of grouped sections and a
 // page of titled groups with a line between rows. Remote Control keeps the
 // markup in index.html for link-ui.js.
+import { fontSelect } from './fonts.js';
+import { checkForUpdate, openDownload, updates } from './updates.js';
 import { slider } from './input-panels.js';
 import { saveLive } from './switcher-ui.js';
 import { SoundHeard } from './sound-check.js';
-import { invoke } from './bridge.js';
+import { appVersion, invoke } from './bridge.js';
 import { exportLibraryFile, importLibraryFile, openServiceFile, saveServiceFile } from './files.js';
 import { PLATFORMS, RECORD_FORMATS, destinationProblem, newDestination, streamStateText } from './outputs.js';
-import { BACKGROUNDS, FONTS, bgName, drawSlide, normalizeStyle } from './render.js';
+import { BACKGROUNDS, bgName, drawSlide, normalizeStyle } from './render.js';
 import { appearance, notify, pres, pushPres, saveSettings, setAppearance, settings } from './store.js';
 import { chooseLibraryFolder, libraryFolder, onSyncStatus, stopSharing, syncNow, syncStatus } from './sync.js';
 import { addedBibles } from './bibles.js';
@@ -134,7 +136,8 @@ const BUILD = {
     ];
   },
 
-  general() {
+  async general() {
+    const version = await appVersion();
     const keys = [
       ['Space', 'Cut Preview to Program'],
       ['1 – 9', 'Put that input in Preview (Switcher)'],
@@ -161,6 +164,12 @@ const BUILD = {
         row('Double-click an input to take it live', 'Off: double-click does nothing, so a slip of the mouse never goes to air.',
           sw(settings.doubleClickSendsToLive !== false, (v) => { settings.doubleClickSendsToLive = v; saveSettings(); notify('settings'); })),
       ]),
+      group('Updates', [
+        row('This version', `Version ${version}${{ idle: '', checking: '. Checking…', newest: '. This is the newest.', available: `. ${updates.release?.version} is available.`, failed: `. ${updates.problem}` }[updates.state]}`,
+          updates.state === 'available' ? button(`Download ${updates.release.version}`, () => openDownload().catch((e) => toast(String(e.message || e), true)), 'btn prominent')
+            : button('Check Now', async (e) => { e.currentTarget.disabled = true; await checkForUpdate(); show('general'); })),
+        row('Check automatically', 'Once a day, only while nothing is live.', sw(settings.updateAuto !== false, (v) => { settings.updateAuto = v; saveSettings(); })),
+      ], 'AetherCast asks GitHub and tells you when a new version is out. Nothing installs by itself: you download it and run it when you’re ready.'),
       group('Keyboard shortcuts', [table], 'Shortcuts are ignored while you’re typing in a text field.'),
     ];
   },
@@ -651,7 +660,7 @@ function themeRow(key, label) {
       pick.click();
     } },
   ]));
-  const font = select(FONTS.map((f) => [f.id, f.name]), st.font || '', (v) => save({ style: { ...st, font: v } }));
+  const font = fontSelect(st.font, (v) => save({ style: { ...st, font: v } }));
   const size = select([[0.7, '70%'], [0.85, '85%'], [1, '100%'], [1.15, '115%'], [1.3, '130%'], [1.6, '160%'], [2, '200%']], st.scale, (v) => save({ style: { ...st, scale: Number(v) } }));
   const align = segmented([{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centre' }, { value: 'right', label: 'Right' }], st.align, (v) => save({ style: { ...st, align: v } }));
   const bold = el('button', `key${st.bold ? ' lit-sel' : ''}`, 'B');

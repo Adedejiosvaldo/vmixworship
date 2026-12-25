@@ -5,13 +5,14 @@ import { addedBible, addedBibles, loadAdded, readChapter, verseFooter } from './
 import { invoke, loadData, saveData } from './bridge.js';
 import { CANONICAL_BOOKS, parseReference, resolveBook } from './bible-ref.js';
 import {
-  BACKGROUNDS, DEFAULT_STYLE, FONTS, bgName, countdownLeft, drawBackground, drawProjector, drawSlide, formatDuration, normalizeStyle, timerValue,
+  BACKGROUNDS, DEFAULT_STYLE, bgName, countdownLeft, drawBackground, drawProjector, drawSlide, formatDuration, normalizeStyle, timerValue,
 } from './render.js';
 import { defaultSongs, isUuid, plainText, searchSongs, songId, songToSlides, uid } from './songs.js';
 import { clockTime, nowIso } from './interchange.js';
 import { importDeck } from './deck-import.js';
 import { onlineResults, songFromOnline } from './song-sources.js';
 import { loadSongUse, recordSongUse } from './song-use.js';
+import { fontSelect } from './fonts.js';
 import { listenBar } from './listen-ui.js';
 import { importVideo, saveMedia } from './media.js';
 import { ARTWORKS, artwork, artworkInfo, artworkStyle, newVersion } from './artwork.js';
@@ -1926,10 +1927,7 @@ function itemEditor(opts) {
       { label: 'Picture…', action: () => pickImages(async ([f]) => { look.bg = { image: await imageToDataUrl(f, 1920, 1080) }; renderLook(); refresh(); }) },
     ]));
     const setStyle = (patch) => { look.style = { ...st, ...patch }; renderLook(); refresh(); };
-    const font = el('select');
-    for (const f of FONTS) font.append(new Option(f.name, f.id));
-    font.value = st.font || '';
-    font.addEventListener('change', () => setStyle({ font: font.value }));
+    const font = fontSelect(st.font, (v) => setStyle({ font: v }));
     const minus = el('button', 'key', 'A−');
     minus.addEventListener('click', () => setStyle({ scale: Math.max(0.5, Math.round((st.scale - 0.1) * 10) / 10) }));
     const plus = el('button', 'key', 'A+');

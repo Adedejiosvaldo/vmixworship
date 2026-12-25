@@ -265,9 +265,6 @@ it hears something louder than -45 dBFS, and back after 10 quiet seconds.
 - Tested: Rust tests with a pretend camera and API.Bible server, and every new
   command called from the page in the real app on a Mac. Not yet tried: a real
   PTZ camera, a real API.Bible key, a full-size Bible file, a Windows PC.
-- Still missing on Windows: listening for verses, captions, TONE, stingers,
-  name straps, song files from other software, Planning Center, streaming to
-  several places.
 
 ### Search on Windows: fixed
 
@@ -277,4 +274,23 @@ it hears something louder than -45 dBFS, and back after 10 quiet seconds.
 - Both apps: "LORD's" finds verses whichever apostrophe the translation prints,
   and songs match on any of their words in any order.
 - Tested in the real app on a Mac with the bundled Bible. Not yet on a Windows PC.
-- Also missing on Windows: finding song lyrics online (the Mac's Online tab).
+
+### Everything else Windows was missing: done
+
+- Streaming to several places that reconnect by themselves, HEVC, ProRes and 4K.
+- Online lyrics, song files from other software, PDF and PowerPoint decks,
+  Planning Center, CCLI report, two-language lyrics, loops, clock countdowns.
+- Name straps and pictures over the video, zoom, position, fill and colour per
+  input. The GPU and Canvas renderers agree to within 3 levels in 255.
+- Tone per channel (low cut, EQ, compressor, gate), sound delay to 500 ms. Input
+  sound settings and video files are kept between launches.
+- Stingers with transparency (`src-tauri/src/clips.rs`), at most 4 seconds.
+- Web pages as inputs, captured from their own window. This reaches the stream and
+  recording, which web videos on the Mac still don't.
+- Listening for verses, quoted verses and live captions, on the PC
+  (`src-tauri/src/listen.rs`, whisper.cpp with the base English model).
+- Sunday template, every installed font, notices about new versions.
+- Tested: unit tests; the engine on computer-spoken sentences; files, stingers, web
+  windows and listening in the real app on a Mac; layouts in a browser.
+- Not yet tried: a Windows PC with real cameras, a real preacher and accents, a
+  noisy room, choosing a web window and its sound, a slow PC while streaming.

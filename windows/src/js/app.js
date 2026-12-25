@@ -5,20 +5,24 @@ import { invoke, isNative, listen, loadData, saveData } from './bridge.js';
 import { Mixer } from './mixer.js';
 import { Outputs, destinationProblem, destinationsFrom, streamStateText } from './outputs.js';
 import {
-  backToCamera, drawPresent, initPresent, isStreamShowingPresentation, liveSnapshot, nextSlide, prevSlide, renderPresentation, restoreLive,
+  backToCamera, drawPresent, getSongs, initPresent, isStreamShowingPresentation, liveSnapshot, nextSlide, prevSlide, renderPresentation, restoreLive,
   setSchedule, takeCued, toggleBlack, toggleClear, undoScheduleRemoval,
 } from './present.js';
 import { formatDuration, setSlideVideoAudio } from './render.js';
 import { ndiInfo, ndiOut, setNdiAddresses } from './ndi.js';
 import { drawMultiview, isMultiviewOpen, openMultiview } from './multiview.js';
 import { GpuCompositor } from './gpu.js';
+import { readChapter } from './bibles.js';
+import { uid } from './songs.js';
+import { sundayService } from './template.js';
+import { startUpdateChecks } from './updates.js';
 import { interrupted, makeNoter, monitorFor, summary } from './recovery.js';
 import { initStage, restoreTimer, tickStageUi } from './stage-ui.js';
 import {
   drawMeters, drawSwitcher, forgetUndo, initSwitcherUi, renderAudio, renderBusPanel, renderInputs, renderTally, saveLive, syncPgmStatus, undoRemoval,
 } from './switcher-ui.js';
 import { currentSection, initSettingsUi, show as showSettings, tickSettings } from './settings-ui.js';
-import { exportLibraryFile, fileName, importLibraryFile, isEdited, openServiceFile, recentServices, saveServiceFile } from './files.js';
+import { exportLibraryFile, fileName, importLibraryFile, isEdited, markSaved, openServiceFile, recentServices, saveServiceFile } from './files.js';
 import { initLink } from './link.js';
 import { initLinkUi } from './link-ui.js';
 import { initSync, libraryFolder, syncNow } from './sync.js';
@@ -311,18 +315,24 @@ async function openService(path) {
   syncSetupTitle();
 }
 
+async function newService(entries) {
+  if (!(await mayReplaceSetup())) return;
+  forgetUndo();
+  setSchedule(entries, { title: 'Untitled Setup' });
+  markSaved(); // nothing to save until something changes
+  settings.serviceSavedOnce = false;
+  settings.serviceFile = null;
+  saveSettings();
+  syncSetupTitle();
+}
+
 function setupMenu() {
   const recents = recentServices();
   popMenu($('setupTitle'), [
-    { label: 'New Service', action: async () => {
-      if (!(await mayReplaceSetup())) return;
-      forgetUndo();
-      setSchedule([], { title: 'Untitled Setup' });
-      settings.savedService = '[]';
-      settings.serviceSavedOnce = false;
-      settings.serviceFile = null;
-      saveSettings();
-      syncSetupTitle();
+    { label: 'New Service', action: () => newService([]) },
+    { label: 'New from Sunday Template', action: async () => {
+      const { verses } = await readChapter('KJV', 'Genesis', 1);
+      newService(sundayService(getSongs(), verses.slice(0, 3), uid));
     } },
     { label: 'Open…', hint: 'Ctrl+O', action: () => openService() },
     { label: 'Open Recent', disabled: !recents.length, sub: recents.map((p) => ({ label: fileName(p), action: () => openService(p) })) },
@@ -575,6 +585,7 @@ async function start() {
   renderAudio();
   showTab('switcher');
   await startRecovery();
+  startUpdateChecks({ isLive: () => outputs.live.running || outputs.rec.running || Boolean(pres.slide), say: (text) => notice(text, 12000) });
 }
 
 const settingsDefaults = structuredClone(settings);

@@ -46,7 +46,8 @@
       "icons/icon.png"
     ],
     "resources": {
-      "../../Sources/AetherCast/Resources/bible.sqlite": "bible.sqlite"
+      "../../Sources/AetherCast/Resources/bible.sqlite": "bible.sqlite",
+      "THIRD-PARTY.txt": "THIRD-PARTY.txt"
     },
     "shortDescription": "Live switcher and church presentation",
     "longDescription": "AetherCast Studio runs the whole Sunday service from one desk: lyrics, scripture, projector and stage displays, camera switching, recording and streaming.",
