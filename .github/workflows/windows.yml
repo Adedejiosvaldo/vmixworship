@@ -42,14 +42,19 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      - name: FFmpeg for the installer and the streaming tests
+        run: node scripts/fetch-ffmpeg.mjs
+
       - name: Rust checks
         working-directory: windows/src-tauri
+        env:
+          AETHERCAST_FFMPEG: ${{ github.workspace }}/windows/src-tauri/ffmpeg/ffmpeg.exe
         run: |
           cargo clippy --release -- -D warnings
           cargo test --release
 
       - name: Build installer
-        run: npx tauri build
+        run: npx tauri build --config src-tauri/tauri.release.conf.json
 
       - uses: actions/upload-artifact@v5
         with:

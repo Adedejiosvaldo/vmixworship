@@ -4,7 +4,7 @@
 import { SoundHeard } from './sound-check.js';
 import { invoke } from './bridge.js';
 import { exportLibraryFile, importLibraryFile, openServiceFile, saveServiceFile } from './files.js';
-import { PLATFORMS } from './outputs.js';
+import { PLATFORMS, RECORD_FORMATS, destinationProblem, newDestination, streamStateText } from './outputs.js';
 import { BACKGROUNDS, FONTS, bgName, drawSlide, normalizeStyle } from './render.js';
 import { appearance, notify, pres, pushPres, saveSettings, setAppearance, settings } from './store.js';
 import { chooseLibraryFolder, libraryFolder, onSyncStatus, stopSharing, syncNow, syncStatus } from './sync.js';
@@ -104,7 +104,9 @@ const BUILD = {
     for (let i = 0; i < 24; i++) meter.append(el('i'));
     meter.id = 'checkMeter';
     const monitors = await invoke('list_monitors').catch(() => []);
-    const streamReady = Boolean(settings.server && (settings.key || settings.platform === 'custom'));
+    const places = outputs.destinations;
+    const unready = places.find(destinationProblem);
+    const trouble = outputs.live.running && outputs.streamState !== 'live';
     return [
       group('Coming in', [
         Object.assign(checkRow(broken || outMuted ? 'attention' : 'off', 'Sound',
@@ -119,8 +121,9 @@ const BUILD = {
         checkRow(openOutputs.has('foh') ? 'ready' : monitors.length < 2 ? 'attention' : 'off', 'Projector',
           openOutputs.has('foh') ? 'Projecting now.' : monitors.length < 2 ? 'Only one screen is connected. Plug in the projector.' : 'Not showing yet. Open it from Screens in the toolbar.',
           open('displays')),
-        checkRow(outputs.live.running || streamReady ? 'ready' : 'off', 'Streaming',
-          outputs.live.running ? 'Streaming now.' : streamReady ? `The server and stream key for ${platformName()} are filled in.` : 'Add your stream key first.',
+        checkRow(trouble || unready ? 'attention' : places.length ? 'ready' : 'off', 'Streaming',
+          outputs.live.running ? (trouble ? 'Connecting. See Settings → Streaming.' : 'Streaming now.')
+            : unready ? `${unready.name}: ${destinationProblem(unready)}` : places.length ? `${places.map((d) => d.name).join(', ')}: the server and key are filled in.` : 'Add somewhere to stream to first.',
           open('streaming')),
         checkRow('ready', 'Recording', settings.recordFolder ? `Saves to ${settings.recordFolder}.` : 'Saves to Videos › AetherCast.', open('recording')),
       ], 'Streaming isn’t tested until you start it. Try a private or unlisted stream before Sunday.'),
@@ -185,7 +188,7 @@ const BUILD = {
   video() {
     return [
       group('Output', [
-        row('Resolution', null, select([['1280x720', '720p'], ['1920x1080', '1080p']], settings.res, (v) => {
+        row('Resolution', null, select([['1280x720', '720p'], ['1920x1080', '1080p'], ['3840x2160', '4K']], settings.res, (v) => {
           settings.res = v;
           saveSettings();
           ctx.applyResolution();
@@ -198,8 +201,8 @@ const BUILD = {
           if (ndiOut.on) ndiOut.start(settings.ndiName || 'AetherCast-PGM', settings.fps, ctx.mixer).catch(() => {});
           ctx.applyResolution();
         })),
-        row('Bitrate', 'Higher looks better but needs a faster upload. 4500 kbps suits 720p; 6000 suits 1080p.',
-          select([[2500, '2500 kbps'], [3500, '3500 kbps'], [4500, '4500 kbps'], [6000, '6000 kbps'], [8000, '8000 kbps']], settings.bitrate, (v) => { settings.bitrate = Number(v); saveSettings(); })),
+        row('Bitrate', 'Higher looks better but needs a faster upload. 4500 kbps suits 720p; 6000 suits 1080p, and 4K needs 20000 or more.',
+          select([[2500, '2500 kbps'], [3500, '3500 kbps'], [4500, '4500 kbps'], [6000, '6000 kbps'], [8000, '8000 kbps'], [12000, '12000 kbps'], [20000, '20000 kbps'], [30000, '30000 kbps']], settings.bitrate, (v) => { settings.bitrate = Number(v); saveSettings(); })),
       ]),
       group('Graphics', [
         row('Use the graphics card', (() => {
@@ -313,38 +316,51 @@ const BUILD = {
   },
 
   streaming() {
-    const server = el('input');
-    server.value = settings.server;
-    server.spellcheck = false;
-    server.addEventListener('change', () => { settings.server = server.value.trim(); saveSettings(); });
-    const key = el('input');
-    key.type = 'password';
-    key.value = settings.key;
-    key.placeholder = 'Paste from YouTube Studio, Facebook or your provider';
-    key.addEventListener('change', () => { settings.key = key.value.trim(); saveSettings(); });
-    const ff = el('input');
-    ff.value = settings.ffmpeg;
-    ff.placeholder = 'Built in';
-    ff.addEventListener('change', () => { settings.ffmpeg = ff.value.trim(); saveSettings(); });
+    const list = settings.destinations;
+    const locked = ctx.outputs.live.running;
+    const field = (value, onChange, more = {}) => {
+      const i = Object.assign(el('input'), { value: value || '', spellcheck: false, disabled: locked, ...more });
+      i.addEventListener('change', () => { onChange(i.value.trim()); saveSettings(); show('streaming'); });
+      return i;
+    };
+    const places = list.map((d) => {
+      const problem = destinationProblem(d);
+      const state = el('span', null, ctx.outputs.live.running && d.on ? '' : problem || 'Ready.');
+      state.dataset.destination = d.id;
+      const on = sw(d.on, (v) => { d.on = v; saveSettings(); });
+      on.disabled = locked;
+      on.setAttribute('aria-label', `Stream to ${d.name}`);
+      const top = el('div', 'srow', [el('div', 'lbl', [el('b', null, 'Stream here'), state]), on]);
+      const remove = button('Remove', () => { settings.destinations = list.filter((x) => x !== d); saveSettings(); show('streaming'); }, 'btn danger');
+      remove.disabled = locked;
+      return group(d.name, [
+        top,
+        row('Name', null, field(d.name, (v) => { d.name = v || PLATFORMS[d.platform].name; })),
+        row('Server', null, field(d.server, (v) => { d.server = v; }, { placeholder: 'rtmp://, rtmps:// or srt://' })),
+        row('Stream key', d.server.trim().toLowerCase().startsWith('srt://') ? 'Not needed for SRT.' : 'Kept on this PC only.',
+          el('div', 'ctl', [field(d.key, (v) => { d.key = v; }, { type: 'password', placeholder: 'Paste from YouTube Studio, Facebook or your provider' }), remove])),
+      ]);
+    });
+    const add = button('Add Destination', () => popMenu(add, Object.entries(PLATFORMS).map(([id, p]) => ({
+      label: id === 'custom' ? 'Custom server (RTMP, RTMPS or SRT)' : p.name,
+      action: () => { list.push(newDestination(id)); saveSettings(); show('streaming'); },
+    }))), list.length ? 'btn' : 'btn prominent');
+    add.disabled = locked;
+    const ff = field(settings.ffmpeg, (v) => { settings.ffmpeg = v; }, { placeholder: 'Built in' });
     const status = el('span', 'hint', '');
     const check = button('Check', async () => {
       try {
         status.textContent = `Ready: ${await invoke('ffmpeg_check', { path: settings.ffmpeg || null })}`;
       } catch (e) {
-        status.textContent = String(e);
+        status.textContent = String(e.message || e);
       }
     });
     return [
-      group('Destination', [
-        row('Platform', null, select([['youtube', 'YouTube'], ['facebook', 'Facebook'], ['twitch', 'Twitch'], ['custom', 'Custom RTMP / SRT']], settings.platform, (v) => {
-          settings.platform = v;
-          if (PLATFORMS[v]?.server) settings.server = PLATFORMS[v].server;
-          server.value = settings.server;
-          saveSettings();
-        })),
-        row('Server', null, server),
-        row('Stream key', 'Kept on this PC only.', key),
-      ]),
+      group('Destinations', [
+        row(list.length ? 'Stream to more than one place at once' : 'Nowhere to stream to yet',
+          'Each place gets the same picture and sound. If one drops, it reconnects by itself and the others carry on.', add),
+      ], locked ? 'End the stream to change these.' : null),
+      ...places,
       group('Encoder', [
         row('FFmpeg', 'Sends the stream. Leave empty to use the copy that came with AetherCast.', el('div', 'ctl', [ff, check])),
         status,
@@ -353,10 +369,27 @@ const BUILD = {
   },
 
   recording() {
+    const locked = ctx.outputs.rec.running;
+    const format = select(Object.entries(RECORD_FORMATS).map(([id, f]) => [id, f.name]), settings.recordFormat || 'mp4', (v) => { settings.recordFormat = v; saveSettings(); show('recording'); });
+    format.disabled = locked;
+    const about = {
+      mp4: 'Plays everywhere. Older versions of WebView2 save WebM instead.',
+      hevc: 'About half the size of MP4 for the same picture. Some older players can’t open it.',
+      prores: 'Easy to edit in Premiere, Resolve and Final Cut. Very large: about 60 GB an hour at 1080p.',
+    };
     return [
+      group('Format', [row('Recording format', about[settings.recordFormat] || about.mp4, format)],
+        locked ? 'Stop the recording to change this.' : 'The picture size and frame rate are in Video Quality.'),
       group('Folder', [
-        row('Recordings', settings.recordFolder || 'Videos › AetherCast', button('Show Folder', () => invoke('open_recordings_folder').catch((e) => toast(String(e), true)))),
-      ], 'Recordings are WebM files of Program with Main’s sound.'),
+        row('Recordings', settings.recordFolder || 'Videos › AetherCast', el('div', 'ctl', [
+          button('Change…', async () => {
+            const folder = await invoke('pick_folder', { title: 'Choose where recordings are saved' });
+            if (folder) { settings.recordFolder = folder; saveSettings(); show('recording'); }
+          }),
+          settings.recordFolder ? button('Use Videos', () => { settings.recordFolder = ''; saveSettings(); show('recording'); }, 'btn plain') : null,
+          button('Show Folder', () => invoke('open_recordings_folder', { folder: settings.recordFolder || null }).catch((e) => toast(String(e), true))),
+        ])),
+      ], 'Recordings are Program with Main’s sound.'),
     ];
   },
 
@@ -482,10 +515,6 @@ async function importBible(changed) {
 }
 
 const SEND_MODES_LOCAL = [['both', 'Projector + Stream'], ['foh', 'Projector Only'], ['stream', 'Stream Only']];
-
-function platformName() {
-  return { youtube: 'YouTube', facebook: 'Facebook', twitch: 'Twitch', custom: 'your server' }[settings.platform] || 'your server';
-}
 
 function themeRow(key, label) {
   const theme = settings.themes[key] || {};
@@ -623,6 +652,10 @@ export async function show(id) {
 
 /** Called every frame while Settings › Service Check is showing. */
 export function tickSettings(level) {
+  for (const s of document.querySelectorAll('[data-destination]')) {
+    const text = streamStateText(ctx.outputs.states.get(s.dataset.destination));
+    if (text && s.textContent !== text) s.textContent = text;
+  }
   const meter = $('checkMeter');
   if (!meter) return;
   const n = Number.isFinite(level) ? Math.round(Math.max(0, Math.min(24, ((level + 60) / 60) * 24))) : 0;

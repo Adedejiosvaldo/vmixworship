@@ -135,7 +135,10 @@ async function mock(cmd, args = {}) {
     case 'rec_stop':
       return null;
     case 'stream_start':
-      throw new Error('Streaming needs the desktop app.');
+      // localStorage 'mock-stream' = '1' pretends every place answers.
+      if (!localStorage.getItem('mock-stream')) throw new Error('Streaming needs the desktop app.');
+      setTimeout(() => args.destinations.forEach((d) => channel.dispatchEvent(new MessageEvent('message', { data: { event: 'stream-state', payload: { id: d.id, state: 'live', attempt: 0, drops: 0, reason: '' } } }))), 500);
+      return null;
     case 'pick_open':
       return browserPick(args.filters);
     case 'pick_save':

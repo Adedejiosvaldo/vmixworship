@@ -26,9 +26,7 @@ export const pres = {
 };
 
 export const settings = {
-  platform: 'youtube',
-  server: 'rtmp://a.rtmp.youtube.com/live2',
-  key: '',
+  destinations: undefined, // where the stream goes (outputs.js); older settings had platform, server and key
   bitrate: 4500,
   ffmpeg: '',
   res: '1280x720',
@@ -46,6 +44,7 @@ export const settings = {
   },
   audioDevice: '',
   recordFolder: '',
+  recordFormat: 'mp4', // mp4 | hevc | prores
   apiBibleKey: '',
 };
 

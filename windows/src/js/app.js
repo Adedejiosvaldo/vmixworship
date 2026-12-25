@@ -3,7 +3,7 @@
 // output windows. The pages live in switcher-ui, present, stage-ui and settings-ui.
 import { invoke, isNative, listen, loadData, saveData } from './bridge.js';
 import { Mixer } from './mixer.js';
-import { Outputs } from './outputs.js';
+import { Outputs, destinationProblem, destinationsFrom, streamStateText } from './outputs.js';
 import {
   backToCamera, drawPresent, initPresent, isStreamShowingPresentation, liveSnapshot, nextSlide, prevSlide, renderPresentation, restoreLive,
   setSchedule, takeCued, toggleBlack, toggleClear, undoScheduleRemoval,
@@ -233,8 +233,9 @@ async function toggleStreaming(skipConfirm = false) {
   if (streamBusy) return;
   if (outputs.live.running) {
     if (!skipConfirm && !(await confirmSheet({ title: 'End the stream?', message: 'Viewers will see the stream end.', ok: 'End Stream', danger: true }))) return;
-  } else if (!settings.key && settings.platform !== 'custom') {
-    toast('Add your stream key in Settings › Streaming first.', true);
+  } else if (!outputs.destinations.length || outputs.destinations.some(destinationProblem)) {
+    const d = outputs.destinations.find(destinationProblem);
+    toast(d ? `${d.name}: ${destinationProblem(d)}` : 'Add somewhere to stream to first.', true);
     showTab('settings');
     showSettings('streaming');
     return;
@@ -248,7 +249,6 @@ async function toggleStreaming(skipConfirm = false) {
       notice('Stream ended', 4000);
     } else {
       await outputs.startStreaming();
-      notice('You are live', 4000);
     }
   } catch (e) {
     toast(String(e.message || e), true);
@@ -260,9 +260,11 @@ async function toggleStreaming(skipConfirm = false) {
 
 function syncAirButtons() {
   const s = $('btnStream');
-  s.classList.toggle('lit-red', outputs.live.running);
-  s.classList.toggle('lit-amber', streamBusy && !outputs.live.running);
-  s.textContent = outputs.live.running ? `On Air ${formatDuration(Date.now() - outputs.live.startedAt)}` : streamBusy ? 'Connecting…' : 'Stream';
+  const state = outputs.streamState || (streamBusy ? 'connecting' : '');
+  s.classList.toggle('lit-red', state === 'live');
+  s.classList.toggle('lit-amber', Boolean(state) && state !== 'live');
+  s.textContent = { live: `On Air ${formatDuration(Date.now() - outputs.live.startedAt)}`, reconnecting: 'Reconnecting…', connecting: 'Connecting…' }[state] || 'Stream';
+  s.title = outputs.live.running ? outputs.destinations.map((d) => `${d.name}: ${streamStateText(outputs.states.get(d.id))}`).join('\n') : '';
   const r = $('btnRecord');
   r.classList.toggle('lit-red', outputs.rec.running);
   r.textContent = outputs.rec.running ? `Rec ${formatDuration(Date.now() - outputs.rec.startedAt)}` : 'Record';
@@ -487,6 +489,7 @@ async function startRecovery() {
 async function start() {
   Object.assign(settings, await loadData('settings', {}));
   settings.themes = { ...structuredClone(settingsDefaults.themes), ...(settings.themes || {}) };
+  settings.destinations = destinationsFrom(settings);
   const look = await loadData('look', null);
   if (look) {
     if (look.mode) pres.mode = look.mode;
@@ -543,12 +546,26 @@ async function start() {
   listen('output-closed', (label) => {
     if (openOutputs.delete(label)) syncScreensKey();
   });
-  listen('stream-ended', async () => {
-    if (outputs.live.running) {
-      await outputs.streamEnded();
-      syncAirButtons();
-      toast('The stream stopped. Check your stream key and internet connection.', true);
+  listen('stream-state', async (s) => {
+    const name = outputs.destinations.find((d) => d.id === s.id)?.name || 'The stream';
+    const before = outputs.states.get(s.id)?.state;
+    const over = outputs.streamReport(s);
+    if (before && before !== s.state) {
+      if (s.state === 'live') notice(before === 'reconnecting' ? `${name} is back` : `Live on ${name}`, 5000);
+      if (s.state === 'reconnecting') toast(`${name} dropped: ${s.reason} Reconnecting by itself.`, true);
+      if (s.state === 'failed') toast(`${name} couldn’t connect: ${s.reason}`, true);
     }
+    if (over) await outputs.stopStreaming();
+    syncAirButtons();
+  });
+  listen('stream-encoder-ended', async () => {
+    if (!outputs.live.running) return;
+    try {
+      if (!(await outputs.restartStream())) toast('The stream stopped and couldn’t be started again.', true);
+    } catch (e) {
+      toast(`The stream stopped: ${e.message || e}`, true);
+    }
+    syncAirButtons();
   });
 
   ticker.onmessage = loop;

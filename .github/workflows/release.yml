@@ -145,14 +145,17 @@ jobs:
 
       - run: npm ci
       - run: npm test
+      - run: node scripts/fetch-ffmpeg.mjs
 
       - name: Rust tests
         working-directory: windows/src-tauri
+        env:
+          AETHERCAST_FFMPEG: ${{ github.workspace }}/windows/src-tauri/ffmpeg/ffmpeg.exe
         run: cargo test --release
 
       - name: Build installers
         # MSI versions must be numeric, so pre-release suffixes (1.2.0-beta.1) are dropped there.
-        run: npx tauri build --config "{\"version\":\"${VERSION%%-*}\"}"
+        run: npx tauri build --config src-tauri/tauri.release.conf.json --config "{\"version\":\"${VERSION%%-*}\"}"
 
       - name: Collect installers
         run: |
@@ -204,7 +207,7 @@ jobs:
             | **Windows 10 / 11** | `AetherCast-Studio-${{ needs.version.outputs.version }}-Windows-x64-setup.exe` (recommended) or the `.msi` |
             | **macOS 14+ (Apple silicon)** | `AetherCast-Studio-${{ needs.version.outputs.version }}-macOS-AppleSilicon.dmg` |
 
-            **Windows:** streaming needs ffmpeg — install it once with `winget install ffmpeg`.
+            **Windows:** everything it needs is in the installer, including FFmpeg for streaming.
             **Mac:** open the disk image and drag AetherCast to Applications. If macOS says the app can't be checked, right-click it and choose **Open** the first time.
           files: dist/*
 
