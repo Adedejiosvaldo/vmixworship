@@ -7,6 +7,7 @@ import { defaultSongs, uid } from '../src/js/songs.js';
 test('newer versions are recognised', () => {
   assert.ok(isNewer('1.10.0', '1.9.2') && isNewer('1.3', '1.2.9') && isNewer('2.0.0', '1.9.9'));
   assert.ok(!isNewer('1.2.0', '1.2.0') && !isNewer('1.2.0', '1.10.0') && !isNewer('1.2', '1.2.0'));
+  assert.ok(isNewer('1.3.0', '1.3.0-staging.12') && !isNewer('1.2.0', '1.3.0-staging.12') && !isNewer('1.3.0-staging.12', '1.3.0'));
 });
 
 test('the setup program is offered; drafts and test versions are not', () => {

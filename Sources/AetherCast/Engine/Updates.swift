@@ -131,6 +131,7 @@ public final class UpdateChecker: ObservableObject {
             let x = i < a.count ? a[i] : 0, y = i < b.count ? b[i] : 0
             if x != y { return x > y }
         }
-        return false
+        // 1.3.0 follows its own test versions, such as 1.3.0-staging.12.
+        return current.contains("-") && !candidate.contains("-")
     }
 }

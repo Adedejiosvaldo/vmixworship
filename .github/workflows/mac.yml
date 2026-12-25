@@ -1,15 +1,33 @@
-# Builds and tests the macOS app on every change to its code.
+# Builds the Mac app and tests it, side by side.
+#
+# On every branch but staging and main it runs by itself; for those two, release.yml runs
+# it and publishes the result (docs/RELEASING.md).
+#
+# Optional signing + notarization (otherwise the app is ad-hoc signed and users right-click
+# → Open the first time). Repository secrets:
+#   MACOS_CERT_P12        base64 of a "Developer ID Application" .p12
+#   MACOS_CERT_PASSWORD   password of that .p12
+#   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD   for notarization
 name: macOS app
 
 on:
   push:
+    branches-ignore: [staging, main]
     paths: ["Sources/**", "Tests/**", "Package.swift", "Package.resolved", "Support/**", "build_app.sh", ".github/workflows/mac.yml"]
   pull_request:
     paths: ["Sources/**", "Tests/**", "Package.swift", "Package.resolved", "Support/**", "build_app.sh"]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version: { type: string, required: true }
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  test:
+    # Branches in this repository are already checked when they're pushed.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
@@ -18,7 +36,58 @@ jobs:
           xcode-version: latest-stable
       - run: swift --version
       - run: swift test
-      - run: ./build_app.sh
+
+  installer:
+    # Branches in this repository are already checked when they're pushed.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    runs-on: macos-26
+    env:
+      VERSION: ${{ inputs.version }}
+      # Only given for staging and main.
+      MACOS_CERT_P12: ${{ inputs.version && secrets.MACOS_CERT_P12 || '' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Set version
+        run: |
+          VERSION="${VERSION:-$(tr -d '[:space:]' < VERSION)-dev.$GITHUB_RUN_NUMBER}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" Support/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER" Support/Info.plist
+
+      - name: Build app and disk image
+        run: ./build_app.sh
+
+      - name: Import signing certificate
+        if: env.MACOS_CERT_P12 != ''
+        env:
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 16)
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+
+      - name: Sign and notarize
+        if: env.MACOS_CERT_P12 != ''
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: ./Support/sign_and_notarize.sh
+
+      - name: Name the disk image
+        run: mv "dist/AetherCast-$VERSION.dmg" "dist/AetherCast-Studio-$VERSION-macOS-AppleSilicon.dmg"
+
       - uses: actions/upload-artifact@v5
         with:
           name: AetherCast-macOS

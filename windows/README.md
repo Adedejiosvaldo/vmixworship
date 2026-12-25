@@ -24,10 +24,10 @@ AVX2, which nearly every PC since 2013 has. PowerPoint decks need PowerPoint or 
 
 ## Get the installer
 
-Push a tag like `v1.2.0` and the **Release** workflow publishes the Windows
-`.exe` (per-user, no admin) and `.msi` next to the Mac `.dmg` on a GitHub
-Release. Every push that touches `windows/` also runs the **Windows app**
-workflow, whose run page has the installer under *Artifacts*.
+Real releases and test versions are on the
+[Releases page](https://github.com/Adedejiosvaldo/vmixworship/releases). Every push to
+`dev` that touches `windows/` also builds one, on the **Windows app** run's page under
+*Artifacts*. See [docs/RELEASING.md](../docs/RELEASING.md).
 
 ## Develop
 

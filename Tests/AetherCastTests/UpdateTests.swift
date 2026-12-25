@@ -30,6 +30,8 @@ struct UpdateTests {
         #expect(!UpdateChecker.isNewer("1.2.0", than: "1.2"))
         #expect(!UpdateChecker.isNewer("1.1.9", than: "1.2.0"))
         #expect(!UpdateChecker.isNewer("1.3.0-beta", than: "1.3.0"))
+        #expect(UpdateChecker.isNewer("1.3.0", than: "1.3.0-staging.12"))
+        #expect(!UpdateChecker.isNewer("1.2.0", than: "1.3.0-staging.12"))
     }
 
     @Test("Reads GitHub's release and picks the Mac download")

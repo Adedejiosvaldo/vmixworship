@@ -13,7 +13,8 @@ export function isNewer(candidate, current) {
   const a = parts(candidate);
   const b = parts(current);
   for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
-  return false;
+  // 1.3.0 follows its own test versions, such as 1.3.0-staging.12.
+  return String(current).includes('-') && !String(candidate).includes('-');
 }
 
 /** GitHub's answer as { version, url }, preferring the setup program. Null for drafts and test versions. */
