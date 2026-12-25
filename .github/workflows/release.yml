@@ -123,6 +123,10 @@ jobs:
     needs: version
     runs-on: windows-latest
     env:
+      # The speech engine's Windows build otherwise loses its optimisation: the cmake crate
+      # replaces these. Without them speech is recognised far slower than it's said.
+      CMAKE_C_FLAGS_RELEASE: /MT /O2 /Ob2 /DNDEBUG
+      CMAKE_CXX_FLAGS_RELEASE: /MT /O2 /Ob2 /DNDEBUG /EHsc
       VERSION: ${{ needs.version.outputs.version }}
     defaults:
       run:

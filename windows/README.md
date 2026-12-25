@@ -33,7 +33,9 @@ workflow, whose run page has the installer under *Artifacts*.
 
 Requirements: Node 20+, Rust (stable), and on Windows the
 [Tauri prerequisites](https://tauri.app/start/prerequisites/) (MSVC build tools; WebView2 is already installed on Windows 10/11),
-plus CMake and LLVM (libclang) for the speech engine.
+plus CMake and LLVM (libclang) for the speech engine. Set
+`CMAKE_C_FLAGS_RELEASE` and `CMAKE_CXX_FLAGS_RELEASE` as in
+`.github/workflows/windows.yml` first, or listening will be too slow to use.
 
 ```bash
 cd windows
