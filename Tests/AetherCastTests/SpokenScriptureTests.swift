@@ -1,4 +1,5 @@
 import Foundation
+import Speech
 import Testing
 @testable import AetherCast
 
@@ -136,6 +137,16 @@ struct VerseFinderTests {
         finder.heard("and remember church, I can do all things through Christ which strengtheneth me")
         #expect(finder.suggestions.first?.passage.citation == "Philippians 4:13")
         #expect(finder.suggestions.first?.passage.source == .quote)
+    }
+
+    @Test("macOS answers the speech permission question on a background thread, and the app carries on")
+    func permissionAnsweredInBackground() async throws {
+        let finder = VerseFinder(parser: .bible)
+        finder.askPermission = { reply in DispatchQueue.global().async { reply(.denied) } }
+        finder.startListening()
+        for _ in 0..<500 where finder.problem == nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(finder.problem?.contains("Speech Recognition") == true)
+        #expect(!finder.isListening)
     }
 
     @Test("Cueing: one verse brings its chapter, a range brings just the range, a chapter starts at verse 1")

@@ -135,6 +135,11 @@ public final class VerseFinder: ObservableObject {
     private var lastSpokeAt = Date.distantPast
     private var captionTask: Task<Void, Never>?
     var now: () -> Date = Date.init
+    /// macOS replies on a background thread. The reply has to be `@Sendable`: otherwise Swift
+    /// expects it on the main thread and stops the app when it isn't.
+    var askPermission: (@escaping @Sendable (SFSpeechRecognizerAuthorizationStatus) -> Void) -> Void = { reply in
+        SFSpeechRecognizer.requestAuthorization(reply)
+    }
 
     init(parser: SpokenReferenceParser = .bible, quoteIndex: VerseQuoteIndex? = nil) {
         self.parser = parser
@@ -153,8 +158,8 @@ public final class VerseFinder: ObservableObject {
 
     public func startListening() {
         problem = nil
-        SFSpeechRecognizer.requestAuthorization { status in
-            Task { @MainActor [weak self] in
+        askPermission { [weak self] status in
+            Task { @MainActor in
                 guard let self else { return }
                 guard status == .authorized else {
                     self.problem = "Speech recognition is off for AetherCast. Turn it on in System Settings → Privacy & Security → Speech Recognition."
