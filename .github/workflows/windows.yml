@@ -45,16 +45,39 @@ jobs:
       - name: FFmpeg for the installer and the streaming tests
         run: node scripts/fetch-ffmpeg.mjs
 
+      - name: Speech for the listening test
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono)
+          $voice.SetOutputToWaveFile("$env:RUNNER_TEMP\sermon.wav", $format)
+          $voice.Speak("Good morning church. Turn with me to Romans chapter eight, verse twenty eight.")
+          $voice.Speak("And we will also read from first Corinthians thirteen, verses four to seven.")
+          $voice.Speak("For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish.")
+          $voice.Speak("That was John three sixteen.")
+          $voice.Dispose()
+          curl.exe -sSfL -o "$env:RUNNER_TEMP\speech.bin" https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en-q5_1.bin
+
       - name: Rust checks
         working-directory: windows/src-tauri
         env:
           AETHERCAST_FFMPEG: ${{ github.workspace }}/windows/src-tauri/ffmpeg/ffmpeg.exe
+          AETHERCAST_SPEECH_MODEL: ${{ runner.temp }}\speech.bin
+          AETHERCAST_SPEECH_WAV: ${{ runner.temp }}\sermon.wav
         run: |
           cargo clippy --release -- -D warnings
-          cargo test --release
+          cargo test --release -- --nocapture
 
       - name: Build installer
         run: npx tauri build --config src-tauri/tauri.release.conf.json
+
+      - name: Needs nothing else installed
+        shell: bash
+        run: |
+          if grep -aoiE "(msvcp|vcruntime|vcomp)140[_0-9a-z]*\.dll" src-tauri/target/release/aethercast.exe | sort -u | grep .; then
+            echo "The app needs a C++ runtime that a new PC may not have"; exit 1
+          fi
 
       - uses: actions/upload-artifact@v5
         with:

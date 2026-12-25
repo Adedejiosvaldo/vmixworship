@@ -11,6 +11,7 @@ mod decks;
 mod files;
 mod guard;
 mod link;
+mod listen;
 mod ndi;
 mod ptz;
 mod songs;
@@ -101,6 +102,16 @@ fn bible_verse_counts(bible: State<Bible>) -> Result<Vec<(String, i64, i64)>, St
             "SELECT b.name, v.chapter, MAX(v.verse) FROM verses v JOIN books b ON b.id = v.book_id WHERE v.translation = 'KJV' GROUP BY b.id, v.chapter",
         )?;
         let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect()
+    })
+}
+
+/// Every verse, for recognising quotes in speech.
+#[tauri::command(async)]
+fn bible_all(bible: State<Bible>, translation: String) -> Result<Vec<Verse>, String> {
+    with_bible(&bible, |c| {
+        let mut stmt = c.prepare("SELECT b.name, v.chapter, v.verse, v.text FROM verses v JOIN books b ON b.id = v.book_id WHERE v.translation = ?1 ORDER BY v.id")?;
+        let rows = stmt.query_map([translation], |r| Ok(Verse { book: r.get(0)?, chapter: r.get(1)?, verse: r.get(2)?, text: r.get(3)? }))?;
         rows.collect()
     })
 }
@@ -564,6 +575,7 @@ pub fn run() {
         .manage(system::Cpu::new())
         .manage(ndi::Ndi::default())
         .manage(ptz::Ptz::default())
+        .manage(listen::Listening::default())
         .setup(|app| {
             let store = bibles::Store::new(app.path().app_data_dir()?.join("bibles.sqlite"));
             let conn = open_bible(app.handle());
@@ -597,6 +609,7 @@ pub fn run() {
             bible_books,
             bible_translations,
             bible_verse_counts,
+            bible_all,
             bible_passage,
             bible_search,
             bibles::bible_added,
@@ -615,6 +628,11 @@ pub fn run() {
             clips::video_allow,
             clips::web_open,
             clips::web_close,
+            listen::listen_ready,
+            listen::listen_download,
+            listen::listen_start,
+            listen::listen_push,
+            listen::listen_stop,
             decks::deck_pdf,
             decks::deck_done,
             data_load,

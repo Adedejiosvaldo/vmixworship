@@ -5,6 +5,7 @@ import { invoke, isNative, saveData } from './bridge.js';
 import { graphicName, isGraphic } from './graphics.js';
 import { graphicSheet, liveView, picturePanel, toneSheet } from './input-panels.js';
 import { chooseStinger, loadStinger } from './stinger.js';
+import { listening, onListening, toggleCaptions } from './listen.js';
 import { toneName } from './tone.js';
 import { webLink } from './web-link.js';
 import { BACKGROUNDS, formatDuration } from './render.js';
@@ -343,7 +344,11 @@ export function renderBusPanel() {
   clear.title = 'Take every overlay off (Esc)';
   clear.disabled = !sw.overlays.some((o) => o.on);
   clear.addEventListener('click', () => { sw.clearOverlays(); saveLive(); });
-  left.append(gfx, clear);
+  const cap = el('button', `key${listening.captions ? ' lit-amber' : ''}`, 'Captions');
+  cap.title = listening.captions ? 'Live captions are on the stream. Click to take them off.' : 'Show live captions of the preacher’s microphone on the stream and recording';
+  cap.setAttribute('aria-pressed', String(listening.captions));
+  cap.addEventListener('click', toggleCaptions);
+  left.append(gfx, cap, clear);
 
   const right = el('div', 'grp');
   right.append(el('span', 'legend', 'SLIDES'));
@@ -1279,6 +1284,15 @@ export async function initSwitcherUi(opts) {
     }
   }
   mixer.onChange = () => { renderAudio(); };
+  sw.caption = () => (listening.captions && listening.finder?.caption) || '';
+  let shown = '';
+  onListening(() => {
+    const now = `${listening.captions}`;
+    if (now === shown) return;
+    shown = now;
+    if (!listening.captions && listening.problem) toast(listening.problem, true);
+    renderBusPanel();
+  });
   renderInputs();
   renderBusPanel();
   renderAudio();

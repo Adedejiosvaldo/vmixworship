@@ -2,7 +2,7 @@
 // Everything is drawn with Canvas 2D (GPU-accelerated in WebView2), which is
 // plenty for a 720p/1080p church stream and keeps the app tiny.
 import { fileSrc, invoke } from './bridge.js';
-import { drawGraphic, isGraphic } from './graphics.js';
+import { drawCaption, drawGraphic, isGraphic } from './graphics.js';
 import { drawPicture, pictureOf } from './picture.js';
 import { drawQr } from './qr.js';
 import {
@@ -291,6 +291,7 @@ export class Switcher {
     this.active = null; // { from, to, start, dur, manual, p }
     this.ftb = { on: false, v: 0 };
     this.overlays = DEFAULT_OVERLAYS();
+    this.caption = () => ''; // live captions (app.js)
     this.stinger = null; // stinger.js
     this.alpha = {}; // overlay id -> current fade 0..1
     this.onChange = () => {};
@@ -615,6 +616,12 @@ export class Switcher {
     for (const g of this.overlays) if (isGraphic(g) && A[g.id] > 0) drawGraphic(ctx, w, h, g, A[g.id], A.ticker > 0 ? tickerH * A.ticker : 0);
     // 5: QR code, above the ticker
     if (A.qr > 0) drawQr(ctx, w, h, o.qr, A.qr, A.ticker > 0 ? tickerH * A.ticker : 0);
+    const caption = this.caption();
+    if (caption) {
+      // At the top while something is along the bottom, so the two never overlap.
+      const low = (A.lyrics > 0 && showLyrics) || this.overlays.some((g) => isGraphic(g) && A[g.id] > 0 && String(g.position).startsWith('bottom'));
+      drawCaption(ctx, w, h, caption, low, A.ticker > 0 ? tickerH * A.ticker : 0);
+    }
     // 2: logo bug (top-left so it never collides with PiP)
     if (A.logo > 0 && (o.logo.text || o.logo.image)) {
       ctx.save();

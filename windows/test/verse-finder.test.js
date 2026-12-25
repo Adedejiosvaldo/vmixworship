@@ -1,0 +1,67 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import { QuoteIndex, shapeFrom } from '../src/js/spoken.js';
+import { VerseFinder, captionText } from '../src/js/verse-finder.js';
+
+const db = new DatabaseSync(fileURLToPath(new URL('../../Sources/AetherCast/Resources/bible.sqlite', import.meta.url)), { readOnly: true });
+const kjv = db.prepare("SELECT b.name AS book, v.chapter, v.verse, v.text FROM verses v JOIN books b ON b.id = v.book_id WHERE v.translation = 'KJV' ORDER BY v.id").all();
+const counts = new Map();
+for (const v of kjv) counts.set(`${v.book}|${v.chapter}`, Math.max(counts.get(`${v.book}|${v.chapter}`) || 0, v.verse));
+const bible = shapeFrom([...counts].map(([k, n]) => [k.split('|')[0], Number(k.split('|')[1]), n]));
+const index = new QuoteIndex(kjv);
+const finder = () => new VerseFinder(bible, async (t) => index.match(t));
+const found = (f) => f.suggestions.map((s) => s.citation);
+
+test('a phrase that grows gives one suggestion, which becomes more precise', async () => {
+  const f = finder();
+  for (const [text, want] of [['turn with me to John chapter 3', 'John 3'], ['turn with me to John chapter 3 verse 1', 'John 3:1'],
+    ['turn with me to John chapter 3 verse 16', 'John 3:16'], ['turn with me to John chapter 3 verse 16 for God so loved', 'John 3:16']]) {
+    await f.heard({ text, done: false }, 1000);
+    assert.deepEqual(found(f), [want]);
+  }
+});
+
+test('the engine’s real output for a sermon', async () => {
+  // As heard from src-tauri/src/listen.rs, half-heard numbers included.
+  const f = finder();
+  let now = 0;
+  for (const [text, done] of [['Good morning church.', false], ['Good morning church. Turn with me to Romans chapter 8, verse 28.', true],
+    ['And we will also read from 1 Corinthians 3,', false], ['And we will also read from 1 Corinthians 13 verses', false], ['And we will also read from 1 Corinthians 13 verses 4 to 7.', true],
+    ['For God so loved the world that He gave His only begotten Son.', false], ['For God so loved the world that He gave His only begotten Son that whosoever belief in Him should not perish.', true],
+    ['That was John 3, 16.', false], ['That was John 3.16. Now, Psalm 100.', false], ['That was John 3.16. Now, Psalm 119, verse 100.', false], ['That was John 3, 16. Now, Psalm 119, verse 105.', true]]) {
+    await f.heard({ text, done }, now += 2000);
+  }
+  assert.deepEqual(found(f), ['Psalms 119:105', 'John 3:16', '1 Corinthians 13:4-7', 'Romans 8:28']);
+  assert.equal(f.suggestions[1].quoted, true, 'the words came before the reference');
+});
+
+test('a reference said across a pause', async () => {
+  const f = finder();
+  await f.heard({ text: 'Let us open to Isaiah chapter 40.', done: true }, 0);
+  await f.heard({ text: 'Verse 31.', done: true }, 5000);
+  assert.deepEqual(found(f), ['Isaiah 40:31']);
+});
+
+test('not again within 90 seconds, and different verses in one phrase stay', async () => {
+  const f = finder();
+  await f.heard({ text: 'Romans 8 28', done: true }, 0);
+  await f.heard({ text: 'as that says, and Psalm 23', done: true }, 20000);
+  assert.deepEqual(found(f), ['Psalms 23', 'Romans 8:28']);
+  await f.heard({ text: 'again Romans 8 28', done: true }, 40000);
+  assert.equal(f.suggestions.length, 2);
+  await f.heard({ text: 'one more time Romans 8 28', done: true }, 140000);
+  assert.deepEqual(found(f), ['Romans 8:28', 'Psalms 23', 'Romans 8:28']);
+  await f.heard({ text: 'Romans 12 1 and then Romans 12 9', done: true }, 150000);
+  assert.equal(found(f)[0], 'Romans 12:9');
+  f.dismiss(f.suggestions[0].id);
+  assert.equal(found(f)[0], 'Romans 8:28');
+});
+
+test('captions show the last two lines', () => {
+  const lines = captionText('and so brothers and sisters we come to the end of the reading and we pray together now'.split(' ')).split('\n');
+  assert.equal(lines.length, 2);
+  assert.ok(lines.every((l) => l.length <= 42) && lines[1].endsWith('pray together now'));
+  assert.equal(captionText(['Amen.']), 'Amen.');
+});

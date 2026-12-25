@@ -280,7 +280,7 @@ export class GpuCompositor {
     }
 
     // Overlays are words and graphics: painted, then laid on top.
-    if (Object.values(sw.alpha).some((v) => v > 0)) {
+    if (sw.caption() || Object.values(sw.alpha).some((v) => v > 0)) {
       const o = this.overlay;
       if (o.width !== w || o.height !== h) {
         o.width = w;

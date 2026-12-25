@@ -89,3 +89,23 @@ export function drawGraphic(ctx, w, frameH, o, alpha, bottomInset = 0) {
   }
   ctx.restore();
 }
+
+/** Live captions: up to two lines, over the stream and recording. */
+export function drawCaption(ctx, w, h, text, top, bottomInset = 0) {
+  const size = h * 0.042;
+  ctx.save();
+  ctx.font = `600 ${size}px "Segoe UI", system-ui, sans-serif`;
+  const lines = text.split('\n');
+  const bw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + h * 0.05;
+  const bh = lines.length * size * 1.25 + h * 0.024;
+  const y = top ? h * 0.05 : h - Math.max(h * 0.05, bottomInset + h * 0.02) - bh;
+  ctx.fillStyle = 'rgba(0,0,0,0.78)';
+  ctx.beginPath();
+  ctx.roundRect((w - bw) / 2, y, bw, bh, h * 0.008);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  lines.forEach((l, i) => ctx.fillText(l, w / 2, y + h * 0.012 + size * 1.25 * (i + 0.5)));
+  ctx.restore();
+}

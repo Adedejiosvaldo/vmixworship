@@ -738,3 +738,14 @@ label.check { display: inline-flex; align-items: center; gap: 7px; cursor: point
 .graphic-view { width: 100%; aspect-ratio: 16/9; border-radius: 6px; background: #000; display: block; margin-bottom: 12px; }
 .two-up { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .field-row { margin-bottom: 12px; }
+
+/* ---------------------------------------------------------------- listening */
+
+.listen { padding: 8px 14px; border-bottom: 1px solid var(--line-1); background: var(--panel); display: flex; flex-direction: column; gap: 8px; }
+.listen .row { display: flex; gap: 6px; align-items: center; }
+.listen .hint { margin: 0; }
+.listen .hint.bad { color: var(--red-line); }
+.listen .btn.sel { background: var(--brass-soft); color: var(--brass); }
+.listen .heard { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.listen .heard .btn { flex: none; }
+.listen .heard .how { color: var(--muted); font-weight: 400; margin-right: 6px; }

@@ -12,6 +12,7 @@ import { clockTime, nowIso } from './interchange.js';
 import { importDeck } from './deck-import.js';
 import { onlineResults, songFromOnline } from './song-sources.js';
 import { loadSongUse, recordSongUse } from './song-use.js';
+import { listenBar } from './listen-ui.js';
 import { importVideo, saveMedia } from './media.js';
 import { ARTWORKS, artwork, artworkInfo, artworkStyle, newVersion } from './artwork.js';
 import { notice, notify, pres, pushPres, saveSettings, settings } from './store.js';
@@ -847,7 +848,7 @@ function bibleDock(body) {
   fin.addEventListener('keydown', (e) => { if (e.key === 'Enter') runFind(fin.value); if (e.key === 'Escape') reset(); });
   find.append(fin, clear);
   bar.append(row1, find);
-  body.append(bar);
+  body.append(bar, listenBar(cueHeard));
 
   const list = el('div', 'verses');
   list.id = 'verseList';
@@ -1003,6 +1004,14 @@ async function fetchChapter() {
   if (request !== chapterRequest) return false;
   Object.assign(bible, { verses, problem, loading: false });
   return true;
+}
+
+/** A passage the preacher mentioned, into Preview: a verse with its chapter, or just the range. */
+function cueHeard({ book, chapter, start, end }) {
+  leaveFind();
+  Object.assign(bible, { book, chapter });
+  const first = start || 1;
+  loadChapter(Array.from({ length: (end || first) - first + 1 }, (_, i) => first + i));
 }
 
 /** The church added or removed a Bible in Settings. */

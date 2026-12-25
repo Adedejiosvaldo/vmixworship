@@ -29,6 +29,8 @@ export const settings = {
   destinations: undefined, // where the stream goes (outputs.js); older settings had platform, server and key
   bitrate: 4500,
   ffmpeg: '',
+  listenMic: '', // the preacher's microphone; empty for the PC's default
+  listenQuotes: true,
   res: '1280x720',
   fps: 30,
   lines: 4,

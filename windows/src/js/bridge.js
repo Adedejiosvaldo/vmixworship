@@ -93,6 +93,24 @@ async function mock(cmd, args = {}) {
     case 'ptz_send':
       (globalThis.mockPtz ??= []).push(args);
       return null;
+    case 'bible_all':
+      return Object.entries(SAMPLE).flatMap(([k, rows]) => rows.map(([verse, text]) => ({ book: k.replace(/ \d+$/, ''), chapter: Number(k.match(/\d+$/)[0]), verse, text })));
+    // localStorage 'mock-listen' = '1' hears a few lines over and over.
+    case 'listen_ready':
+      return Boolean(localStorage.getItem('mock-listen'));
+    case 'listen_start': {
+      const lines = ['Good morning church, please turn with me to John chapter 3', 'Good morning church, please turn with me to John chapter 3 verse 16.', 'And remember, he maketh me to lie down in green pastures, he leadeth me beside the still waters.'];
+      let n = 0;
+      globalThis.mockHeard = setInterval(() => channel.dispatchEvent(new MessageEvent('message', { data: { event: 'heard', payload: { text: lines[n % 3], done: n++ % 3 > 0 } } })), 1200);
+      return null;
+    }
+    case 'listen_stop':
+      clearInterval(globalThis.mockHeard);
+      return null;
+    case 'listen_push':
+      return null;
+    case 'listen_download':
+      throw new Error('Listening needs the desktop app.');
     case 'bible_verse_counts':
       return Object.entries(SAMPLE).map(([k, rows]) => [k.replace(/ \d+$/, ''), Number(k.match(/\d+$/)[0]), Math.max(...rows.map(([v]) => v))]);
     case 'lyrics_search': // localStorage 'mock-lyrics' = '1' answers with a hymn
