@@ -31,20 +31,33 @@ workflow, whose run page has the installer under *Artifacts*.
 
 ## Develop
 
-Requirements: Node 20+, Rust (stable), and on Windows the
-[Tauri prerequisites](https://tauri.app/start/prerequisites/) (MSVC build tools; WebView2 is already installed on Windows 10/11),
-plus CMake and LLVM (libclang) for the speech engine. Set
-`CMAKE_C_FLAGS_RELEASE` and `CMAKE_CXX_FLAGS_RELEASE` as in
-`.github/workflows/windows.yml` first, or listening will be too slow to use.
+On Windows, once, in PowerShell:
 
-```bash
-cd windows
-npm install
-npm run dev        # run the app with live reload of src/
-npm test           # JS unit tests (scripture parser, songs, stream URLs)
-cd src-tauri && cargo test   # Rust tests against the real Bible database
-npm run build      # installer in src-tauri/target/release/bundle/
+```powershell
+winget install Git.Git
+winget install OpenJS.NodeJS.LTS
+winget install Rustlang.Rustup
+winget install Kitware.CMake
+winget install LLVM.LLVM
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 ```
+
+Then, in a new PowerShell window:
+
+```powershell
+cd windows
+npm.cmd ci
+npm.cmd run dev    # the app, reloading as you change src/
+npm.cmd test       # JS unit tests
+```
+
+The first run downloads FFmpeg and the speech model and compiles everything; later
+runs are much quicker. `npm run dev` sets the speech engine's compiler flags. If you
+run `cargo` or `npm run build` yourself, set `CMAKE_C_FLAGS_RELEASE` and
+`CMAKE_CXX_FLAGS_RELEASE` as in `.github/workflows/windows.yml` first.
+
+An installer with everything inside:
+`npx.cmd tauri build --config src-tauri/tauri.release.conf.json`
 
 UI-only work without Rust: `npm run preview` serves `src/` at
 http://localhost:1420 (sample verses only; streaming disabled).

@@ -7,7 +7,7 @@
   "description": "AetherCast Studio for Windows - live switcher and church presentation in one lightweight app (Tauri)",
   "scripts": {
     "tauri": "tauri",
-    "dev": "tauri dev",
+    "dev": "node scripts/dev.mjs",
     "build": "tauri build",
     "test": "node --test test/*.test.js",
     "preview": "node scripts/serve.mjs"

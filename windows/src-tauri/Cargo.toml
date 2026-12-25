@@ -38,6 +38,11 @@ whisper-rs = "0.16"
 sha2 = "0.10"
 fontdb = { version = "0.23", default-features = false, features = ["fs", "memmap", "std"] }
 
+# The speech engine is built with optimisation in development too, or listening can't keep up.
+[profile.dev.package.whisper-rs-sys]
+opt-level = 3
+debug = false
+
 [profile.release]
 codegen-units = 1
 lto = true
