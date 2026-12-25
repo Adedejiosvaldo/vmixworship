@@ -67,7 +67,8 @@ jobs:
           AETHERCAST_SPEECH_WAV: ${{ runner.temp }}\sermon.wav
         run: |
           cargo clippy --release -- -D warnings
-          cargo test --release -- --nocapture
+          cargo test --release -- --skip hears_a_sermon
+          cargo test --release hears_a_sermon -- --nocapture # by itself, to time it
 
       - name: Build installer
         run: npx tauri build --config src-tauri/tauri.release.conf.json

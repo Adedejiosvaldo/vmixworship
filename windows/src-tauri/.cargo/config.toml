@@ -2,6 +2,10 @@
 # this keeps it to AVX2 (every PC since about 2013), which listen.rs checks for before using it.
 [env]
 GGML_NATIVE = "OFF"
+# On Windows the cmake crate replaces CMake's own Release flags, optimisation included,
+# with these. Without them speech is recognised many times slower than it's said.
+CFLAGS_x86_64_pc_windows_msvc = "/O2 /Ob2 /DNDEBUG"
+CXXFLAGS_x86_64_pc_windows_msvc = "/O2 /Ob2 /DNDEBUG"
 
 # Puts the C++ runtime inside the app, so nothing else has to be installed.
 [target.x86_64-pc-windows-msvc]

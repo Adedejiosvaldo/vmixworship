@@ -443,6 +443,12 @@ mod tests {
         let mut said = Vec::new();
         run(&mut engine, &rx, |h| { println!("{:5.1}s {h:?}", started.elapsed().as_secs_f32()); if h.done { said.push(h.text) } }, || println!("too slow"));
         println!("{seconds} seconds of speech in {:?}", started.elapsed());
+        // A build without optimisation still gets the words right, but far too late.
+        let again = Instant::now();
+        engine.read(&vec![0.01; RATE * 5]);
+        let one = again.elapsed();
+        println!("5 seconds of sound read in {one:?}");
+        assert!(one < Duration::from_secs(5), "too slow to listen live: {one:?}");
         let all = said.join(" ").to_lowercase();
         for word in ["romans", "corinthians", "begotten", "john"] {
             assert!(all.contains(word), "{word} is missing from: {all}");
