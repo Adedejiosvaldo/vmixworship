@@ -418,6 +418,8 @@ mod tests {
     fn made_for_every_pc() {
         let info = whisper_rs::print_system_info();
         assert!(!info.contains("AVX512 = 1"), "{info}");
+        #[cfg(target_arch = "x86_64")]
+        assert!(info.contains("AVX2 = 1") && info.contains("FMA = 1"), "slow without these: {info}");
     }
 
     /// Real speech, spoken by the computer: AETHERCAST_SPEECH_MODEL is a model file and

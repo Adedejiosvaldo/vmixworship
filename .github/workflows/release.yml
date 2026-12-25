@@ -142,6 +142,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: windows/src-tauri -> target
+          # New compiler settings need a fresh build: cargo doesn't rebuild the speech engine for them.
+          prefix-key: rust-${{ hashFiles('windows/src-tauri/.cargo/config.toml') }}
 
       - run: npm ci
       - run: npm test
