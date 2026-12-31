@@ -1,0 +1,46 @@
+{
+  "about": "Both apps must give these results (StreamQuality.swift, quality.rs). Each step is one or more seconds of the same reading: kbps really sent, and how many seconds behind the sending is.",
+  "cases": [
+    { "name": "a good connection is left alone", "max": 6000, "automatic": true, "steps": [
+      { "seconds": 120, "sent": 6100, "behind": 0.1, "kbps": 6000, "health": "good" } ] },
+    { "name": "one short hiccup changes nothing", "max": 6000, "automatic": true, "steps": [
+      { "seconds": 10, "sent": 6100, "behind": 0.1, "kbps": 6000, "health": "good" },
+      { "seconds": 1, "sent": 2000, "behind": 1.4, "kbps": 6000, "health": "weak" },
+      { "seconds": 5, "sent": 7000, "behind": 0.2, "kbps": 6000, "health": "good" } ] },
+    { "name": "falling behind lowers it to what gets through", "max": 6000, "automatic": true, "steps": [
+      { "seconds": 10, "sent": 3000, "behind": 0.1, "kbps": 6000, "health": "good" },
+      { "seconds": 1, "sent": 3000, "behind": 1.2, "kbps": 6000, "health": "weak" },
+      { "seconds": 1, "sent": 3000, "behind": 1.7, "kbps": 2390, "health": "weak" } ] },
+    { "name": "it recovers in steps, not at once", "max": 4000, "automatic": true, "steps": [
+      { "seconds": 10, "sent": 3000, "behind": 0.1, "kbps": 4000, "health": "good" },
+      { "seconds": 1, "sent": 3000, "behind": 1.2, "kbps": 4000, "health": "weak" },
+      { "seconds": 1, "sent": 3000, "behind": 1.7, "kbps": 2390, "health": "weak" },
+      { "seconds": 19, "sent": 2500, "behind": 0.1, "kbps": 2390, "health": "weak" },
+      { "seconds": 1, "sent": 2500, "behind": 0.1, "kbps": 2980, "health": "weak" },
+      { "seconds": 20, "sent": 3100, "behind": 0.1, "kbps": 3720, "health": "weak" },
+      { "seconds": 20, "sent": 3800, "behind": 0.1, "kbps": 4000, "health": "good" } ] },
+    { "name": "a raise that fails makes the next one wait longer", "max": 4000, "automatic": true, "steps": [
+      { "seconds": 10, "sent": 3000, "behind": 0.1, "kbps": 4000, "health": "good" },
+      { "seconds": 1, "sent": 3000, "behind": 1.2, "kbps": 4000, "health": "weak" },
+      { "seconds": 1, "sent": 3000, "behind": 1.7, "kbps": 2390, "health": "weak" },
+      { "seconds": 20, "sent": 2500, "behind": 0.1, "kbps": 2980, "health": "weak" },
+      { "seconds": 6, "sent": 2500, "behind": 0.6, "kbps": 2980, "health": "weak" },
+      { "seconds": 1, "sent": 2500, "behind": 1.2, "kbps": 2980, "health": "weak" },
+      { "seconds": 1, "sent": 2500, "behind": 1.8, "kbps": 1960, "health": "weak" },
+      { "seconds": 39, "sent": 2000, "behind": 0.1, "kbps": 1960, "health": "weak" },
+      { "seconds": 1, "sent": 2000, "behind": 0.1, "kbps": 2450, "health": "weak" } ] },
+    { "name": "it never goes below the lowest useful quality", "max": 6000, "automatic": true, "steps": [
+      { "seconds": 10, "sent": 300, "behind": 0.1, "kbps": 6000, "health": "good" },
+      { "seconds": 1, "sent": 300, "behind": 1.5, "kbps": 6000, "health": "weak" },
+      { "seconds": 1, "sent": 300, "behind": 2.4, "kbps": 1800, "health": "weak" },
+      { "seconds": 5, "sent": 300, "behind": 2.4, "kbps": 1800, "health": "weak" },
+      { "seconds": 1, "sent": 300, "behind": 3.1, "kbps": 1800, "health": "struggling" },
+      { "seconds": 1, "sent": 300, "behind": 3.8, "kbps": 600, "health": "struggling" },
+      { "seconds": 9, "sent": 300, "behind": 4.5, "kbps": 600, "health": "struggling" } ] },
+    { "name": "switched off, it only reports", "max": 6000, "automatic": false, "steps": [
+      { "seconds": 10, "sent": 3000, "behind": 0.1, "kbps": 6000, "health": "good" },
+      { "seconds": 1, "sent": 3000, "behind": 1.2, "kbps": 6000, "health": "weak" },
+      { "seconds": 1, "sent": 3000, "behind": 3.4, "kbps": 6000, "health": "struggling" },
+      { "seconds": 1, "sent": 3000, "behind": 5.0, "kbps": 6000, "health": "struggling" } ] }
+  ]
+}

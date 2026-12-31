@@ -55,6 +55,8 @@ public final class BroadcastEngine: ObservableObject {
     @Published public var selectedResolution: VideoResolution { didSet { save(selectedResolution.rawValue, "resolution") } }
     @Published public var targetFps: Int { didSet { save(targetFps, "fps") } }
     @Published public var targetBitrateKbps: Int { didSet { save(targetBitrateKbps, "bitrate") } }
+    /// Lowers the stream's quality when the internet slows down, and raises it again after.
+    @Published public var automaticQuality: Bool { didSet { save(automaticQuality, "automaticQuality") } }
     /// Where the stream goes; every enabled destination gets the same Program at once. Stored in
     /// the app's preferences (not the keychain) so ad-hoc signed builds don't prompt on every rebuild.
     @Published public var destinations: [StreamDestination] { didSet { saveDestinations() } }
@@ -82,7 +84,14 @@ public final class BroadcastEngine: ObservableObject {
             let live = sessions.filter { $0.state == .live }
             return live.isEmpty ? "Reconnecting…" : "On Air, \(waiting.count) reconnecting"
         }
-        return isStreaming ? "On Air \(formattedStreamTime)" : "Stream"
+        guard isStreaming else { return "Stream" }
+        return "On Air \(formattedStreamTime)" + (streamHealth == .good ? "" : " · \(streamHealth.title)")
+    }
+
+    /// The worst of the destinations that are live.
+    public var streamHealth: StreamHealth {
+        let live = sessions.filter { $0.state == .live }.map(\.health)
+        return live.contains(.struggling) ? .struggling : live.contains(.weak) ? .weak : .good
     }
 
     public var formattedStreamTime: String { Self.format(streamDurationSeconds) }
@@ -111,6 +120,7 @@ public final class BroadcastEngine: ObservableObject {
         targetFps = Self.supportedFrameRates.contains(fps) ? fps : 30
         let bitrate = d.integer(forKey: "broadcast.bitrate")
         targetBitrateKbps = bitrate > 0 ? bitrate : 6000
+        automaticQuality = d.object(forKey: "broadcast.automaticQuality") as? Bool ?? true
         destinations = Self.loadDestinations(d)
         recordingFolder = d.string(forKey: "broadcast.recordingFolder").map { URL(fileURLWithPath: $0) }
         startClock()
@@ -212,14 +222,14 @@ public final class BroadcastEngine: ObservableObject {
             return
         }
         let sinks = self.sinks
-        let settings = StreamSettings(size: outputSize, fps: targetFps, bitrateKbps: targetBitrateKbps)
+        let settings = StreamSettings(size: outputSize, fps: targetFps, bitrateKbps: targetBitrateKbps, automaticQuality: automaticQuality)
         sessions = ready.map { destination in
             StreamSession(destination: destination, makeTransport: makeTransport,
                           attach: { sinks.add(streamer: $0) }, detach: { sinks.remove(streamer: $0) })
         }
         wantsStream = true
         streamDurationSeconds = 0
-        sessionWatch = Publishers.MergeMany(sessions.map { $0.$state.map { _ in () } })
+        sessionWatch = Publishers.MergeMany(sessions.flatMap { [$0.$state.map { _ in () }.eraseToAnyPublisher(), $0.$health.dropFirst().map { _ in () }.eraseToAnyPublisher()] })
             .receive(on: RunLoop.main)
             .sink { [weak self] in self?.sessionsChanged() }
         sessions.forEach { $0.start(settings) }
@@ -292,6 +302,8 @@ public final class BroadcastEngine: ObservableObject {
     }
 
     // MARK: Pipeline
+
+    var outputHeight: Int { selectedResolution.height }
 
     private var outputSize: CGSize {
         CGSize(width: selectedResolution.width, height: selectedResolution.height)

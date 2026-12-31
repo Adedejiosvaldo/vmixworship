@@ -291,7 +291,9 @@ private struct ServiceCheck: View {
 
     private var streaming: (Mark, String) {
         if broadcast.isReconnecting { return (.attention, "Reconnecting. Check your internet connection.") }
-        if broadcast.isStreaming { return (.ready, "Live") }
+        if broadcast.isStreaming {
+            return (broadcast.streamHealth == .struggling ? .attention : .ready, "Live. Connection: \(broadcast.streamHealth.title).")
+        }
         let ready = broadcast.readyDestinations.map(\.name)
         if ready.isEmpty { return (.off, "No destinations") }
         return (.ready, "\(ready.joined(separator: ", ")) set up. Not tested.")
@@ -723,6 +725,32 @@ private struct NDISettings: View {
 
 private struct StreamingSettings: View {
     @ObservedObject var broadcast: BroadcastEngine
+    @State private var isTesting = false
+    @State private var uploadKbps: Double?
+    @State private var testProblem: String?
+
+    private var places: Int { max(1, broadcast.readyDestinations.count) }
+    private var suggestion: Int? {
+        uploadKbps.flatMap { UploadTest.suggest(uploadKbps: $0, destinations: places, height: broadcast.outputHeight) }
+    }
+    private var speedText: String {
+        if isTesting { return "Sending test data…" }
+        if let testProblem { return testProblem }
+        guard let uploadKbps else { return "Sends test data to Cloudflare. Takes a few seconds." }
+        let speed = "\((uploadKbps / 1000).formatted(.number.precision(.fractionLength(1)))) Mbps."
+        guard let suggestion else { return "\(speed) Too slow for a steady stream\(places > 1 ? " to \(places) destinations" : "")." }
+        return "\(speed) Recommended: \(suggestion.formatted()) kbps\(places > 1 ? " for each of \(places) destinations" : "")."
+    }
+
+    private func test() {
+        isTesting = true
+        testProblem = nil
+        Task {
+            do { uploadKbps = try await UploadTest.measure() }
+            catch { uploadKbps = nil; testProblem = UploadTest.TooSlow().errorDescription }
+            isTesting = false
+        }
+    }
 
     var body: some View {
         SettingsGroup(title: "Destinations", footnote: "Dropped streams reconnect automatically.") {
@@ -759,6 +787,17 @@ private struct StreamingSettings: View {
                         .monospacedDigit()
                         .settingsNote()
                         .frame(width: 90, alignment: .trailing)
+                }
+            }
+            SettingsRow(label: "Automatic quality", detail: "Lowers the bitrate when the internet slows down, then restores it.") {
+                Toggle("Automatic quality", isOn: $broadcast.automaticQuality).toggleStyle(.switch).labelsHidden()
+            }
+            SettingsRow(label: "Upload speed", detail: speedText) {
+                HStack {
+                    if let kbps = suggestion, kbps != broadcast.targetBitrateKbps {
+                        Button("Use \(kbps.formatted()) kbps") { broadcast.targetBitrateKbps = kbps }.buttonStyle(.themed)
+                    }
+                    Button(isTesting ? "Testing…" : "Test") { test() }.buttonStyle(.themed).disabled(isTesting)
                 }
             }
         }

@@ -77,12 +77,20 @@ protocol StreamTransport: AnyObject, Sendable {
     /// Waits until the connection is lost, then returns a reason. Returns nil if `stop()` was called.
     func waitForDisconnect() async -> String?
     func stop() async
+    /// Measure the connection and adjust the picture's quality while live.
+    func follow(_ quality: StreamQuality)
+}
+
+extension StreamTransport {
+    func follow(_ quality: StreamQuality) {}
 }
 
 struct StreamSettings: Sendable, Equatable {
     var size: CGSize
     var fps: Int
     var bitrateKbps: Int
+    /// Lower the quality when the connection can't keep up.
+    var automaticQuality = true
 }
 
 // MARK: - Session (one destination, with reconnecting)
@@ -109,6 +117,11 @@ public final class StreamSession: ObservableObject, Identifiable {
     @Published public private(set) var state: State = .idle
     /// Times the connection has dropped since Start.
     @Published public private(set) var dropCount = 0
+    /// Measured once a second while live.
+    @Published public private(set) var health = StreamHealth.good
+    /// The video bitrate now, and the one chosen in Settings.
+    @Published public private(set) var currentKbps = 0
+    public private(set) var chosenKbps = 0
 
     private let makeTransport: (StreamProtocol) -> any StreamTransport
     private let sleep: @Sendable (Double) async -> Void
@@ -141,6 +154,13 @@ public final class StreamSession: ObservableObject, Identifiable {
         guard task == nil else { return }
         dropCount = 0
         state = .connecting
+        health = .good
+        chosenKbps = settings.bitrateKbps
+        currentKbps = settings.bitrateKbps
+        let quality = StreamQuality(maxKbps: settings.bitrateKbps, automatic: settings.automaticQuality)
+        quality.onReading = { [weak self] kbps, health in
+            Task { @MainActor in self?.show(kbps, health) }
+        }
         let destination = self.destination
         task = Task { [weak self] in
             var hasBeenLive = false
@@ -149,10 +169,11 @@ public final class StreamSession: ObservableObject, Identifiable {
                 guard let self else { return }
                 let transport = self.makeTransport(destination.protocolKind)
                 self.transport = transport
+                transport.follow(quality)
                 do {
                     try await transport.start(url: destination.serverURL.trimmingCharacters(in: .whitespaces),
                                               key: destination.streamKey.trimmingCharacters(in: .whitespaces),
-                                              size: settings.size, fps: settings.fps, bitrateKbps: settings.bitrateKbps)
+                                              size: settings.size, fps: settings.fps, bitrateKbps: quality.kbps)
                     if Task.isCancelled { await transport.stop(); return }
                     hasBeenLive = true
                     attempt = 0
@@ -163,6 +184,7 @@ public final class StreamSession: ObservableObject, Identifiable {
                     await transport.stop()
                     if Task.isCancelled || reason == nil { return }
                     self.dropCount += 1
+                    quality.dropped()
                     attempt = 1
                     self.state = .reconnecting(attempt: attempt, reason: reason ?? "The connection dropped.")
                 } catch {
@@ -183,6 +205,12 @@ public final class StreamSession: ObservableObject, Identifiable {
                 if Task.isCancelled { return }
             }
         }
+    }
+
+    private func show(_ kbps: Int, _ health: StreamHealth) {
+        guard state == .live else { return }
+        if currentKbps != kbps { currentKbps = kbps }
+        if self.health != health { self.health = health }
     }
 
     func stop() {
@@ -207,7 +235,10 @@ public final class StreamSession: ObservableObject, Identifiable {
         switch state {
         case .idle: return "Off"
         case .connecting: return "Connecting…"
-        case .live: return dropCount == 0 ? "Live" : "Live (reconnected \(dropCount)×)"
+        case .live:
+            let live = dropCount == 0 ? "Live" : "Live (reconnected \(dropCount)×)"
+            let lowered = currentKbps < chosenKbps ? " Quality lowered to \(currentKbps.formatted()) kbps." : ""
+            return "\(live). Connection: \(health.title).\(lowered)"
         case .reconnecting(let attempt, let reason): return "Reconnecting, try \(attempt). \(reason)"
         case .failed(let message): return "Couldn't connect: \(message)"
         }
@@ -217,9 +248,12 @@ public final class StreamSession: ObservableObject, Identifiable {
 // MARK: - RTMP
 
 final class RTMPTransport: StreamTransport, @unchecked Sendable {
+    static let tooSlow = "The internet connection is too slow to keep up."
     private let connection = RTMPConnection()
     private let stream: RTMPStream
     private let stopped = AsyncFlag()
+    private var quality: StreamQuality?
+    func follow(_ quality: StreamQuality) { self.quality = quality }
 
     init() { stream = RTMPStream(connection: connection) }
 
@@ -229,11 +263,14 @@ final class RTMPTransport: StreamTransport, @unchecked Sendable {
             bitRate: bitrateKbps * 1000,
             profileLevel: kVTProfileLevel_H264_High_AutoLevel as String,
             maxKeyFrameIntervalDuration: 2,
+            // Room for the highest quality, whatever this connection starts at.
+            dataRateLimits: [Double(max(bitrateKbps, quality?.maxKbps ?? 0)) * 1000 / 8 * 1.5, 1],
             expectedFrameRate: Double(fps)
         ))
         try await stream.setAudioSettings(AudioCodecSettings(bitRate: 128_000))
         _ = try await connection.connect(url)
         _ = try await stream.publish(key)
+        if let quality { await stream.setBitRateStrategy(QualityStrategy(quality: quality, mamimumVideoBitRate: quality.maxKbps * 1000)) }
     }
 
     func append(video sample: MediaSample) { Task { await stream.append(sample.buffer) } }
@@ -241,6 +278,7 @@ final class RTMPTransport: StreamTransport, @unchecked Sendable {
 
     func waitForDisconnect() async -> String? {
         // The status stream reports a close; polling also catches a connection that died quietly.
+        // The group only returns once every task in it has ended, so each must end when cancelled.
         await withTaskGroup(of: String?.self) { group in
             group.addTask { [connection] in
                 for await status in await connection.status {
@@ -252,18 +290,15 @@ final class RTMPTransport: StreamTransport, @unchecked Sendable {
                     default: continue
                     }
                 }
-                return nil
+                return "The connection dropped."
             }
-            group.addTask { [connection, stopped] in
-                while await !stopped.isSet {
-                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+            group.addTask { [connection, stopped, quality] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
                     if await stopped.isSet { return nil }
                     if await !connection.connected { return "The connection dropped." }
+                    if quality?.isTooFarBehind == true { return Self.tooSlow }
                 }
-                return nil
-            }
-            group.addTask { [stopped] in
-                await stopped.wait()
                 return nil
             }
             let first = await group.next() ?? nil
@@ -285,6 +320,8 @@ final class SRTTransport: StreamTransport, @unchecked Sendable {
     private let connection = SRTConnection()
     private let stream: SRTStream
     private let stopped = AsyncFlag()
+    private var quality: StreamQuality?
+    func follow(_ quality: StreamQuality) { self.quality = quality }
 
     init() { stream = SRTStream(connection: connection) }
 
@@ -294,12 +331,15 @@ final class SRTTransport: StreamTransport, @unchecked Sendable {
             bitRate: bitrateKbps * 1000,
             profileLevel: kVTProfileLevel_H264_High_AutoLevel as String,
             maxKeyFrameIntervalDuration: 2,
+            // Room for the highest quality, whatever this connection starts at.
+            dataRateLimits: [Double(max(bitrateKbps, quality?.maxKbps ?? 0)) * 1000 / 8 * 1.5, 1],
             expectedFrameRate: Double(fps)
         ))
         try await stream.setAudioSettings(AudioCodecSettings(bitRate: 128_000))
         try await connection.connect(URL(string: url))
         guard await connection.connected else { throw StreamError.notConnected }
         await stream.publish()
+        if let quality { await stream.setBitRateStrategy(QualityStrategy(quality: quality, mamimumVideoBitRate: quality.maxKbps * 1000)) }
     }
 
     func append(video sample: MediaSample) { Task { await stream.append(sample.buffer) } }
@@ -315,6 +355,7 @@ final class SRTTransport: StreamTransport, @unchecked Sendable {
             guard await connection.connected, let data = await connection.performanceData else {
                 return "The connection dropped."
             }
+            if quality?.isTooFarBehind == true { return RTMPTransport.tooSlow }
             if data.pktSentTotal > lastSent {
                 lastSent = data.pktSentTotal
                 stalledSince = nil
@@ -342,17 +383,5 @@ enum StreamError: LocalizedError {
 /// A one-way switch that tasks can wait on.
 actor AsyncFlag {
     private(set) var isSet = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    func set() {
-        guard !isSet else { return }
-        isSet = true
-        waiters.forEach { $0.resume() }
-        waiters.removeAll()
-    }
-
-    func wait() async {
-        if isSet { return }
-        await withCheckedContinuation { waiters.append($0) }
-    }
+    func set() { isSet = true }
 }

@@ -196,8 +196,8 @@ struct StudioToolbar: ToolbarContent {
                 Text(broadcast.streamButtonTitle)
                     .monospacedDigit()
             }
-            // Amber whenever any destination isn't live yet, so a drop can't go unnoticed.
-            .buttonStyle(.consoleKey(lit: broadcast.isReconnecting || broadcast.isConnectingStream ? Console.amber
+            // Amber whenever any destination isn't live yet or can't keep up, so it can't go unnoticed.
+            .buttonStyle(.consoleKey(lit: broadcast.isReconnecting || broadcast.isConnectingStream || (broadcast.isStreaming && broadcast.streamHealth == .struggling) ? Console.amber
                                      : (broadcast.isStreaming ? Console.red : nil)))
             .help(broadcast.isStreamOn
                   ? broadcast.sessions.map { "\($0.destination.name): \($0.statusText)" }.joined(separator: "\n") + "\nClick to stop (⇧⌘L)."
