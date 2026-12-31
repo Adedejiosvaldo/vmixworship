@@ -110,7 +110,7 @@ public final class AppState: ObservableObject {
         // are given. Reading `self.inputs` here would always be one change behind.
         inputsObserver = $inputs
             .removeDuplicates { old, new in
-                old.map { [$0.type.rawValue, $0.deviceID ?? ""] } == new.map { [$0.type.rawValue, $0.deviceID ?? ""] }
+                old.map(Self.captureKey) == new.map(Self.captureKey)
             }
             .sink { LiveSourceHub.shared.syncCaptures(inputs: $0) }
         videoAudioObserver = $inputs
@@ -132,6 +132,7 @@ public final class AppState: ObservableObject {
                 guard let self else { return }
                 VideoPlayerEngine.shared.setNonLooping(Set(self.inputs.filter { !$0.isLooping }.map(\.id)))
                 VideoPlayerEngine.shared.setOnAir(self.onAirVideoIDs)
+                LiveSourceHub.shared.setWebOnAir(self.onAirInputs.filter { $0.type == .webUrl })
                 // Covers every way Program can change, including removing the live input.
                 self.audio.handleAudioFollowVideo(programInputID: self.programInput?.id)
                 self.releaseUnusedVideos()
@@ -512,12 +513,21 @@ public final class AppState: ObservableObject {
     /// Video inputs the audience can see: Program, the incoming picture during a
     /// transition, and an active picture-in-picture.
     public var onAirVideoIDs: Set<UUID> {
+        Set(onAirInputs.filter { $0.type == .videoFile }.map(\.id))
+    }
+
+    /// What decides which captures run. A web page belongs to its input; devices are shared.
+    private static func captureKey(_ input: VideoInput) -> [String] {
+        [input.type.rawValue, input.deviceID ?? "", input.type == .webUrl ? input.id.uuidString + (input.webURLString ?? "") : ""]
+    }
+
+    private var onAirInputs: [VideoInput] {
         var visible = [programInput]
         if tBarPosition > 0 { visible.append(previewInput) }
         for overlay in overlays where overlay.isActive && overlay.placement == .pictureInPicture {
             visible.append(inputs.first { $0.id == overlay.assignedInputId })
         }
-        return Set(visible.compactMap { $0 }.filter { $0.type == .videoFile }.map(\.id))
+        return visible.compactMap { $0 }
     }
 
     /// Starts a video from its first frame as it goes live.

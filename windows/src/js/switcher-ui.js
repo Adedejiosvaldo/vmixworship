@@ -11,7 +11,7 @@ import { webLink } from './web-link.js';
 import { lightMeter, makeFader, makeMeter } from './fader.js';
 import { onProjector, putOnProjector, takeOff, toggleProjector } from './watch.js';
 import { BACKGROUNDS, formatDuration } from './render.js';
-import { INPUT_FILTERS, INPUT_TYPES, Input, RATES, TRANSITIONS, inputGroup } from './switcher.js';
+import { INPUT_FILTERS, INPUT_TYPES, Input, RATES, TRANSITIONS, camerasToRetry, canReconnect, inputGroup } from './switcher.js';
 import { pres, settings, notice } from './store.js';
 import { ptzPanel } from './ptz-ui.js';
 import { QR_POSITIONS, makeQr } from './qr.js';
@@ -507,7 +507,13 @@ function tile(input, index) {
   const c = el('canvas');
   c.width = 384;
   c.height = 216;
-  top.append(nb, x, c);
+  const again = el('button', 'key again', 'Reconnect');
+  again.title = 'Open this input again. It keeps its place and settings.';
+  again.setAttribute('aria-label', `Reconnect ${input.name}`);
+  again.hidden = !input.isLost;
+  again.addEventListener('click', (e) => { e.stopPropagation(); reconnect(input); });
+  again.addEventListener('dblclick', (e) => e.stopPropagation());
+  top.append(nb, x, c, again);
   top.title = settings.doubleClickSendsToLive ? 'Click for Preview, double-click to take it live' : 'Click for Preview';
   top.tabIndex = 0;
   top.dataset.k = `tile-${input.id}`;
@@ -600,7 +606,7 @@ function tile(input, index) {
     sw.onChange('inputs');
     saveLive();
   });
-  tiles.set(input.id, { root, canvas: c, nb, tally, level, cut, play, mute, pipKey, screen });
+  tiles.set(input.id, { root, again, canvas: c, nb, tally, level, cut, play, mute, pipKey, screen });
   return root;
 }
 
@@ -612,6 +618,7 @@ function contextMenu(input, at) {
     { label: 'Picture in Picture', checked: pip.inputId === input.id && pip.on, action: () => { pip.inputId = input.id; sw.toggleOverlay('pip', !(pip.on && pip.inputId === input.id)); saveLive(); } },
     ...(input.type === 'web' ? [{ label: 'Full Screen on Projector', hint: 'Ctrl+Shift+P', checked: onProjector()?.id === input.id, action: () => toggleProjector(input) }] : []),
     '-',
+    ...(canReconnect(input) ? [{ label: 'Reconnect', action: () => reconnect(input) }] : []),
     { label: 'Input Settings…', action: () => inputSettings(input) },
     '-',
     { label: 'Remove', danger: true, action: () => removeInput(input) },
@@ -723,7 +730,7 @@ async function inputSettings(input) {
     body.append(el('div', null, [ptz ? ptz.view : view.node, framed.node]), side);
   }
   const buttons = [{ label: 'Cancel', value: false }, { label: 'Done', value: true, kind: 'prominent' }];
-  if (['camera', 'screen', 'ndi', 'web', 'video'].includes(input.type) && !input.file) buttons.unshift({ label: 'Reconnect', value: 'reconnect', left: true });
+  if (canReconnect(input)) buttons.unshift({ label: 'Reconnect', value: 'reconnect', left: true });
   const v = await sheet({ title: 'Input Settings', body, buttons, width: framed ? 820 : 420 });
   ptz?.close(Boolean(v));
   view?.close?.();
@@ -756,7 +763,26 @@ async function inputSettings(input) {
   renderInputs();
   renderAudio();
   saveLive();
-  if (v === 'reconnect') await startInput(input);
+  if (v === 'reconnect') await reconnect(input);
+}
+
+/** Opens an input again in place. One at a time: a second press while it's opening is ignored. */
+async function reconnect(input) {
+  if (input.opening) return;
+  input.opening = true;
+  try {
+    await startInput(input);
+  } finally {
+    input.opening = false;
+  }
+}
+
+/** A camera that was unplugged comes back by itself once it's plugged in again. */
+async function retryCameras() {
+  if (!sw.inputs.some((i) => i.type === 'camera' && i.isLost)) return;
+  const devices = await navigator.mediaDevices?.enumerateDevices?.().catch(() => []) || [];
+  const ids = devices.filter((d) => d.kind === 'videoinput').map((d) => d.deviceId);
+  for (const input of camerasToRetry(sw.inputs, ids, Date.now())) reconnect(input);
 }
 
 export const webTitle = (input) => `AetherCast Web: ${input.name}`;
@@ -1207,6 +1233,7 @@ export function drawSwitcher(t, env, programCanvas) {
     if (c) input.draw(c.getContext('2d'), c.width, c.height, t, env);
   }
   for (const [id, tl] of tiles) {
+    tl.again.hidden = !sw.get(id)?.isLost;
     if (tl.play) {
       const paused = sw.get(id)?.el?.paused ?? true;
       if (tl.play.dataset.p !== String(paused)) {
@@ -1273,7 +1300,9 @@ export async function initSwitcherUi(opts) {
   if (saved?.stinger) {
     loadStinger(saved.stinger).then((s) => { sw.stinger = s; syncTransition(); }, (e) => toast(e.message, true));
   }
-  sw.inputs.filter((i) => asks.includes(i.type)).forEach((i) => { i.status = 'Open Input Settings › Reconnect'; });
+  sw.inputs.filter((i) => asks.includes(i.type)).forEach((i) => { i.status = i.type === 'web' ? 'Not in the Switcher yet' : 'Not shared'; });
+  navigator.mediaDevices?.addEventListener?.('devicechange', retryCameras);
+  setInterval(retryCameras, 4000);
 
   if (saved?.audio) {
     Object.assign(mixer.master, saved.audio.master || {});

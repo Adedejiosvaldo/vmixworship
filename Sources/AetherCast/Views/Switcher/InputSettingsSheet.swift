@@ -6,6 +6,7 @@ import AppKit
 public struct InputSettingsSheet: View {
     @Binding public var input: VideoInput
     @ObservedObject public var appState: AppState
+    @ObservedObject private var hub = LiveSourceHub.shared
     @Environment(\.dismiss) private var dismiss
 
     /// Edited separately so a half-typed link never reloads the picture.
@@ -22,7 +23,7 @@ public struct InputSettingsSheet: View {
 
     /// Only these kinds have a picture shape of their own to fit or fill.
     private var canFill: Bool {
-        [.camera, .screen, .ndi, .videoFile, .image].contains(input.type)
+        [.camera, .screen, .ndi, .webUrl, .videoFile, .image].contains(input.type)
     }
 
     private var hasSource: Bool {
@@ -71,7 +72,7 @@ public struct InputSettingsSheet: View {
                         note("It waits at the start, plays when it goes live, and rewinds when it comes off. Its sound plays only while it's live. Set the volume in the Audio panel.")
                     }
                     if input.type == .webUrl {
-                        note(WebInputLink.outputWarning, isWarning: true)
+                        note(WebInputLink.soundNote)
                     }
                     Spacer(minLength: 0)
                 }
@@ -86,10 +87,8 @@ public struct InputSettingsSheet: View {
                         if input.type == .camera || input.type == .ndi {
                             PTZSection(inputID: input.id, isLive: isLive)
                         }
-                        if input.type != .webUrl {
-                            framingSection
-                            colourSection
-                        }
+                        framingSection
+                        colourSection
                     }
                     .padding(22)
                 }
@@ -132,6 +131,22 @@ public struct InputSettingsSheet: View {
 
     // MARK: Source
 
+    private var reconnectRow: some View {
+        HStack(spacing: 10) {
+            if input.type == .webUrl {
+                Button("Open Page") { hub.openPage(input) }
+                    .buttonStyle(.themed)
+            }
+            Button(input.type == .webUrl ? "Reload" : "Reconnect") { hub.reconnect(input) }
+                .buttonStyle(.themed)
+            if let problem = hub.problem(for: input) {
+                Text((input.type == .screen ? hub.screenCaptureError : nil) ?? problem)
+                    .font(AetherType.ui(13))
+                    .foregroundColor(BroadcastColors.overlayAmber)
+            }
+        }
+    }
+
     @ViewBuilder private var sourceSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             heading("Source")
@@ -139,6 +154,7 @@ public struct InputSettingsSheet: View {
             switch input.type {
             case .camera, .screen, .ndi:
                 DeviceSourcePicker(input: $input)
+                reconnectRow
             case .motionLoop:
                 Picker("Background", selection: $input.motionSeed) {
                     ForEach(motionChoices) { Text($0.shortTitle).tag($0.rawValue) }
@@ -154,6 +170,9 @@ public struct InputSettingsSheet: View {
                         .disabled(WebInputLink.normalized(webLink) == nil
                                   || WebInputLink.normalized(webLink) == input.webURLString)
                 }
+                reconnectRow
+            case .videoFile:
+                reconnectRow
             default:
                 EmptyView()
             }

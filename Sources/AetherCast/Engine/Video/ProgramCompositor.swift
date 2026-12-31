@@ -14,7 +14,7 @@ extension FrameSource: FrameProvider {}
 
 /// Pulls the newest decoded frame from a video file's player output.
 final class VideoOutputProvider: FrameProvider, @unchecked Sendable {
-    private let output: AVPlayerItemVideoOutput
+    let output: AVPlayerItemVideoOutput
     private let lock = NSLock()
     private var last: CVPixelBuffer?
     
@@ -143,11 +143,12 @@ final class ProgramCompositor {
     private func source(for input: VideoInput) -> CompositorSource? {
         var adjusted: CompositorSource?
         switch input.type {
-        case .camera, .screen, .ndi:
+        case .camera, .screen, .ndi, .webUrl:
             adjusted = LiveSourceHub.shared.source(for: input).map { CompositorSource(provider: $0) }
         case .videoFile:
-            if videoProviders[input.id] == nil,
-               let output = VideoPlayerEngine.shared.videoOutput(for: input.id, url: input.fileURL) {
+            // A reloaded video has a new output.
+            if let output = VideoPlayerEngine.shared.videoOutput(for: input.id, url: input.fileURL),
+               videoProviders[input.id]?.output !== output {
                 videoProviders[input.id] = VideoOutputProvider(output: output)
             }
             adjusted = videoProviders[input.id].map { CompositorSource(provider: $0) }

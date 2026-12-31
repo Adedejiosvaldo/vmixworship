@@ -52,6 +52,19 @@ export function setNdiAudio(fn) {
   ndiAudio = fn;
 }
 
+const RECONNECTS = ['camera', 'screen', 'ndi', 'web', 'video'];
+/** A video dropped in by hand has no path to open it from again. */
+export const canReconnect = (input) => RECONNECTS.includes(input.type) && !input.file;
+
+/**
+ * Lost cameras to open again now: plugged in, silent, and not tried in the last 8 s.
+ * Screens and web pages need a person to choose the window, and NDI comes back by itself.
+ */
+export function camerasToRetry(inputs, connectedIds, now) {
+  return inputs.filter((i) => i.type === 'camera' && i.isLost && now - (i.triedAt ?? -Infinity) >= 8000
+    && (i.config.deviceId ? connectedIds.includes(i.config.deviceId) : connectedIds.length > 0));
+}
+
 export class Input {
   constructor(desc) {
     this.id = desc.id || uid();
@@ -62,6 +75,11 @@ export class Input {
     this.stream = null;
     this.status = '';
     this.file = null; // a video's File, so undo can bring it back
+  }
+
+  /** Its picture has stopped, or never started, and Reconnect can open it again. */
+  get isLost() {
+    return canReconnect(this) && Boolean(this.status);
   }
 
   get isVideo() {
@@ -79,6 +97,7 @@ export class Input {
   }
 
   async start() {
+    this.triedAt = Date.now();
     try {
       if (this.type === 'camera') {
         const video = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
@@ -117,7 +136,7 @@ export class Input {
       this.status = '';
     } catch (e) {
       if (this.type === 'video') this.el = null;
-      this.status = { screen: 'Input Settings › Reconnect', web: 'Input Settings › Reconnect', video: 'File not found' }[this.type] || 'No signal';
+      this.status = { screen: 'Not shared', web: 'Not in the Switcher yet', video: 'File not found' }[this.type] || 'No signal';
       console.warn('input start failed', this.name, e);
     }
   }

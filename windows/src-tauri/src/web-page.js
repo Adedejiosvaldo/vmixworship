@@ -3,32 +3,37 @@
 (() => {
   if (window.top !== window || window.__aethercast) return;
   const sheet = new CSSStyleSheet();
+  // Marks are attributes, because pages like YouTube rewrite their classes as they load.
   sheet.replaceSync(`
-    html.ac-full, html.ac-full body { overflow: hidden !important; background: #000 !important; }
-    html.ac-full * { cursor: none !important; }
-    html.ac-full body :not(.ac-up):not(.ac-pick):not(.ac-pick *) { visibility: hidden !important; }
-    html.ac-full .ac-up { transform: none !important; filter: none !important; contain: none !important; perspective: none !important; clip-path: none !important; overflow: visible !important; opacity: 1 !important; }
-    html.ac-full .ac-pick { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; max-width: none !important; max-height: none !important; margin: 0 !important; transform: none !important; border: 0 !important; border-radius: 0 !important; z-index: 2147483647 !important; background: #000 !important; object-fit: contain !important; }
-    html.ac-full .ac-pick video { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; object-fit: contain !important; }
+    html[data-ac-full], html[data-ac-full] body { overflow: hidden !important; background: #000 !important; }
+    html[data-ac-full] * { cursor: none !important; }
+    html[data-ac-full] body * { visibility: hidden !important; }
+    html[data-ac-full] [data-ac-up] { transform: none !important; filter: none !important; contain: none !important; perspective: none !important; clip-path: none !important; overflow: visible !important; opacity: 1 !important; }
+    html[data-ac-full] [data-ac-pick], html[data-ac-full] [data-ac-pick] * { visibility: visible !important; }
+    html[data-ac-full] [data-ac-pick], html[data-ac-full] [data-ac-pick] video { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; max-width: none !important; max-height: none !important; margin: 0 !important; transform: none !important; border: 0 !important; border-radius: 0 !important; background: #000 !important; object-fit: contain !important; }
+    html[data-ac-full] [data-ac-pick] { z-index: 2147483647 !important; }
+    html[data-ac-full] .html5-video-container { transform: none !important; }
   `);
   const area = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height; };
   const biggest = (sel) => [...document.querySelectorAll(sel)].filter((e) => area(e) > 20000).sort((a, b) => area(b) - area(a))[0];
-  const video = () => document.querySelector('.ac-pick video, video.ac-pick') || biggest('video') || document.querySelector('video');
+  const video = () => document.querySelector('[data-ac-pick] video, video[data-ac-pick]') || biggest('video') || document.querySelector('video');
   let full = false;
   let hushed = false;
   let timer;
 
-  const clear = () => document.querySelectorAll('.ac-pick, .ac-up').forEach((e) => e.classList.remove('ac-pick', 'ac-up'));
+  const clear = () => document.querySelectorAll('[data-ac-pick], [data-ac-up]').forEach((e) => { e.removeAttribute('data-ac-pick'); e.removeAttribute('data-ac-up'); });
   function fill() {
-    if (document.querySelector('.ac-pick')) return;
-    const found = biggest('video') || biggest('iframe');
-    // YouTube's own player, so captions and Skip Ad stay with the picture.
-    const pick = found?.closest('#movie_player') || found;
-    if (!pick) return; // no video: the page shows as it is
-    clear();
-    pick.classList.add('ac-pick');
-    for (let e = pick.parentElement; e && e !== document.body; e = e.parentElement) e.classList.add('ac-up');
-    document.documentElement.classList.add('ac-full');
+    let pick = document.querySelector('[data-ac-pick]');
+    if (!pick) {
+      const found = biggest('video') || biggest('iframe');
+      // YouTube's own player, so captions and Skip Ad stay with the picture.
+      pick = found?.closest('#movie_player') || found;
+      if (!pick) return; // no video: the page shows as it is
+      pick.setAttribute('data-ac-pick', '');
+      document.documentElement.setAttribute('data-ac-full', '');
+    }
+    // Every time, because the page can move its player somewhere else.
+    for (let e = pick.parentElement; e && e !== document.body; e = e.parentElement) if (!e.hasAttribute('data-ac-up')) e.setAttribute('data-ac-up', '');
   }
 
   const api = {
@@ -40,7 +45,7 @@
         fill();
         timer = setInterval(fill, 1000); // pages swap their player for ads, or load it late
       } else {
-        document.documentElement.classList.remove('ac-full');
+        document.documentElement.removeAttribute('data-ac-full');
         clear();
       }
     },

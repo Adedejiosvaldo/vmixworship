@@ -315,6 +315,7 @@ private struct InputTile: View {
                 ZStack {
                     Color.black
                     InputRendererView(input: input, appState: appState, isProgramBus: isProgram)
+                    LostSource(input: input)
                 }
                 .aspectRatio(16/9, contentMode: .fit)
                 .clipped()
@@ -396,9 +397,46 @@ private struct InputTile: View {
             appState.togglePictureInPicture(inputId: input.id)
         }
         Divider()
+        if LiveSourceHub.canReconnect(input.type) {
+            if input.type == .webUrl { Button("Open Page…") { LiveSourceHub.shared.openPage(input) } }
+            Button(input.type == .webUrl ? "Reload Page" : "Reconnect") { LiveSourceHub.shared.reconnect(input) }
+        }
         Button("Input Settings…", action: onOpenSettings)
         Divider()
         Button("Remove Input", role: .destructive, action: onRemove)
+    }
+}
+
+/// Covers a tile whose camera, screen or NDI source has stopped. Only the operator sees it:
+/// Program holds the last frame.
+private struct LostSource: View {
+    let input: VideoInput
+    @ObservedObject private var hub = LiveSourceHub.shared
+
+    var body: some View {
+        if let problem = hub.problem(for: input) {
+            VStack(spacing: 8) {
+                Text(problem)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Console.amber)
+                    .multilineTextAlignment(.center)
+                HStack(spacing: 4) {
+                    if input.type == .webUrl {
+                        Button("Open Page") { hub.openPage(input) }
+                            .buttonStyle(.consoleKey(height: 24))
+                            .help("Answer a question, sign in or skip an ad, then close the page.")
+                            .accessibilityLabel("Open the page for \(input.name)")
+                    }
+                    Button(input.type == .webUrl ? "Reload" : "Reconnect") { hub.reconnect(input) }
+                        .buttonStyle(.consoleKey(height: 24))
+                        .help("Open \(input.name) again. It keeps its place and settings.")
+                        .accessibilityLabel("Reconnect \(input.name)")
+                }
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black.opacity(0.78))
+        }
     }
 }
 

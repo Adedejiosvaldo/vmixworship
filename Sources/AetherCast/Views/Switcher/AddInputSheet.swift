@@ -153,7 +153,7 @@ public struct AddInputSheet: View {
     // MARK: Web video
 
     private var webVideo: some View {
-        section("YouTube or web video") {
+        section("Live stream or web page") {
             HStack(spacing: 8) {
                 TextField("Paste a link", text: $webLink)
                     .textFieldStyle(.roundedBorder)
@@ -166,7 +166,7 @@ public struct AddInputSheet: View {
             if !webLink.isEmpty && WebInputLink.normalized(webLink) == nil {
                 note("That doesn't look like a web link. It should start with https://")
             }
-            note(WebInputLink.outputWarning, isWarning: true)
+            note(WebInputLink.soundNote)
         }
     }
 
@@ -304,6 +304,7 @@ public struct AddInputSheet: View {
     private func add(_ name: String, _ type: InputType, deviceID: String? = nil,
                      file: URL? = nil, webLink: String? = nil, motionSeed: Int = 0) {
         let unique = appState.uniqueInputName(name)
+        if type == .screen { hub.allowAskingForScreens() }
         appState.addInput(VideoInput(
             channelIndex: appState.inputs.count + 1,
             name: unique, type: type, motionSeed: motionSeed,
@@ -322,7 +323,7 @@ public struct AddInputSheet: View {
 
 /// Checks links for YouTube / web inputs.
 enum WebInputLink {
-    static let outputWarning = "Web videos don't reach your stream or recording, which show black instead. To stream or record a video, add it as a file."
+    static let soundNote = "The picture goes to your projector, stream and recording. The sound plays from this Mac only, while it's live."
 
     /// A usable link, adding https:// when it was left off. Nil if it isn't a web address.
     static func normalized(_ text: String) -> String? {

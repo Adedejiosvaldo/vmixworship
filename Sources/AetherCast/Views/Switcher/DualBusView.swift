@@ -383,7 +383,7 @@ public struct InputRendererView: View {
         GeometryReader { geo in
             ZStack {
                 switch input.type {
-                case .camera, .screen, .ndi:
+                case .camera, .screen, .ndi, .webUrl:
                     if let source = hub.source(for: input) {
                         FrameSourceView(source: source, fill: input.aspectRatioMode == .fill)
                     } else {
@@ -402,6 +402,7 @@ public struct InputRendererView: View {
                         }
                     } else if let url = input.fileURL, let player = VideoPlayerEngine.shared.player(for: input.id, url: url) {
                         VideoFilePlayerRepresentable(player: player, fill: input.aspectRatioMode == .fill)
+                            .id(hub.reloads[input.id, default: 0])
                     } else {
                         MotionBackgroundView(pattern: .celestialNebula, animated: true)
                     }
@@ -430,15 +431,6 @@ public struct InputRendererView: View {
                     
                 case .solidColor:
                     Color.black
-                    
-                case .webUrl:
-                    // Web pages can't be drawn off-screen: SwiftUI would send a bright yellow
-                    // "unavailable" frame to the stream, so send black instead.
-                    if isOffscreenRender {
-                        Color.black
-                    } else {
-                        WebVideoPlayerView(urlString: input.webURLString, isMuted: input.isMuted)
-                    }
                 }
             }
             .scaleEffect(input.zoom)
@@ -465,6 +457,8 @@ extension InputRendererView {
             return hub.isNDIAvailable
                 ? "Waiting for NDI source \"\(input.deviceID ?? "")\"…"
                 : "NDI's free library isn't installed. Get it in Settings → NDI."
+        case .webUrl:
+            return "Paste a link in this input's settings."
         default:
             return hub.screenCaptureError ?? "No display found."
         }

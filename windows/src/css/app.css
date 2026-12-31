@@ -331,6 +331,8 @@ main { flex: 1; min-height: 0; position: relative; }
 .tile .namebar .tl.prv { color: var(--green-line); }
 .tile .x { position: absolute; top: 0; right: 0; width: 28px; height: 28px; padding: 0; }
 .tile canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+.tile .again { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); }
+.tile .again[hidden] { display: none; }
 .tile .tally { height: 5px; background: var(--card); }
 .tile .tally.pgm { background: var(--red-line); }
 .tile .tally.prv { background: var(--green-line); }

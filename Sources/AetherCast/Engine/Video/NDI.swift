@@ -1,4 +1,5 @@
 import Foundation
+import QuartzCore
 import CoreVideo
 import AVFoundation
 
@@ -301,7 +302,8 @@ final class NDIReceiver: @unchecked Sendable {
         var hasAudio = false
     }
 
-    let source = FrameSource()
+    let source: FrameSource
+    let startedAt = CACurrentMediaTime()
     private let name: String
     private let lock = NSLock()
     private var running = false
@@ -309,9 +311,14 @@ final class NDIReceiver: @unchecked Sendable {
     private var currentStatus = Status()
     private var converter: AVAudioConverter?
 
-    init(sourceName: String) { self.name = sourceName }
+    /// Pass the old receiver's source to reconnect without anything on screen changing.
+    init(sourceName: String, source: FrameSource = FrameSource()) {
+        self.name = sourceName
+        self.source = source
+    }
 
     var status: Status { lock.lock(); defer { lock.unlock() }; return currentStatus }
+    var audioTargets: [LiveAudioBuffer] { lock.lock(); defer { lock.unlock() }; return targets }
     func setAudioTargets(_ buffers: [LiveAudioBuffer]) { lock.lock(); targets = buffers; lock.unlock() }
 
     func start() {

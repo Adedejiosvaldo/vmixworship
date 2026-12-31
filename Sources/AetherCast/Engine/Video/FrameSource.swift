@@ -12,6 +12,7 @@ public final class FrameSource: @unchecked Sendable {
     private var buffer: CVPixelBuffer?
     private var image: CIImage?
     private var frameNumber: UInt64 = 0
+    private var updatedAt: TimeInterval?
     
     public init() {}
     
@@ -21,6 +22,7 @@ public final class FrameSource: @unchecked Sendable {
         buffer = pixelBuffer
         image = nil
         frameNumber &+= 1
+        updatedAt = CACurrentMediaTime()
         lock.unlock()
     }
     
@@ -30,9 +32,13 @@ public final class FrameSource: @unchecked Sendable {
         buffer = nil
         image = CIImage(cgImage: cgImage)
         frameNumber &+= 1
+        updatedAt = CACurrentMediaTime()
         lock.unlock()
     }
     
+    /// When the last frame came in (`CACurrentMediaTime`), or nil if none has.
+    var lastFrameAt: TimeInterval? { lock.lock(); defer { lock.unlock() }; return updatedAt }
+
     public func currentImage() -> CIImage? {
         lock.lock(); defer { lock.unlock() }
         if let buffer { return CIImage(cvPixelBuffer: buffer) }

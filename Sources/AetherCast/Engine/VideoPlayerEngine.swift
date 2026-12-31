@@ -157,6 +157,9 @@ public final class VideoPlayerEngine: ObservableObject {
 
     // MARK: Releasing
 
+    /// Opens an input's video file again, for one that was moved back or on a drive that came loose.
+    public func reload(_ id: UUID) { release(id.uuidString) }
+
     /// Number of loaded videos, for tests.
     var loadedCount: Int { players.count }
 

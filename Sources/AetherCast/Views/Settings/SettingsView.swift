@@ -272,6 +272,9 @@ private struct ServiceCheck: View {
         }) {
             return (.attention, "\(missing.name) disconnected")
         }
+        for input in live {
+            if let problem = hub.problem(for: input) { return (.attention, "\(input.name): \(problem)") }
+        }
         return live.isEmpty ? (.off, "No cameras added") : (.ready, live.map(\.name).joined(separator: ", "))
     }
 
