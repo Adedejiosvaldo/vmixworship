@@ -4,7 +4,7 @@
 
 ## Platform
 
-macos (native — SwiftUI/AppKit, Swift 6, macOS 14+; the Windows Tauri app and Astro site are companions, not the design surface of record)
+macOS (native: SwiftUI/AppKit, Swift 6, macOS 14+) and Windows 10/11 (Rust + Tauri 2). Features ship on both.
 
 ## Stack
 

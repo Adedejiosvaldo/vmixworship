@@ -1,8 +1,7 @@
 # Sunday-ready: implementation plan
 
-Branch: `feature/sunday-ready`, from `main` at `c51f522` (v1.2.0). Mac app first;
-Windows follows where noted. Each phase lands as its own commits, with tests, and
-the full suite must pass before the next phase starts.
+What was planned after 1.2.0, what is done, and what still needs testing. It ships as
+1.3.0; [CHANGELOG.md](../CHANGELOG.md) has the short version.
 
 Rules that apply to every phase:
 

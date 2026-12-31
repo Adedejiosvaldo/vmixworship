@@ -1,8 +1,8 @@
 # AetherCast Studio for Windows
 
-A lightweight Windows version of AetherCast: live switcher + church
-presentation in one app. Built with **Tauri 2** (Rust) on the Edge WebView2
-that ships with Windows 10/11, with no bundled browser.
+AetherCast for Windows 10 and 11: church presentation and live switcher in one app.
+Built with Rust and Tauri 2 on the WebView2 that comes with Windows. About the app
+itself: [the main README](../README.md).
 
 ## What it does
 
@@ -25,9 +25,8 @@ AVX2, which nearly every PC since 2013 has. PowerPoint decks need PowerPoint or 
 ## Get the installer
 
 Real releases and test versions are on the
-[Releases page](https://github.com/Adedejiosvaldo/vmixworship/releases). Every push to
-`dev` that touches `windows/` also builds one, on the **Windows app** run's page under
-*Artifacts*. See [docs/RELEASING.md](../docs/RELEASING.md).
+[Releases page](https://github.com/Adedejiosvaldo/vmixworship/releases). For any other
+branch, run the **Windows app** workflow and look under *Artifacts*. See [docs/RELEASING.md](../docs/RELEASING.md).
 
 ## Develop
 
@@ -68,16 +67,22 @@ http://localhost:1420 (sample verses only; streaming disabled).
 
 ```
 windows/
-  src/                 front end (plain HTML/CSS/ES modules, no bundler)
-    index.html         control window
-    output.html        projector window
-    stage.html         stage display window
-    js/switcher.js     inputs, transitions, overlays (Canvas 2D)
-    js/mixer.js        Web Audio mixer
-    js/outputs.js      recording / streaming (MediaRecorder → Rust)
-    js/present.js      service order, songs, Bible, slides
-    js/render.js       shared slide / background / lower-third drawing
-  src-tauri/src/lib.rs Bible DB, file storage, recording, ffmpeg, output windows
+  src/                    the interface: HTML, CSS and ES modules, no bundler
+    index.html            control window (output.html: projector, stage.html: stage display)
+    js/present.js         service order, songs, Bible, slides (templates.js, watch.js)
+    js/switcher.js        inputs, transitions and overlays (gpu.js mixes them)
+    js/mixer.js           sound (audio-ui.js: the Audio page, tone.js: EQ and compressor)
+    js/outputs.js         recording and streaming
+    js/listen.js          Listen for Verses (spoken.js, verse-finder.js)
+    js/settings-ui.js     Settings
+  src-tauri/src/          the engine, in Rust
+    lib.rs                Bible, files, recording, windows
+    streams.rs            streaming through FFmpeg
+    listen.rs             speech recognition (whisper.cpp)
+    ndi.rs, ptz.rs        NDI and camera control
+    link.rs               phone remote and linked computers
+  scripts/                running from source, downloads, checking an installed copy
+  test/                   unit tests
 ```
 
 The Bible database is shared with the macOS app

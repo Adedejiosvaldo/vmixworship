@@ -17,3 +17,6 @@ windows/src-tauri/gen/
 website/node_modules/
 website/dist/
 website/.astro/
+
+# Built by build_app.sh
+/AetherCast.app

@@ -1,186 +1,116 @@
-# AetherCast Studio — Unified macOS Live Production & Church Presentation Suite
+# AetherCast Studio
 
-> **Now on Windows too:** a lightweight Tauri build lives in [`windows/`](windows/README.md). Landing page (Astro): [`website/`](website/README.md). Design research: [`docs/DESIGN_RESEARCH.md`](docs/DESIGN_RESEARCH.md).
+**Lyrics, scripture, cameras and your livestream, run by one person from one app.**
+For Mac and Windows. Free and open source.
 
-A native macOS application designed from the ground up for Apple Silicon to intertwine **vMix-grade broadcast switching** with **EasyWorship-grade church presentation** into a single, high-performance, unified workflow.
+[Download](https://github.com/Adedejiosvaldo/vmixworship/releases/latest) · [Website](https://website-eight-alpha-52.vercel.app) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
----
+![The Presentation page: order of service, Bible, what's on the projector and what's next](website/src/assets/app-presentation.jpg)
 
-## 🌟 The Core Innovation: Intertwined Architecture
+Many churches run one program for slides and another for cameras and streaming, often
+on two computers with two people. AetherCast does both. Choose a verse and it can be full
+screen on the projector, a lower third on the stream, and large text on the stage
+display.
 
-In traditional live streaming setups, churches are forced to purchase and operate two separate systems:
-1. **EasyWorship / ProPresenter** on one computer (or window) for song lyrics, scriptures, and stage displays.
-2. **vMix / OBS / Ecamm Live** on another computer (or window) for video switching, audio mixing, camera feeds, and streaming.
+## What it does
 
-Connecting them requires messy NDI networks, HDMI capture cards, two volunteer operators, and introduces latency and synchronization headaches.
+**Presentation**
+- Order of service with songs, scripture, slides, countdowns and announcements
+- 11 Bible translations that work offline, with word search. Add your own from a file or API.Bible
+- Song library with two-language lyrics and CCLI reporting
+- Imports from EasyWorship, SongSelect, OpenLyrics, Planning Center, PDF and PowerPoint
+- Eight built-in slide themes, each with its own artwork, and 15 slide templates (Windows; Mac next)
 
-**AetherCast Studio unifies both into a single GPU compositor:**
-- Worship songs and scriptures are **first-class zero-latency GPU texture inputs and overlay layers** inside the video switcher.
-- When an operator selects a lyric or scripture slide:
-  - It instantly projects full-screen to the **Front of House (FOH) Sanctuary Projector** (`Display 1`).
-  - It simultaneously generates an automated, transparent, broadcast-grade **Lower-Third Overlay** on **DSK 1** over the live camera feed on the live stream.
-  - It renders the current slide, next slide preview, clock, countdown timer, and nursery alerts to the **Stage Display (Foldback Confidence Monitor)** (`Display 2`).
-- A single volunteer or tech director can run the entire Sunday service seamlessly from one unified desk.
+**Listen for Verses**
+- Hears the verse the preacher names and gets it ready
+- You decide how far it goes: **Suggest** lists it, **Preview** cues it, **Live** puts it on screen
+- Live captions for the stream
+- Runs on your computer. Audio isn't sent anywhere
 
----
+![Listen for Verses: John 3:16 was heard and is ready in Preview](docs/images/listening.jpg)
 
-## 🚀 Extreme Optimization: Why Swift 6 + Metal on Apple Silicon Outperforms Legacy Switchers
+**Switcher**
+- Preview and Program, with cut, mix, slide, wipe, zoom and stinger transitions
+- Cameras, capture cards, NDI®, screens, windows, web pages, videos and pictures
+- Lower thirds, name straps, logo, ticker, QR codes and picture-in-picture
+- Audio mixer with EQ, compressor, noise gate and delay
+- PTZ camera control (VISCA)
 
-1. **True Zero-Copy Unified Memory Architecture (UMA)**:
-   - In legacy PC switchers (vMix / OBS on Windows), frames from capture cards must be copied across PCIe buses into GPU VRAM, composited, and copied back across PCIe to system RAM for the encoder. Multiple 4K feeds bottleneck the bus and add 1–3 frames of latency.
-   - On Apple Silicon (M1/M2/M3/M4), CPU, GPU, and Media Engines share a single unified physical memory pool with up to 800 GB/s bandwidth. Capture buffers (`CVPixelBuffer` backed by `IOSurface`) are directly mapped to Metal textures using `CVMetalTextureCacheCreateTextureFromImage`. **Zero memory copies. Zero PCIe transfer. Zero latency.**
+![The Switcher: Preview, Program, inputs and audio](website/src/assets/app-switcher.jpg)
 
-2. **Dedicated Hardware Media Engines (VideoToolbox)**:
-   - Composited frames in unified memory feed directly into Apple Silicon hardware video encoders (`VTCompressionSession`).
-   - The live stream and local master recording run at **~0% CPU usage and 0% GPU 3D core load**, leaving 100% of the GPU free for 60fps/120fps transitions and animations.
+**Outputs**
+- Projector and stage display on their own screens
+- A live stream or web page full screen on the projector (Windows; Mac next)
+- Streams to several places at once: YouTube, Facebook, Twitch, or any RTMP or SRT server. Reconnects if one drops
+- Records while you stream, in H.264, HEVC or ProRes
+- Sends Program over NDI
 
-3. **Swift 6 Strict Concurrency & Actor Isolation**:
-   - Modern Swift 6 compile-time data race safety prevents deadlocks, lock contention, and thread stalls that plague complex C++ broadcast apps.
-   - High-frequency video and audio frame passing runs via lock-free atomic circular ring buffers.
+**Control**
+- Phone remote, [Bitfocus Companion and Stream Deck](integrations/companion-module-aethercast/)
+- A second computer can follow the first
+- Songs sync between Mac and Windows through a shared folder
 
-4. **Mach Real-Time Audio Priority Scheduling (`THREAD_TIME_CONSTRAINT_POLICY`)**:
-   - CoreAudio DSP runs on macOS kernel real-time priority threads with deadline scheduling, guaranteeing microsecond jitter and zero audio pops or desync.
+## Install
 
-5. **Metal Glyph Atlas for Instant Typography**:
-   - Slide text glyphs are uploaded once into a GPU texture atlas. Complex scripture passages and long hymns transition at native ProMotion (120Hz) refresh rates without re-rasterizing text on the CPU.
+| | Needs | Download |
+| --- | --- | --- |
+| **Mac** | macOS 14 or later, Apple silicon | [AetherCast-Mac.dmg](https://github.com/Adedejiosvaldo/vmixworship/releases/latest/download/AetherCast-Mac.dmg) |
+| **Windows** | Windows 10 or 11, 64-bit | [AetherCast-Windows.exe](https://github.com/Adedejiosvaldo/vmixworship/releases/latest/download/AetherCast-Windows.exe) |
 
----
+The installers aren't signed yet, so your computer asks the first time:
 
-## 🎛 Feature Breakdown
+- **Mac:** open System Settings → Privacy & Security and choose **Open Anyway**.
+- **Windows:** choose **More info**, then **Run anyway**.
 
-### 1. vMix Live Broadcast Production Engine
-- **Dual-Bus Preview / Program Monitors**:
-  - Live Preview monitor (Green Standby Tally).
-  - Live Program monitor (Red On-Air Tally) with real-time multi-layer compositing.
-- **Broadcast Transitions**:
-  - Instant **CUT**.
-  - **AUTO** Transition with configurable duration (250ms, 500ms, 750ms, 1000ms).
-  - Transition modes: **Fade (Cross-Dissolve)**, **Wipe Left**, **Wipe Right**, **Slide**, **Zoom**, and **Stinger**.
-  - Interactive **T-Bar Fader** with manual position drag and auto-take on completion.
-  - **FTB (Fade to Black)** panic button.
-- **8-Channel Input Matrix**:
-  - Camera 1 (Pulpit - Main Cam) & Camera 2 (Worship Band - Wide Cam).
-  - ScreenCaptureKit Screen / Window sharing (PowerPoint / Keynote / Browser).
-  - EasyWorship Live Slide Texture.
-  - Celestial Nebula & Deep Ocean ambient worship motion background generators.
-  - Dynamic Service Countdown loop.
-  - SMPTE Broadcast Color Bars & Test Pattern.
-- **4-Channel Downstream Keyers (DSK 1 - 4)**:
-  - **DSK 1**: Automated Song Lyric & Scripture Lower-Third.
-  - **DSK 2**: Picture-in-Picture (PiP) for Sign Language / ASL or secondary camera.
-  - **DSK 3**: Top News / Welcome Ticker.
-  - **DSK 4**: Church Logo Bug / Watermark.
-  - **CLEAR ALL DSK**: One-click panic clear.
-- **Multi-Track Audio Mixer**:
-  - High-precision animated stereo LED VU meters (-60 dB to +6 dB with peak hold & clip detection).
-  - Volume faders, pan sliders, 3-Band Parametric EQ (Low, Mid, High).
-  - **Mute**, **Solo**, and **Audio Follow Video (AFV)** toggles.
-  - Master Limiter with active engagement indicator.
+NDI needs NDI's own free runtime. PowerPoint files need PowerPoint, or LibreOffice on
+Windows. Some features here arrive in 1.3.0, which is being tested now: see the
+[changelog](CHANGELOG.md).
 
-### 2. EasyWorship Church Presentation Engine
-- **Order of Service (Schedule Builder)**:
-  - Drag-and-drop playlist items: Songs, Scripture readings, Countdowns, Announcements, Sermon slides, and Switcher cues.
-  - Instant slide deck previews (Verse 1, Verse 2, Chorus, Bridge, Tag).
-  - Next / Previous slide buttons (and arrow key shortcuts).
-- **Bible & Scripture Engine**:
-  - Embedded translations: **King James Version (KJV)**, **American Standard Version (ASV)**, and **World English Bible (WEB)**.
-  - **Natural Language Parser**: Type `"John 3:16"`, `"Rom 8:28-31"`, `"Psalm 23"`, `"Prov 3:5-6"` to instantly look up verses.
-  - Quick-pick chips for instant 1-click popular church passages.
-  - One-click **GO LIVE** to stream lower-third and FOH projector.
-- **Worship Song Database**:
-  - Pre-loaded with public-domain hymns: *Amazing Grace*, *It Is Well with My Soul*, *Holy, Holy, Holy*, *Come, Thou Fount of Every Blessing*, *Be Thou My Vision*.
-  - Full-text search by title, author, or lyrics snippet.
-  - Key, BPM, and CCLI license metadata tracking.
-- **Display & Projection Controls**:
-  - **Projection Mode**: Toggle between *Both (FOH + Stream)*, *FOH Only*, or *Stream Only*.
-  - **CLEAR TEXT**: Drops the text instantly while keeping background motion video running.
-  - **BLACKOUT**: Complete blackout of sanctuary projector.
-- **Stage Display / Foldback (Confidence Monitor)**:
-  - Huge high-contrast Current Slide typography.
-  - Next Slide preview (helps vocalists and pastors prepare for the next stanza).
-  - Real-time digital service clock.
-  - Big countdown timer with overtime alerts.
-  - **Stage Alert Announcer**: Dispatch urgent nursery alerts (e.g. *"Baby #104 needed in nursery"*) or pastor timing notes directly to the stage screen.
+## Keyboard shortcuts
 
-### 3. Broadcast, Recording & Multi-Window Center
-- **VideoToolbox Hardware Encoder**:
-  - Configurable 1080p, 720p, or 4K Ultra HD.
-  - 60 FPS / 30 FPS / 59.94 NTSC.
-  - Hardware H.264, Hardware HEVC (H.265), or ProRes 422.
-  - Variable bitrate from 2,000 to 15,000 kbps.
-- **Multi-Destination Streaming**:
-  - YouTube Live, Facebook Live, Twitch, Custom RTMP/RTMPS, or SRT.
-  - Live telemetry: stream uptime, active bitrate, dropped frame counter.
-- **Master Disk Recording**:
-  - Hardware-encoded local master recording (MP4 / MOV / ProRes).
-- **Multi-Window Support**:
-  - **FOH Projector Display**: Borderless full-screen output for sanctuary screens.
-  - **Stage Display**: Dedicated confidence monitor window for singers and speakers.
-  - **Broadcast Multiviewer**: 9-screen broadcast monitoring matrix with live tally borders.
+| Mac | Windows | |
+| --- | --- | --- |
+| Space | Space | Cut Preview to Program |
+| 1 – 9 | 1 – 9 | Input to Preview |
+| Return | Enter | Go live with the cued slide |
+| ← → | ← → | Previous or next slide |
+| Esc | Esc | Clear overlays |
+| ⇧⌘C | Ctrl+Shift+C | Hide slide text |
+| ⇧⌘L | Ctrl+Shift+L | Start or stop streaming |
+| ⇧⌘R | Ctrl+Shift+R | Start or stop recording |
 
----
+The full list is in Settings → General.
 
----
+## Build it
 
-## 📦 Releases (macOS + Windows)
+**Mac:** Xcode with Swift 6.3 or later.
 
-`dev` → `staging` → `main`:
-
-- **`dev`**: every push is built and tested.
-- **`staging`**: publishes a test version for Mac and Windows, tagged like `v1.3.0-staging.12`.
-- **`main`**: publishes the real release, tagged `v1.3.0`. The number comes from [`VERSION`](VERSION).
-
-Nothing is published unless every test passes on both. Steps: [docs/RELEASING.md](docs/RELEASING.md).
-
-**Optional Mac signing.** Add these repository secrets to have the Mac build signed with your Developer ID and notarized, so it opens with a normal double-click: `MACOS_CERT_P12` (base64 of a *Developer ID Application* .p12), `MACOS_CERT_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` (an app-specific password). Without them the build is ad-hoc signed and users right-click → **Open** the first time.
-
----
-
-## ⌨️ Keyboard Shortcuts
-
-| Shortcut | Action |
-| :--- | :--- |
-| **Spacebar** | CUT (Instant transition between Preview and Program) |
-| **Cmd + F** | AUTO (Fade transition with configured duration) |
-| **Right Arrow** | Next Presentation Slide |
-| **Left Arrow** | Previous Presentation Slide |
-| **Cmd + C** | Toggle Clear Text (Presentation) |
-| **Cmd + K** | Toggle Blackout (Presentation) |
-| **Cmd + Shift + B** | Toggle Fade to Black (FTB) |
-| **Escape** | Clear All DSK Overlays (Panic Button) |
-| **Cmd + Shift + S** | Start / Stop Live Streaming |
-| **Cmd + Shift + R** | Start / Stop Master Recording |
-
----
-
-## 🛠 Building & Running
-
-### Prerequisites
-- macOS 14.0 (Sonoma) or macOS 15.0+ (Sequoia)
-- Apple Silicon Mac (M1, M2, M3, M4 or Pro/Max/Ultra)
-- Xcode 15+ / 16+ or Xcode Command Line Tools (`xcode-select --install`)
-
-### One-Click Build & Launch
-Run the automated packaging script:
-```bash
-./build_app.sh
-open AetherCast.app
-```
-
-### Running from Terminal
-```bash
-swift run AetherCast
-```
-
-### Running Unit Tests
 ```bash
 swift test
+./build_app.sh && open AetherCast.app
 ```
-All unit tests verify Scripture parsing, Fusion Engine state updates, Switcher bus cuts, and Audio Follow Video muting.
+
+**Windows:** see [windows/README.md](windows/README.md) for the one-time setup.
+
+```powershell
+cd windows
+npm.cmd ci
+npm.cmd run dev
+```
+
+| Folder | |
+| --- | --- |
+| `Sources/`, `Tests/` | The Mac app: Swift, SwiftUI, Core Image and VideoToolbox |
+| `windows/` | The Windows app: Rust and Tauri 2 |
+| `website/` | The website: Astro |
+| `integrations/` | The Bitfocus Companion module |
+| `docs/` | [Releasing](docs/RELEASING.md), [file formats](docs/FORMAT.md), [remote control protocol](docs/AETHERLINK.md), [plan](docs/IMPLEMENTATION_PLAN.md) |
 
 ## Licence
 
-AetherCast is open source under the [MIT licence](LICENSE). The bundled songs are
-public-domain hymns and the bundled Bibles are public-domain translations.
-NDI® is a registered trademark of Vizrt NDI AB; AetherCast uses NDI's own runtime
-when you install it and doesn't include any of it.
+[MIT](LICENSE). The bundled songs and Bibles are in the public domain or free to share.
+The Windows installer from 1.3.0 includes FFmpeg, a separate program under the GPL v3;
+its notices are installed with it. NDI® is a registered trademark of Vizrt NDI AB, and
+none of NDI's software is included.
+
+Your church still needs its own licences, such as CCLI, to show and stream songs.

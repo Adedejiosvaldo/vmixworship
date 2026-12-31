@@ -1,7 +1,6 @@
-# Builds the Mac app and tests it, side by side.
-#
-# On every branch but staging and main it runs by itself; for those two, release.yml runs
-# it and publishes the result (docs/RELEASING.md).
+# Tests the Mac app on every push. For a disk image of any branch, use "Run workflow" and
+# download it from "Artifacts". For staging and main, release.yml runs this, opens the
+# result on a fresh machine and publishes it (docs/RELEASING.md).
 #
 # Optional signing + notarization (otherwise the app is ad-hoc signed and users right-click
 # → Open the first time). Repository secrets:
@@ -38,8 +37,8 @@ jobs:
       - run: swift test
 
   installer:
-    # Branches in this repository are already checked when they're pushed.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    # Only when asked: "Run workflow", or for staging and main.
+    if: inputs.version || github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     env:
       VERSION: ${{ inputs.version }}
@@ -55,8 +54,6 @@ jobs:
         run: |
           VERSION="${VERSION:-$(tr -d '[:space:]' < VERSION)-dev.$GITHUB_RUN_NUMBER}"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" Support/Info.plist
-          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER" Support/Info.plist
 
       - name: Build app and disk image
         run: ./build_app.sh
@@ -93,3 +90,22 @@ jobs:
           name: AetherCast-macOS
           path: dist/*.dmg
           if-no-files-found: error
+
+  opens:
+    # The finished disk image, on a machine that has never had AetherCast.
+    needs: installer
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: AetherCast-macOS
+          path: dist
+      - name: Install it and open it
+        run: ./Support/check_app.sh dist/*.dmg
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: opened-mac
+          path: opened-mac.png
+          if-no-files-found: ignore

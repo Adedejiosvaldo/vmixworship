@@ -2,7 +2,7 @@
 // speech engine built with optimisation. Changes in src/ reload by themselves; changes in
 // src-tauri/ rebuild and reopen the app.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -30,7 +30,8 @@ function loadVisualStudio() {
     env[name] = line.slice(at + 1);
   }
 }
-const args = ['node_modules/@tauri-apps/cli/tauri.js', 'dev'];
+const version = `${readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim()}-dev`;
+const args = ['node_modules/@tauri-apps/cli/tauri.js', 'dev', '--config', JSON.stringify({ version })];
 
 if (process.platform === 'win32') {
   // The same settings as .github/workflows/windows.yml: without them listening is far too slow.

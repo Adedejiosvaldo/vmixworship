@@ -1,0 +1,10 @@
+name: Suggest something
+description: An idea that would help your church
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: What happens in your service today, and what would make it easier?
+    validations: { required: true }
