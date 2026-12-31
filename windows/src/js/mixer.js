@@ -24,15 +24,13 @@ export class Mixer {
     const ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
     this.ctx = ctx;
     this.masterGain = ctx.createGain();
-    this.masterAnalyser = ctx.createAnalyser();
-    this.masterAnalyser.fftSize = 1024;
     this.dest = ctx.createMediaStreamDestination();
     this.monitorGain = ctx.createGain();
     this.monitorGain.gain.value = 0;
     // Everything after the delay hears Main as the stream does.
     this.out = ctx.createDelay(0.5);
     this.masterGain.connect(this.out);
-    this.out.connect(this.masterAnalyser);
+    this.masterMeter = this.stereoMeter(this.out);
     this.out.connect(this.dest);
     this.out.connect(this.monitorGain).connect(ctx.destination);
     this.buf = new Float32Array(1024);
@@ -51,11 +49,9 @@ export class Mixer {
     ch.src = sourceNode;
     ch.entry = ctx.createGain();
     ch.gain = ctx.createGain();
-    ch.analyser = ctx.createAnalyser();
-    ch.analyser.fftSize = 1024;
     sourceNode.connect(ch.entry);
     this.applyTone(ch);
-    ch.gain.connect(ch.analyser);
+    ch.meter = this.stereoMeter(ch.gain);
     ch.gain.connect(this.masterGain);
   }
 
@@ -238,11 +234,28 @@ export class Mixer {
       if (!ch.gain) continue;
       const live = !ch.afv || (ch.inputId ? onAir.has(ch.inputId) : true);
       ch.gain.gain.setTargetAtTime(ch.mute || !live ? 0 : ch.vol, t, 0.05);
-      ch.level = this.measure(ch.analyser);
+      ch.levels = ch.meter.map((a) => this.measure(a));
+      ch.level = Math.max(...ch.levels);
       ch.peak = Math.max(ch.level, (ch.peak ?? -Infinity) - 0.6);
     }
-    this.master.level = this.measure(this.masterAnalyser);
+    this.master.levels = this.masterMeter.map((a) => this.measure(a));
+    this.master.level = Math.max(...this.master.levels);
     this.master.peak = Math.max(this.master.level, this.master.peak - 0.6);
+  }
+
+  /** Left and right, each measured. A mono source reaches both sides, as it does in the stream. */
+  stereoMeter(node) {
+    const both = this.ctx.createGain();
+    both.channelCount = 2;
+    both.channelCountMode = 'explicit';
+    const split = this.ctx.createChannelSplitter(2);
+    node.connect(both).connect(split);
+    return [0, 1].map((side) => {
+      const a = this.ctx.createAnalyser();
+      a.fftSize = 1024;
+      split.connect(a, side);
+      return a;
+    });
   }
 
   measure(analyser) {

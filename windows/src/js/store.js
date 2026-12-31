@@ -86,7 +86,7 @@ export function notify(what) {
 
 // ------------------------------------------------------------------ appearance (Settings › General)
 
-export const appearance = { theme: 'sanctuary', size: 'large' };
+export const appearance = { theme: 'dark', size: 'large' }; // index.html has the same defaults
 try {
   Object.assign(appearance, JSON.parse(localStorage.getItem('aether.appearance') || '{}'));
 } catch { /* first run */ }

@@ -197,6 +197,7 @@ function syncScreensKey() {
     b.classList.add('lit-red');
   }
   $('screensLbl').textContent = label;
+  renderPresentation(); // it says whether the projector is on
 }
 
 function screensMenu() {
@@ -262,6 +263,7 @@ async function toggleStreaming(skipConfirm = false) {
   }
 }
 
+let lastAir = '';
 function syncAirButtons() {
   const s = $('btnStream');
   const state = outputs.streamState || (streamBusy ? 'connecting' : '');
@@ -269,6 +271,11 @@ function syncAirButtons() {
   s.classList.toggle('lit-amber', Boolean(state) && state !== 'live');
   s.textContent = { live: `On Air ${formatDuration(Date.now() - outputs.live.startedAt)}`, reconnecting: 'Reconnecting…', connecting: 'Connecting…' }[state] || 'Stream';
   s.title = outputs.live.running ? outputs.destinations.map((d) => `${d.name}: ${streamStateText(outputs.states.get(d.id))}`).join('\n') : '';
+  const air = `${outputs.streamState || ''}|${outputs.rec.running}|${ndiOut.on}`;
+  if (air !== lastAir) {
+    lastAir = air;
+    renderPresentation(); // red there means it's going out
+  }
   const r = $('btnRecord');
   r.classList.toggle('lit-red', outputs.rec.running);
   r.textContent = outputs.rec.running ? `Rec ${formatDuration(Date.now() - outputs.rec.startedAt)}` : 'Record';
@@ -376,6 +383,8 @@ function onKey(e) {
     return;
   }
   if (typing) return;
+  // A focused control keeps its own keys: Space flips a switch, it doesn't cut the show.
+  if (e.target.closest('input') && !ctrl && e.key !== 'Escape') return;
 
   if (ctrl && !e.shiftKey && k === 'z') {
     // Undo a removal; leave the key alone when there is nothing to undo.
@@ -389,13 +398,15 @@ function onKey(e) {
   if (ctrl && !e.shiftKey && k === 'k') { e.preventDefault(); toggleBlack(); return; }
   if (ctrl || e.altKey) return;
 
-  if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+  // Page Up / Page Down come from the preacher's clicker, so they work on every page.
+  const arrows = page !== 'settings';
+  if (e.key === 'PageDown' || (arrows && e.key === 'ArrowRight')) {
     e.preventDefault();
     nextSlide();
-  } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+  } else if (e.key === 'PageUp' || (arrows && e.key === 'ArrowLeft')) {
     e.preventDefault();
     prevSlide();
-  } else if (e.key === ' ') {
+  } else if (e.key === ' ' && page === 'switcher') {
     if (e.target.closest('button')) return;
     e.preventDefault();
     sw.cut();
@@ -404,6 +415,7 @@ function onKey(e) {
     takeCued();
   } else if (e.key === 'Escape') {
     closeMenus();
+    if (page !== 'switcher' && page !== 'presentation') return;
     if (page === 'presentation' && isStreamShowingPresentation()) backToCamera();
     sw.clearOverlays();
     saveLive();
@@ -533,7 +545,7 @@ async function start() {
     if (settings.ndiSend) ndiOut.start(settings.ndiName || 'AetherCast-PGM', settings.fps, mixer).catch((e) => toast(`NDI: ${e}`, true));
   }
   await initSwitcherUi({ sw, mixer, outputs, saved: await loadData('live', null) });
-  await initPresent({ sw });
+  await initPresent({ sw, projectorOpen: () => openOutputs.has('foh'), streamState: () => outputs.streamState, sending: () => outputs.streamState === 'live' || outputs.rec.running || ndiOut.on, openProjector: () => toggleOutput('foh') });
   initStage({ openStageWindow: () => toggleOutput('stage') });
   initSettingsUi({ sw, mixer, outputs, applyResolution, openOutput: toggleOutput, openOutputs, ticker, graphicsInfo });
   const linkStatus = await initLink({
@@ -550,6 +562,12 @@ async function start() {
   $('btnStream').addEventListener('click', () => toggleStreaming());
   $('btnRecord').addEventListener('click', toggleRecording);
   addEventListener('keydown', onKey);
+  // A clicked button lets go of the keyboard. Otherwise Space presses it again (FTB!) instead of cutting.
+  // Before the click does its work, as that can redraw the button. Pressing one from the keyboard has no detail.
+  addEventListener('click', (e) => {
+    if (!e.detail || sheetOpen() || !e.target.closest?.('button, input[type="range"], input[type="checkbox"]')) return;
+    if (document.activeElement?.matches('button, input[type="range"], input[type="checkbox"]')) document.activeElement.blur();
+  }, true);
   document.addEventListener('open-settings', (e) => { showTab('settings'); showSettings(e.detail); });
   if (isNative) addEventListener('contextmenu', (e) => { if (!e.target.closest('input, textarea')) e.preventDefault(); });
 

@@ -21,7 +21,7 @@ import { ARTWORKS, artwork, artworkInfo, artworkStyle, newVersion } from './artw
 import { notice, notify, pres, pushPres, saveSettings, settings } from './store.js';
 import { Input } from './switcher.js';
 import {
-  confirmSheet, el, icon, popMenu, promptSheet, segmented, sheet, splitter, toast,
+  holdFocus, confirmSheet, el, icon, popMenu, promptSheet, segmented, sheet, splitter, toast,
 } from './ui.js';
 import { pauseTimer, resetTimer, setStageMessage, startTimer } from './stage-ui.js';
 
@@ -33,6 +33,12 @@ export const SEND_MODES = [
   { id: 'stream', label: 'Stream Only' },
 ];
 
+let projectorOpen = () => false;
+let streamState = () => '';
+let sending = () => false; // Program is going out: stream, recording or NDI
+let openProjector = () => {};
+let entered = null; // the row last put in Preview, and what it put there; Enter on it again takes it live
+let refReady = null; // the reference Enter put in Preview; Enter again takes it live
 let sw = null; // the switcher (for Back to Camera, the stream strip, the Slides input)
 let songs = [];
 let deletedSongs = []; // [{ id, at }] so a shared library doesn't bring deleted songs back
@@ -481,17 +487,35 @@ function build(page) {
 
 // ------------------------------------------------------------------ toolbar
 
+/** Where the live slide really is. Never says "on the projector" when nobody can see it. */
+function projectorState() {
+  if (pres.mode === 'stream') return { on: false, label: 'Stream only' };
+  if (!projectorOpen()) return { on: false, off: true, label: 'Projector off' };
+  return { on: true, label: 'On the projector' };
+}
+
+/** Can anyone see the live slide? Only then do we call it Live. */
+const slideIsOut = () => projectorState().on || (sending() && isStreamShowingPresentation());
+
 function renderBar() {
   const bar = $('presBar');
   if (!bar) return;
+  holdFocus(bar);
   bar.replaceChildren();
-  const now = el('div', `now${live ? ' on' : ''}`);
+  const projector = projectorState();
+  const now = el('div', `now${live && projector.on ? ' on' : ''}`);
   now.append(icon('live', 'live-ic'));
   if (live && pres.slide) {
     now.append(el('span', 'ttl', live.item.title), el('span', 'sub', live.item.slides[live.index]?.title || ''));
   } else if (pres.slide && slideForwarder) {
     now.append(el('span', 'ttl', pres.itemTitle || 'Following'), el('span', 'sub', pres.slide.label || ''));
-  } else now.append(el('span', 'none', 'Nothing on the projector'));
+  } else if (projector.on) now.append(el('span', 'none', 'Nothing on the projector'));
+  if (projector.off) {
+    const turnOn = el('button', 'btn warn', [icon('warn'), projector.label]);
+    turnOn.title = 'Nobody can see the slides on the projector. Click to open it.';
+    turnOn.addEventListener('click', () => openProjector());
+    now.append(turnOn);
+  } else if (!projector.on) now.append(el('span', 'none', projector.label));
   bar.append(now, el('span', 'vr'));
 
   // Next item in the order of service
@@ -525,6 +549,7 @@ function renderBar() {
   run.title = t.running ? 'Pause the sermon timer' : 'Start the sermon timer';
   run.addEventListener('click', () => { (t.running ? pauseTimer : startTimer)(); renderBar(); });
   const menu = el('button', 'menu', icon('chevDown', 'chev'));
+  menu.title = 'Sermon length and reset';
   menu.addEventListener('click', () => popMenu(menu, [
     ...[15, 20, 25, 30, 40, 45, 60].map((m) => ({
       label: `${m} minutes`, checked: t.durationMs === m * 60000,
@@ -537,13 +562,19 @@ function renderBar() {
   sermon.append(run, menu);
   bar.append(sermon);
 
-  const black = el('button', `btn${pres.black ? ' live on-now' : ''}`, pres.black ? 'Blackout On' : 'Blackout');
-  black.title = 'Black out the projector (Ctrl+K)';
-  black.addEventListener('click', () => toggleBlack());
+  // The three to reach for when something goes wrong. Always here, and held in while on.
+  const cover = (label, on, cls, title, fn) => {
+    const b = el('button', `btn${on ? ` ${cls} on-now` : ''}`, label);
+    b.title = title;
+    b.setAttribute('aria-pressed', String(Boolean(on)));
+    b.addEventListener('click', () => fn());
+    return b;
+  };
+  const logo = cover('Logo', pres.logoOn, 'covers', 'Show the logo instead of the slide', toggleLogo);
+  const words = cover('Hide Text', pres.clear, 'covers', 'Hide the words, keep the background (Ctrl+Shift+C)', toggleClear);
+  const black = cover('Blackout', pres.black, 'live', 'Black out the projector (Ctrl+K)', toggleBlack);
   const more = el('button', 'btn', ['More', icon('chevDown', 'chev')]);
   more.addEventListener('click', () => popMenu(more, [
-    { label: pres.clear ? 'Show Text' : 'Hide Text', hint: 'Ctrl+Shift+C', action: () => toggleClear() },
-    { label: pres.logoOn ? 'Hide Logo' : 'Show Logo', action: () => toggleLogo() },
     { label: 'Send Slides To', sub: SEND_MODES.map((m) => ({ label: m.label, checked: pres.mode === m.id, action: () => setSendMode(m.id) })) },
     '-',
     { label: 'Stage Message…', action: async () => {
@@ -551,7 +582,7 @@ function renderBar() {
       if (text != null) setStageMessage(text.trim());
     } },
   ]));
-  bar.append(black, more, el('span', 'vr'));
+  bar.append(more, el('span', 'vr'), logo, words, black, el('span', 'vr'));
 
   if (isStreamShowingPresentation()) {
     const target = returnVideoInput();
@@ -567,8 +598,8 @@ function renderBar() {
       sign.classList.add('ftb');
       sign.append(icon('video'), 'Faded to Black');
     } else if (pgm) {
-      sign.classList.add('on');
-      sign.append(icon('video'), `On ${pgm.name}`);
+      sign.classList.toggle('on', sending()); // red only when it's going out
+      sign.append(icon('video'), el('span', 'nm', `On ${pgm.name}`));
     } else sign.append(icon('video'), 'No Camera');
     bar.append(sign);
   }
@@ -625,6 +656,8 @@ async function addDeck() {
 function renderSchedule() {
   const col = $('schedCol');
   if (!col) return;
+  holdFocus(col);
+  const scrolled = col.querySelector('.list')?.scrollTop || 0;
   col.replaceChildren();
   const head = el('div', 'pane-head');
   const add = el('button', 'menu-btn', [el('span', 'plus', '+'), 'Add', icon('chevDown', 'chev')]);
@@ -652,17 +685,18 @@ function renderSchedule() {
   }
 
   const list = el('div', 'list');
+  const out = slideIsOut();
   schedule.forEach((entry, idx) => {
     const item = itemFromSchedule(entry);
     const isLive = live?.item.scheduleId === entry.id;
     const isCued = !isLive && cued?.item.scheduleId === entry.id;
     const kind = KIND[entryKind(entry)] || KIND.text;
-    const row = el('div', `sched-row${isLive ? ' live' : isCued ? ' cued' : ''}`);
-    row.tabIndex = 0;
+    const row = el('div', `sched-row${isLive ? (out ? ' live' : ' held') : isCued ? ' cued' : ''}`);
+    row.dataset.k = `s-${entry.id}`;
     const meta = el('div', 'm', [icon(kind.glyph), `${kind.name} · ${item?.slides.length ?? 0} slide${item?.slides.length === 1 ? '' : 's'}`]);
     row.append(el('span', 'n', String(idx + 1)), el('div', 'bd', [el('div', 't', entryTitle(entry)), meta]));
-    if (isLive) row.append(el('span', 'flag', 'Live'));
-    else if (isCued) row.append(el('span', 'flag', 'Next'));
+    if (isLive) row.append(el('span', 'flag', out ? 'Live' : 'Selected'));
+    else if (isCued) row.append(el('span', 'flag', 'Preview'));
     row.addEventListener('click', () => item && cue(item, 0));
     row.addEventListener('dblclick', () => {
       if (!item) return;
@@ -697,6 +731,8 @@ function renderSchedule() {
   more.addEventListener('click', () => popMenu(more, addMenuItems()));
   list.append(more);
   col.append(list);
+  walkRows(list, 'Order of Service');
+  list.scrollTop = scrolled;
 }
 
 function moveEntry(i, d) {
@@ -800,6 +836,7 @@ function showDock(tab, focus = false) {
 function renderDock() {
   const body = $('dockBody');
   if (!body) return;
+  holdFocus(body);
   body.replaceChildren();
   if (dockTab === 'bible') bibleDock(body);
   else if (dockTab === 'songs') songsDock(body);
@@ -911,11 +948,17 @@ function fillVerses(list) {
     }
     for (const v of bible.found) {
       const r = el('div', 'verse wide', [el('span', 'vn', verseRef(v)), el('span', 'vt', v.text)]);
-      r.addEventListener('click', () => {
+      r.dataset.k = `f-${v.book}-${v.chapter}-${v.verse}`;
+      r.addEventListener('click', async () => {
+        const focused = document.activeElement === r;
         leaveFind();
         bible.book = v.book;
         bible.chapter = v.chapter;
-        loadChapter([v.verse]);
+        await loadChapter([v.verse]);
+        if (!focused) return;
+        // The chapter took the place of the results: stay on the verse that was chosen.
+        $('verseList')?.querySelector('.verse.sel')?.focus({ preventScroll: true });
+        entered = { k: `v-${v.verse}`, item: cued?.item, index: cued?.index };
       });
       list.append(r);
     }
@@ -924,16 +967,18 @@ function fillVerses(list) {
   } else if (bible.problem) {
     list.append(nothing('book', `${bible.book} ${bible.chapter} isn’t available`, bible.problem));
   } else if (!bible.verses.length) {
-    list.append(nothing('book', 'Type a reference', 'For example John 3:16 or Psalm 23. Press Space to jump from the book to the chapter and verse.'));
+    list.append(nothing('book', 'Type a reference', 'For example John 3:16 or Psalm 23. Space moves on to the chapter and verse. Enter puts it in Preview, Enter again takes it live.'));
   } else {
     for (const v of bible.verses) {
       const r = el('div', `verse${bible.sel.has(v.verse) ? ' sel' : ''}`, [el('span', 'vn', String(v.verse)), el('span', 'vt', v.text)]);
       r.dataset.v = String(v.verse);
+      r.dataset.k = `v-${v.verse}`;
       r.addEventListener('click', (e) => selectVerse(v.verse, e));
       r.addEventListener('dblclick', () => { selectVerse(v.verse, {}); takeCued(); });
       list.append(r);
     }
   }
+  walkRows(list, bible.found ? 'Search results' : 'Verses');
 }
 
 function lowerThirdMenu(anchor) {
@@ -950,6 +995,48 @@ function lowerThirdMenu(anchor) {
     { label: 'Show Reference', checked: lt.showsReference, action: () => set({ showsReference: !lt.showsReference }) },
     { label: 'Background', sub: [0.6, 0.75, 0.85, 1].map((o) => ({ label: `${Math.round(o * 100)}%`, checked: lt.opacity === o, action: () => set({ opacity: o }) })) },
   ]);
+}
+
+/** Rows reached with Tab and walked with Up and Down. Enter puts one in Preview, Enter again takes it live. */
+function walkRows(list, label) {
+  const all = () => [...list.querySelectorAll('[data-k]')];
+  const rows = all();
+  list.setAttribute('role', rows.length ? 'listbox' : 'presentation');
+  list.setAttribute('aria-label', label);
+  const start = rows.find((r) => r.matches('.sel, .cued')) || rows.find((r) => r.matches('.live, .held')) || rows[0];
+  for (const r of rows) {
+    r.tabIndex = r === start ? 0 : -1;
+    r.setAttribute('role', 'option');
+    r.setAttribute('aria-selected', String(r.matches('.sel, .cued')));
+  }
+  if (list.dataset.walk) return;
+  list.dataset.walk = '1';
+  list.addEventListener('click', (e) => {
+    const row = e.target.closest('[data-k]');
+    if (row) entered = { k: row.dataset.k, item: cued?.item, index: cued?.index };
+  });
+  list.addEventListener('keydown', (e) => {
+    const row = e.target;
+    if (!row.dataset.k || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const now = all();
+      const to = now[now.indexOf(row) + (e.key === 'ArrowDown' ? 1 : -1)];
+      if (!to) return;
+      row.tabIndex = -1;
+      to.tabIndex = 0;
+      to.focus();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat) return; // a held key must not run on from Preview to live
+      const again = !e.shiftKey && cued && entered?.k === row.dataset.k && entered.item === cued.item && entered.index === cued.index;
+      if (again) {
+        entered = null;
+        takeCued();
+      } else row.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: e.shiftKey }));
+    }
+  });
 }
 
 function bookMenu(b) {
@@ -1114,6 +1201,7 @@ async function loadChapter(select) {
 
 let refTimer;
 function onRefInput(text) {
+  refReady = null;
   clearTimeout(refTimer);
   refTimer = setTimeout(async () => {
     const q = parseReference(text, books.map((b) => b.name));
@@ -1146,7 +1234,7 @@ function renderDockKeepingFocus() {
   }
 }
 
-/** Space steps book → chapter → verse; Return takes it live. */
+/** Space steps book → chapter → verse; Enter puts it in Preview, Enter again takes it live. */
 function onRefKey(e) {
   const box = e.target;
   if (e.key === 'Enter') {
@@ -1166,10 +1254,18 @@ function onRefKey(e) {
       bible.anchor = pick[0];
       // Only what was asked for goes live, never whatever was cued before.
       if (selectedVerses().length) {
+        const wanted = `${translation} ${bible.book} ${bible.chapter}:${pick.join()}`;
+        const again = refReady === wanted;
         cueBibleSelection();
-        takeCued();
+        if (again) {
+          takeCued();
+          notice('');
+        } else notice('In Preview. Press Enter again to take it live.', 5000);
+        refReady = again ? null : wanted;
       } else toast(bible.problem || `${bible.book} ${bible.chapter} doesn’t have that verse.`, true);
       renderDock();
+      $('refBox')?.focus();
+      $('refBox')?.select(); // the next thing typed replaces it
     })();
     return;
   }
@@ -1269,6 +1365,7 @@ function songsDock(body) {
 function renderSongList() {
   const list = $('songList');
   if (!list) return;
+  holdFocus(list);
   list.replaceChildren();
   const found = searchSongs(songs, songQuery);
   for (const song of found) {
@@ -1277,6 +1374,7 @@ function renderSongList() {
       icon('music'),
       el('div', 'bd', [el('div', 't', song.title), el('div', 'm', [song.author, song.ccli && `CCLI ${song.ccli}`].filter(Boolean).join(' · ')), el('div', 'first', first)]),
     ]);
+    r.dataset.k = `song-${song.id}`;
     r.addEventListener('click', () => {
       songSel = song.id;
       cue(songItem(song), 0);
@@ -1297,6 +1395,7 @@ function renderSongList() {
     });
     list.append(r);
   }
+  walkRows(list, 'Songs');
   if (!found.length) list.append(nothing('music', songs.length ? 'No songs match' : 'No songs yet', songs.length ? 'Try fewer words, or look for it online.' : 'Click Add Songs to write, find or import some.'));
   if (!found.length && songQuery.trim()) {
     const online = el('button', 'btn', [icon('search'), `Find “${songQuery.trim()}” Online`]);
@@ -1456,6 +1555,7 @@ function mediaDock(body) {
     if (m.own) for (const ms of [250, 800, 2000]) setTimeout(() => drawBackground(c.getContext('2d'), 320, 180, m.bg, 6), ms);
     const sel = cued?.item.kind === 'media' && cued.item.key === `media:${m.id}`;
     const cell = el('div', `thumb${sel ? ' sel' : ''}`, [c, el('div', 'cap', m.art ? [m.name, el('span', 'kind', 'Art')] : m.name)]);
+    cell.dataset.k = `m-${m.id}`;
     const item = { key: `media:${m.id}`, kind: 'media', title: m.name, subtitle: '', bg: m.bg, slides: [{ label: m.name, title: m.name, text: '', type: 'media' }] };
     cell.addEventListener('click', () => { cue(item, 0); renderDock(); });
     cell.addEventListener('dblclick', () => { cue(item, 0); takeCued(); });
@@ -1471,6 +1571,7 @@ function mediaDock(body) {
     grid.append(cell);
   }
   body.append(bar, grid);
+  walkRows(grid, 'Backgrounds');
 }
 let mediaLibrary = [];
 
@@ -1554,6 +1655,7 @@ function flyersDock(body) {
     const item = { key: `flyer:${f.id}`, kind: 'deck', title: f.name, subtitle: '', slides: [{ label: f.name, title: f.name, text: '', media: f.media, type: 'deck' }] };
     const sel = cued?.item.key === item.key;
     const cell = el('div', `thumb${sel ? ' sel' : ''}`, [img, el('div', 'cap', f.name)]);
+    cell.dataset.k = `fl-${f.id}`;
     cell.addEventListener('click', () => { cue(item, 0); renderDock(); });
     cell.addEventListener('dblclick', () => { cue(item, 0); takeCued(); });
     cell.addEventListener('contextmenu', (e) => {
@@ -1580,6 +1682,7 @@ function flyersDock(body) {
   });
   foot.append(el('span', 'sp'), all, loop);
   body.append(bar, grid, foot);
+  walkRows(grid, 'Flyers');
 }
 
 function pickImages(fn) {
@@ -1635,9 +1738,11 @@ function buildPanes() {
 
 function stepButtons(onPrev, onNext, canPrev, canNext) {
   const p = el('button', 'step', icon('chevLeft'));
+  p.title = 'Previous slide';
   p.disabled = !canPrev;
   p.addEventListener('click', onPrev);
   const n = el('button', 'step', icon('chevRight'));
+  n.title = 'Next slide';
   n.disabled = !canNext;
   n.addEventListener('click', onNext);
   return [p, n];
@@ -1646,27 +1751,29 @@ function stepButtons(onPrev, onNext, canPrev, canNext) {
 function renderPanes() {
   const lhead = $('liveHead');
   if (!lhead) return;
+  holdFocus(lhead);
+  holdFocus($('prevHead'));
   lhead.replaceChildren();
-  const on = Boolean(live && !pres.black);
-  lhead.append(el('span', `gl${on ? ' red' : ''}`, icon('live')), el('span', 'ti', 'On the projector'), el('span', 'st', live ? live.item.title : ''), el('span', 'sp'));
+  const projector = projectorState();
+  const on = Boolean(live && !pres.black && projector.on);
+  lhead.append(el('span', `gl${on ? ' red' : ''}`, icon('live')), el('span', `ti${projector.off ? ' warn' : ''}`, projector.label), el('span', 'st', live ? live.item.title : ''), el('span', 'sp'));
   if (live) {
     lhead.append(el('span', 'cnt', `${live.index + 1} of ${live.item.slides.length}`));
     lhead.append(...stepButtons(prevSlide, nextSlide, live.index > 0 || scheduleIndex(live.item) > 0, true));
   }
-  $('liveProj').classList.toggle('live', Boolean(live));
+  $('liveProj').classList.toggle('live', Boolean(live && projector.on));
   $('liveHint').hidden = Boolean(live);
 
   const phead = $('prevHead');
   phead.replaceChildren();
-  phead.append(el('span', 'gl brass', icon('eye')), el('span', 'ti', 'Preview'), el('span', 'st', cued ? cued.item.title : ''), el('span', 'sp'));
+  phead.append(el('span', 'gl green', icon('eye')), el('span', 'ti', 'Preview'), el('span', 'st', cued ? cued.item.title : ''), el('span', 'sp'));
   if (cued) {
     const isLive = live && same(live.item, cued.item) && live.index === cued.index;
-    phead.append(el('span', 'note', isLive ? 'On screen now' : 'Not on screen yet'));
+    phead.append(el('span', 'note', isLive ? (projector.on ? 'On screen now' : projector.label) : ''));
     const entry = cued.item.scheduleId && schedule.find((e) => e.id === cued.item.scheduleId);
     const editable = entry || cued.item.kind === 'song';
     if (editable) {
       const edit = el('button', 'btn plain', 'Edit');
-      edit.style.height = '24px';
       edit.addEventListener('click', () => (entry ? editEntry(entry) : editSong(songs.find((s) => s.id === cued.item.songId))));
       phead.append(edit);
     }
@@ -1678,27 +1785,31 @@ function renderPanes() {
 
 function renderSlideRows() {
   const rows = $('slideRows');
+  holdFocus(rows);
   rows.replaceChildren();
   if (!cued) {
     rows.append(nothing('eye', 'Nothing in Preview', 'Click a song, a verse or an item in the order of service.'));
     return;
   }
   const { item } = cued;
+  const out = slideIsOut();
   item.slides.forEach((s, i) => {
     const isLive = live && same(live.item, item) && live.index === i;
     const isCued = !isLive && cued.index === i;
-    const r = el('div', `slide-row${isLive ? ' live' : isCued ? ' cued' : ''}`, [
+    const r = el('div', `slide-row${isLive ? (out ? ' live' : ' held') : isCued ? ' cued' : ''}`, [
       el('span', 'n', String(i + 1)),
       el('div', 'bd', [
-        el('div', 'hd', [el('span', 'tt', s.title || s.label || ''), isLive ? el('span', 'fl', 'Live') : isCued ? el('span', 'fl', 'Preview') : null]),
+        el('div', 'hd', [el('span', 'tt', s.title || s.label || ''), isLive ? el('span', 'fl', out ? 'Live' : 'Selected') : isCued ? el('span', 'fl', 'Preview') : null]),
         s.text ? el('div', 'tx', plainText(s.text)) : s.media ? el('div', 'tx', 'Picture') : countdownLeft(s) != null ? el('div', 'tx', formatDuration(countdownLeft(s))) : null,
       ]),
     ]);
+    r.dataset.k = `slide-${i}`;
     r.addEventListener('click', () => cue(item, i));
     r.addEventListener('dblclick', () => { cue(item, i); takeCued(); });
     rows.append(r);
   });
-  rows.querySelector('.slide-row.cued, .slide-row.live')?.scrollIntoView({ block: 'nearest' });
+  walkRows(rows, 'Slides in Preview');
+  rows.querySelector('.slide-row.cued, .slide-row.live, .slide-row.held')?.scrollIntoView({ block: 'nearest' });
 }
 
 // ------------------------------------------------------------------ stream strip
@@ -1727,7 +1838,11 @@ function renderStrip() {
   else if (pgm?.type === 'slides') caption = 'Slides, full screen';
   else if (pgm && lowerThirdOn() && pres.slide?.text) caption = `${pgm.name} + lower third`;
   else caption = pgm?.name || 'Nothing';
+  const air = streamState();
+  $('busStrip').classList.toggle('on-air', air === 'live');
+  $('streamCap').firstChild.textContent = air === 'live' ? 'Stream: On Air' : air ? 'Stream: Connecting…' : 'Stream: Off';
   $('streamCap').lastChild.textContent = caption;
+  holdFocus(keys);
   keys.replaceChildren();
   const list = [...sw.inputs.filter((i) => i.type === 'slides').slice(0, 1), ...sw.inputs.filter((i) => i.type !== 'slides')];
   if (!list.some((i) => i.type === 'slides')) list.unshift({ id: '__slides', name: 'Slides', type: 'slides' });
@@ -1735,7 +1850,9 @@ function renderStrip() {
     const isLive = input.id === sw.pgm;
     const glyph = input.type === 'slides' ? 'slides' : input.type === 'camera' ? 'camera' : input.type === 'video' ? 'video' : 'photo';
     const b = el('button', `bus-key${isLive ? ' live' : ''}`, [icon(glyph), input.name]);
-    b.title = isLive ? 'On the stream now' : `Put ${input.name} on the stream`;
+    b.title = isLive ? (air === 'live' ? 'On the stream now' : 'Chosen for the stream. The stream is off.') : `Put ${input.name} on the stream`;
+    if (isLive && air && air !== 'live') b.title = 'On the stream as soon as it connects';
+    b.setAttribute('aria-pressed', String(isLive));
     b.addEventListener('click', () => (input.type === 'slides' ? showSlidesOnProgram() : takeInputLive(input.id)));
     keys.append(b);
   }
@@ -1763,6 +1880,7 @@ function syncStatusLive() {
   if (!sb) return;
   const text = live && pres.slide ? `${live.item.title} — ${live.item.slides[live.index]?.title || ''}` : pres.slide ? `${pres.itemTitle} — ${pres.slide.label || ''}` : '';
   sb.textContent = text;
+  sb.classList.toggle('on', slideIsOut());
   sb.hidden = !text || pres.black;
 }
 
@@ -2215,6 +2333,10 @@ export function isLive() {
 // ------------------------------------------------------------------ init
 
 export async function initPresent(opts) {
+  projectorOpen = opts.projectorOpen || projectorOpen;
+  streamState = opts.streamState || streamState;
+  sending = opts.sending || sending;
+  openProjector = opts.openProjector || openProjector;
   sw = opts.sw;
   songs = await loadData('songs', null);
   if (!songs) {

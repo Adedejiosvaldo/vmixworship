@@ -13,7 +13,7 @@ import { INPUT_FILTERS, INPUT_TYPES, Input, RATES, TRANSITIONS, inputGroup } fro
 import { pres, settings, notice } from './store.js';
 import { ptzPanel } from './ptz-ui.js';
 import { QR_POSITIONS, makeQr } from './qr.js';
-import { confirmSheet, el, icon, popMenu, promptSheet, sheet, toast } from './ui.js';
+import { holdFocus, confirmSheet, el, icon, popMenu, promptSheet, sheet, toast } from './ui.js';
 import { imageToDataUrl, setSendMode, toggleBlack, toggleClear, SEND_MODES } from './present.js';
 import { NDI_TRADEMARK, ndiAvailable, ndiInfo, ndiShortName, ndiSources, openNdiLink, watchNdiSources } from './ndi.js';
 
@@ -158,12 +158,11 @@ function transitionColumn() {
   styles.append(rate);
 
   const take = el('div', 'take');
-  take.style.marginTop = '14px';
   const cut = el('button', 'key primary', 'CUT');
   cut.style.height = '42px';
   cut.title = 'Cut Preview to Program (Space)';
   cut.addEventListener('click', () => sw.cut());
-  const auto = el('button', 'key primary', 'AUTO');
+  const auto = el('button', 'key second', 'AUTO');
   auto.id = 'btnAuto';
   auto.style.height = '42px';
   auto.title = 'Run the transition (Ctrl+F)';
@@ -172,7 +171,6 @@ function transitionColumn() {
 
   const tbar = el('div', 'tbar');
   tbar.id = 'tbar';
-  tbar.style.cssText = 'flex:1;min-height:120px;margin:10px 0';
   const scale = el('div', 'scale');
   for (const [v, label] of [[0, '0'], [0.25, ''], [0.5, '50'], [0.75, ''], [1, '100']]) {
     const mark = el('span', 'mark', [label ? el('span', null, label) : null, el('i')]);
@@ -191,7 +189,7 @@ function transitionColumn() {
   tbar.append(scale, slot, ladder);
   wireTbar(slot, handle);
 
-  const ftb = el('button', 'key ftb', 'FTB');
+  const ftb = el('button', 'key ftb guard', 'FTB');
   ftb.id = 'btnFtb';
   ftb.style.height = '42px';
   ftb.title = 'Fade to black (Ctrl+Shift+B)';
@@ -295,6 +293,7 @@ function syncTransition() {
 export function renderBusPanel() {
   const panel = $('busPanel');
   if (!panel) return;
+  holdFocus(panel);
   panel.replaceChildren();
   const ov = Object.fromEntries(sw.overlays.map((o) => [o.id, o]));
   const left = el('div', 'grp');
@@ -358,10 +357,11 @@ export function renderBusPanel() {
     label: m.label, checked: pres.mode === m.id, action: () => setSendMode(m.id),
   }))));
   const hide = el('button', `key${pres.clear ? ' lit-amber' : ''}`, pres.clear ? 'Show Text' : 'Hide Text');
+  hide.dataset.k = 'hide-text';
   hide.title = 'Hide the words, keep the background (Ctrl+Shift+C)';
   hide.addEventListener('click', () => toggleClear());
-  const black = el('button', `key${pres.black ? ' lit-red' : ''}`, 'Slides Black');
-  black.title = 'Black out the slides (Ctrl+K)';
+  const black = el('button', `key${pres.black ? ' lit-red' : ''}`, 'Blackout');
+  black.title = 'Black out the projector (Ctrl+K)';
   black.addEventListener('click', () => toggleBlack());
   right.append(mode, hide, black);
   panel.append(left, el('span', 'grow'), right);
@@ -460,6 +460,7 @@ function visibleInputs() {
 export function renderInputs() {
   const grid = $('inputGrid');
   if (!grid) return;
+  holdFocus($('inputsPane'));
   // Filters
   const filters = $('inputFilters');
   filters.replaceChildren();
@@ -505,6 +506,15 @@ function tile(input, index) {
   c.height = 216;
   top.append(nb, x, c);
   top.title = settings.doubleClickSendsToLive ? 'Click for Preview, double-click to take it live' : 'Click for Preview';
+  top.tabIndex = 0;
+  top.dataset.k = `tile-${input.id}`;
+  top.setAttribute('role', 'group');
+  top.setAttribute('aria-label', `Input ${index + 1}, ${input.name}. Enter puts it in Preview.`);
+  top.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.target !== top) return;
+    e.preventDefault();
+    sw.setPreview(input.id);
+  });
   top.addEventListener('click', () => sw.setPreview(input.id));
   top.addEventListener('dblclick', () => { if (settings.doubleClickSendsToLive) sw.cut(input.id); });
   top.addEventListener('contextmenu', (e) => {
@@ -992,6 +1002,7 @@ function syncPvwTransport() {
   if (box.dataset.id !== input.id) {
     box.dataset.id = input.id;
     const play = el('button', 'key icon', icon('play'));
+    play.title = 'Play or pause';
     play.addEventListener('click', () => (input.el.paused ? input.el.play().catch(() => {}) : input.el.pause()));
     const restart = el('button', 'key', 'Restart');
     restart.addEventListener('click', () => { input.el.currentTime = 0; });
@@ -1016,6 +1027,7 @@ function syncPvwTransport() {
 export function renderAudio() {
   const box = $('audioStrips');
   if (!box) return;
+  holdFocus(box);
   box.replaceChildren();
   strips.clear();
   box.append(strip({ id: 'main', name: 'Main', master: true }));
@@ -1068,6 +1080,9 @@ function strip(ch) {
   const pct = el('div', 'pct');
   const mute = el('button', `key${state.mute ? ' lit-red' : ''}`, 'MUTE');
   mute.style.width = '100%';
+  mute.dataset.k = `mute-${ch.id}`;
+  mute.setAttribute('aria-label', `Mute ${ch.name}`);
+  mute.setAttribute('aria-pressed', String(Boolean(state.mute)));
   mute.addEventListener('click', () => {
     state.mute = !state.mute;
     if (isMain) mixer.applyMaster();
@@ -1079,6 +1094,8 @@ function strip(ch) {
     const name = toneName(ch.tone);
     const tone = el('button', `key${name !== 'Off' ? ' lit-sel' : ''}`, 'TONE');
     tone.style.width = '100%';
+    tone.dataset.k = `tone-${ch.id}`;
+    tone.setAttribute('aria-label', `Tone, ${ch.name}`);
     tone.title = `Tone and level: ${name}`;
     tone.addEventListener('click', () => editTone(ch));
     root.append(tone);
@@ -1086,11 +1103,21 @@ function strip(ch) {
   root.append(mute);
 
   const MAX = 1.25;
+  fader.tabIndex = 0;
+  fader.dataset.k = `fader-${ch.id}`;
+  fader.setAttribute('role', 'slider');
+  fader.setAttribute('aria-orientation', 'vertical');
+  fader.setAttribute('aria-label', `${ch.name} level`);
+  fader.setAttribute('aria-valuemin', '0');
+  fader.setAttribute('aria-valuemax', '125');
+  fader.title = 'Drag, or use the up and down arrow keys (Shift for bigger steps). Double-click for 100%.';
   const place = () => {
     const h = fader.clientHeight - 18;
     fader.querySelector('.cap').style.top = `${(1 - state.vol / MAX) * h}px`;
     fader.querySelector('.unity').style.top = `${(1 - 1 / MAX) * h + 9}px`;
     pct.textContent = `${Math.round(state.vol * 100)}%`;
+    fader.setAttribute('aria-valuenow', String(Math.round(state.vol * 100)));
+    fader.setAttribute('aria-valuetext', pct.textContent);
   };
   const set = (v) => {
     state.vol = Math.max(0, Math.min(MAX, Math.round(v * 100) / 100));
@@ -1117,6 +1144,14 @@ function strip(ch) {
     fader.addEventListener('pointerup', up);
   });
   fader.addEventListener('dblclick', () => { set(1); saveLive(); });
+  // Up and Down only: Left, Right and Page Up/Down stay with the slides, for the preacher's clicker.
+  fader.addEventListener('keydown', (e) => {
+    if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    mixer.ensure();
+    set(state.vol + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 0.05 : 0.01));
+    saveLive();
+  });
   fader.addEventListener('wheel', (e) => { e.preventDefault(); set(state.vol - Math.sign(e.deltaY) * 0.02); }, { passive: false });
   requestAnimationFrame(place);
   strips.set(ch.id, { mL, mR, state, place });
@@ -1141,8 +1176,8 @@ function lightMeter(meter, db) {
 
 export function drawMeters() {
   for (const [, s] of strips) {
-    lightMeter(s.mL, s.state.level);
-    lightMeter(s.mR, s.state.level - 0.6);
+    lightMeter(s.mL, s.state.levels?.[0]);
+    lightMeter(s.mR, s.state.levels?.[1]);
   }
   for (const ch of mixer.channels) {
     const t = ch.inputId && tiles.get(ch.inputId);

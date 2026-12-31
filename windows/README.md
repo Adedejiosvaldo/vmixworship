@@ -52,9 +52,11 @@ npm.cmd test       # JS unit tests
 ```
 
 The first run downloads FFmpeg and the speech model and compiles everything; later
-runs are much quicker. `npm run dev` sets the speech engine's compiler flags. If you
-run `cargo` or `npm run build` yourself, set `CMAKE_C_FLAGS_RELEASE` and
-`CMAKE_CXX_FLAGS_RELEASE` as in `.github/workflows/windows.yml` first.
+runs are much quicker. `npm run dev` finds Visual Studio's C++ tools and Clang's headers,
+and sets the speech engine's compiler flags. If you run `cargo` or `npm run build` yourself,
+use the "x64 Native Tools Command Prompt for VS 2022" and first set `CMAKE_C_FLAGS_RELEASE`
+and `CMAKE_CXX_FLAGS_RELEASE` as in `.github/workflows/windows.yml`, `LIBCLANG_PATH` to
+LLVM's `bin` folder, and `BINDGEN_EXTRA_CLANG_ARGS` as in `scripts/dev.mjs`.
 
 An installer with everything inside:
 `npx.cmd tauri build --config src-tauri/tauri.release.conf.json`
