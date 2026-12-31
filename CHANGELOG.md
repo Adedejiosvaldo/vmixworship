@@ -24,7 +24,9 @@ Test versions there are marked *Pre-release*.
 - **A live stream or web page** full screen on the projector.
 - **15 slide templates,** a large first line, and pictures in the order of service.
 - **Safer live controls:** Enter goes to Preview first, and "Projector off" says when nothing is going out.
-- Black is the default theme, with a new icon.
+- **Add Inputs** on one page, as on the Mac: it lists your cameras and stays open while you add several.
+- Every page shares one layout and one flat button style.
+- Black is the default theme, with a new icon. Sanctuary is still in Settings, but choose it again after updating.
 - The installer includes FFmpeg and the speech model, so there's nothing else to download.
 - Web pages as inputs.
 
