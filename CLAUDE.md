@@ -9,6 +9,7 @@ Two apps that should feel like one: **Mac** (`Sources/`, SwiftUI) and **Windows*
 - Same layout, names, order and keys. Colours and button style may suit each system.
 - Red = really going out. Amber = needs attention or covers the slides. The Switcher's green = Preview. On Presentation, Preview is plain, not green.
 - The pictures are the loud thing. Controls stay quiet. Bold is for headings, the main action and what is live.
+- One button style and one page frame everywhere. On Windows both live in `app.css` under "one kind of button" and "one frame for every page"; change them there, not per page.
 - Files are shared: change `docs/FORMAT.md` and both apps together.
 - Cloud of Worship is AGPL. Take ideas from it, never code, templates or artwork.
 - No copyrighted lyrics or Bible translations.

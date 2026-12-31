@@ -159,7 +159,7 @@ function channelStrip(ch) {
     showWhere();
     root.append(el('div', 'desk-tools', [
       el('div', 'pair', [
-        key(tone === 'Off' ? 'TONE' : tone.toUpperCase(), { k: `desk-tone-${ch.id}`, on: tone !== 'Off', title: 'Low cut, EQ, compressor and noise gate', press: () => act.editTone(ch) }),
+        key(tone === 'Off' ? 'Tone' : tone, { k: `desk-tone-${ch.id}`, on: tone !== 'Off', title: 'Low cut, EQ, compressor and noise gate', press: () => act.editTone(ch) }),
         more,
       ]),
       balance, where,
@@ -190,7 +190,7 @@ function channelStrip(ch) {
   root.append(peak);
 
   root.append(
-    key('LISTEN', {
+    key('Listen', {
       k: `desk-listen-${ch.id}`, on: isMain ? state.monitor : ch.solo, lit: 'lit-amber',
       title: isMain ? 'Hear Main in your headphones' : 'Hear only this in your headphones. The stream and recording don’t change.',
       press: () => {
@@ -205,7 +205,7 @@ function channelStrip(ch) {
         act.render();
       },
     }),
-    key('MUTE', {
+    key('Mute', {
       k: `desk-mute-${ch.id}`, on: state.mute, lit: 'lit-red', title: state.mute ? `Turn ${ch.name} back on` : `Mute ${ch.name}`,
       press: () => {
         state.mute = !state.mute;

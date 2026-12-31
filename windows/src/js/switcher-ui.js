@@ -10,7 +10,7 @@ import { toneName } from './tone.js';
 import { webLink } from './web-link.js';
 import { lightMeter, makeFader, makeMeter } from './fader.js';
 import { onProjector, putOnProjector, takeOff, toggleProjector } from './watch.js';
-import { BACKGROUNDS, formatDuration } from './render.js';
+import { BACKGROUNDS, drawBackground, formatDuration } from './render.js';
 import { INPUT_FILTERS, INPUT_TYPES, Input, RATES, TRANSITIONS, inputGroup } from './switcher.js';
 import { pres, settings, notice } from './store.js';
 import { ptzPanel } from './ptz-ui.js';
@@ -300,7 +300,7 @@ export function renderBusPanel() {
   panel.replaceChildren();
   const ov = Object.fromEntries(sw.overlays.map((o) => [o.id, o]));
   const left = el('div', 'grp');
-  left.append(el('span', 'legend', [icon('lowerThird'), 'OVERLAYS']));
+  left.append(el('span', 'legend', [icon('lowerThird'), 'Overlays']));
 
   const lt = el('button', `key${ov.lyrics.on ? ' lit-red' : ''}`, 'Lower Third');
   lt.title = 'Show the live slide as a lower third over the cameras';
@@ -353,7 +353,7 @@ export function renderBusPanel() {
   left.append(gfx, cap, clear);
 
   const right = el('div', 'grp');
-  right.append(el('span', 'legend', 'SLIDES'));
+  right.append(el('span', 'legend', 'Slides'));
   const mode = el('button', 'key', [el('span', null, SEND_MODES.find((m) => m.id === pres.mode)?.label || 'Projector + Stream'), icon('chevDown', 'chev')]);
   mode.title = 'Where slides go';
   mode.addEventListener('click', () => popMenu(mode, SEND_MODES.map((m) => ({
@@ -803,27 +803,199 @@ You can do both. Each input has a projector button.`,
   renderAudio();
 }
 
-// ------------------------------------------------------------------ add input
+// ------------------------------------------------------------------ add inputs
 
+/** Everything that can become an input, on one page, as on the Mac. One click adds it, and the
+    page stays open so a whole setup can be added in one go. */
 function openAddInput() {
-  const body = el('div');
   let close;
-  for (const group of ['Cameras', 'Media', 'Slides', 'Other']) {
-    const types = INPUT_TYPES.filter((t) => t.group === group);
-    body.append(el('div', 'add-sec', group));
-    const grid = el('div', 'add-grid');
-    for (const t of types) {
-      const card = el('button', 'add-card', [icon(t.icon), el('b', null, t.name), el('span', null, t.desc)]);
-      card.addEventListener('click', () => { close(null); addInputOfType(t.type); });
-      grid.append(card);
+  let status;
+  let open = true;
+  let count = 0;
+  const added = (input) => {
+    if (!input) return;
+    count++;
+    if (status) status.textContent = `Added ${input.name}${count > 1 ? ` · ${count} inputs so far` : ''}`;
+    if (open) renderCameras();
+  };
+  const add = async (desc) => {
+    const input = sw.add(new Input({ ...desc, name: freeName(desc.name || INPUT_TYPES.find((t) => t.type === desc.type).name) }));
+    renderInputs();
+    if (desc.type !== 'screen') added(input);
+    await startInput(input);
+    if (desc.type === 'screen') {
+      if (input.stream) added(input);
+      else { // the choice of screen was cancelled
+        sw.remove(input.id);
+        sw.forgetRemoved();
+        renderInputs();
+      }
     }
-    body.append(grid);
+    saveLive();
+    return input;
+  };
+
+  const section = (title, ...kids) => el('section', 'add-part', [el('h3', null, title), ...kids]);
+  const note = (text, warn) => el('p', `hint${warn ? ' warn' : ''}`, text);
+  const row = (pic, title, detail, label, action) => {
+    const b = el('button', 'btn', label);
+    b.type = 'button';
+    b.setAttribute('aria-label', `${label.replace('…', '')}: ${title}`);
+    b.addEventListener('click', action);
+    const words = el('div', 'words', [el('div', 'tt', title), ...(detail ? [el('div', 'dt', detail)] : [])]);
+    words.title = detail ? `${title}\n${detail}` : title;
+    return el('div', 'add-row', [icon(pic), words, b]);
+  };
+  const typeRow = (type, label, action, title) => {
+    const t = INPUT_TYPES.find((x) => x.type === type);
+    return row(t.icon, title || t.name, t.desc, label, action);
+  };
+  const again = (type, deviceId) => (sw.inputs.some((i) => i.type === type && i.config.deviceId === deviceId) ? 'Add Again' : 'Add');
+
+  // Cameras: the ones plugged in, and NDI ones on the network
+  const cameraList = el('div', 'add-list');
+  let cameras = null; // null while looking
+  let blocked = false;
+  const cameraName = (d) => (d.label || 'Camera').replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)/i, '');
+  const findCameras = async (ask = false) => {
+    if (ask) {
+      blocked = false;
+      try {
+        (await navigator.mediaDevices.getUserMedia({ video: true })).getTracks().forEach((t) => t.stop());
+      } catch (e) {
+        blocked = e.name === 'NotAllowedError';
+      }
+    }
+    cameras = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.kind === 'videoinput');
+    if (open) renderCameras();
+  };
+  const ndiLink = (label, which) => Object.assign(el('button', 'btn', label), { type: 'button', onclick: () => openNdiLink(which) });
+  function renderCameras() {
+    const kids = [];
+    // Their names stay hidden until Windows lets AetherCast use cameras.
+    const hidden = cameras?.length && cameras.every((d) => !d.label);
+    if (blocked) kids.push(note('AetherCast isn’t allowed to use cameras. Allow it in Windows Settings › Privacy › Camera, then click Refresh.', true));
+    else if (hidden) kids.push(row('camera', 'Cameras on this computer', 'Windows may ask if AetherCast can use them', 'Find', () => findCameras(true)));
+    else if (cameras && !cameras.length && !ndiSources.length) kids.push(note('No cameras found. Plug one in and it appears here.'));
+    if (!hidden && !blocked) {
+      for (const d of cameras || []) {
+        kids.push(row('camera', cameraName(d), '', again('camera', d.deviceId), () => add({ type: 'camera', name: cameraName(d), config: { deviceId: d.deviceId } })));
+      }
+    }
+    for (const source of ndiSources) {
+      kids.push(row('network', ndiShortName(source), `NDI · ${source}`, again('ndi', source), () => add({ type: 'ndi', name: ndiShortName(source), config: { deviceId: source } })));
+    }
+    if (!ndiAvailable()) {
+      kids.push(note(`For NDI® and NDI|HX network cameras, install NDI’s free library. ${NDI_TRADEMARK}`),
+        el('div', 'row', [ndiLink('Download from NDI', 'download'), ndiLink('ndi.video', 'website')]));
+    } else if (!ndiSources.length) {
+      kids.push(note('NDI and NDI|HX cameras on your network appear here. If one doesn’t, add its address in Settings › NDI.'));
+    }
+    // Keep the keyboard where it was when the list is drawn again.
+    const at = [...cameraList.querySelectorAll('button')].indexOf(document.activeElement);
+    cameraList.replaceChildren(...kids);
+    if (at >= 0) cameraList.querySelectorAll('button')[at]?.focus();
   }
-  sheet({
-    title: 'Add Input', message: 'Choose what to add to the switcher.', body, width: 560,
-    buttons: [{ label: 'Cancel', value: null }],
-    onOpen: (_, c) => { close = c; },
+  const refresh = Object.assign(el('button', 'btn', 'Refresh'), { type: 'button', title: 'Look again for cameras', onclick: () => findCameras(blocked) });
+  const cameraPart = el('section', 'add-part', [el('div', 'top', [el('h3', null, 'Cameras'), refresh]), cameraList]);
+
+  // A link: its page opens in a window of its own, and asks where to show it.
+  const link = Object.assign(el('input', 'tf'), { type: 'text', placeholder: 'Paste a link', ariaLabel: 'Link to a live stream or web page', spellcheck: false });
+  link.dataset.enter = 'own';
+  const go = Object.assign(el('button', 'btn', 'Add'), { type: 'button', disabled: true, ariaLabel: 'Add: live stream or web page' });
+  const bad = note('That doesn’t look like a web link. It should start with https://', true);
+  bad.hidden = true;
+  link.addEventListener('input', () => {
+    go.disabled = !webLink(link.value);
+    bad.hidden = true;
   });
+  const addLink = () => {
+    const url = webLink(link.value);
+    bad.hidden = Boolean(url) || !link.value.trim();
+    if (!url) return;
+    close(null);
+    add({ type: 'web', name: new URL(url).hostname.replace(/^www\./, ''), config: { url } });
+  };
+  link.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addLink(); } });
+  go.addEventListener('click', addLink);
+
+  const chooseVideo = async () => {
+    if (!isNative) { pickFile('video/*', async (file) => added(await addFile(file))); return; }
+    // By its place on disk, so it comes back next time.
+    const path = await invoke('pick_open', { title: 'Choose a video', filters: [{ name: 'Video', extensions: ['mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi'] }], directory: null });
+    if (!path) return;
+    const input = await add({ type: 'video', name: path.split(/[\\/]/).pop().replace(/\.[^.]+$/, ''), config: { path } });
+    if (input.el) input.el.play().catch(() => {});
+    else toast('This video can’t be played. MP4 with H.264 works everywhere.', true);
+  };
+
+  const backs = el('div', 'bg-grid');
+  const waiting = [];
+  for (const b of BACKGROUNDS) {
+    const c = Object.assign(el('canvas'), { width: 240, height: 135 });
+    const cell = Object.assign(el('button', 'bg-cell', [c, el('span', null, b.name)]), { type: 'button', title: `Add ${b.name}` });
+    cell.addEventListener('click', () => add({ type: 'background', name: b.name, config: { bg: b.id } }));
+    backs.append(cell);
+    waiting.push(() => drawBackground(c.getContext('2d'), 240, 135, b.id, 6));
+  }
+  // One at a time, with a gap: the live picture is drawn on this thread too and mustn't stutter.
+  const next = () => { if (!open) return; waiting.shift()?.(); if (waiting.length) setTimeout(next, 40); };
+  setTimeout(next, 0);
+
+  const body = el('div', 'add-cols', [
+    el('div', 'add-col', [
+      cameraPart,
+      section('Live stream or web page', el('div', 'add-link', [link, go]), bad, note('YouTube, Facebook or any page. Only show what your church has permission to use.')),
+      section('Screens', typeRow('screen', 'Choose…', () => add({ type: 'screen' }), 'Screen or app window')),
+    ]),
+    el('div', 'add-col', [
+      section('Slides, files and tools', el('div', 'add-list', [
+        typeRow('slides', 'Add', () => add({ type: 'slides' })),
+        typeRow('video', 'Choose…', chooseVideo),
+        typeRow('image', 'Choose…', () => pickFile('image/*', async (file) => added(await addFile(file)))),
+        typeRow('countdown', 'Add', () => add({ type: 'countdown' })),
+        typeRow('color', 'Add', () => add({ type: 'color', config: { color: '#000000' } })),
+        typeRow('bars', 'Add', () => add({ type: 'bars' })),
+      ])),
+      section('Motion backgrounds', backs),
+    ]),
+  ]);
+
+  renderCameras();
+  findCameras();
+  const plugged = () => findCameras();
+  navigator.mediaDevices.addEventListener('devicechange', plugged);
+  let stopNdi = () => {};
+  ndiInfo(true).then(() => {
+    if (!open) return;
+    renderCameras();
+    if (ndiAvailable()) stopNdi = watchNdiSources(renderCameras);
+  });
+  sheet({
+    title: 'Add Inputs',
+    message: sw.inputs.length ? 'Add everything you need, then click Done. What’s live now won’t change.' : 'Add everything you need, then click Done. The first one goes straight to Program.',
+    body, cls: 'add-sheet',
+    buttons: [{ label: 'Done', value: null, kind: 'prominent' }],
+    onOpen: (box, c) => {
+      close = c;
+      status = box.querySelector('footer .sp');
+      status.setAttribute('role', 'status');
+      status.textContent = 'Nothing added yet';
+    },
+  }).then(() => {
+    open = false;
+    navigator.mediaDevices.removeEventListener('devicechange', plugged);
+    stopNdi();
+  });
+}
+
+/** "Slides", then "Slides 2", so two inputs never look the same in a list. */
+function freeName(name) {
+  const base = name.slice(0, 32).trim() || 'Input';
+  let n = 1;
+  let free = base;
+  while (sw.inputs.some((i) => i.name === free)) free = `${base} ${++n}`;
+  return free;
 }
 
 function pickFile(accept, fn) {
@@ -838,111 +1010,7 @@ function pickFile(accept, fn) {
   pick.click();
 }
 
-/** Add NDI Source: the sources on the network, as on the Mac's Add Input sheet. */
-async function addNdiSource() {
-  await ndiInfo(true);
-  const list = el('div', null);
-  let close;
-  const link = (label, which, cls = 'btn') => Object.assign(el('button', cls, label), { onclick: () => openNdiLink(which) });
-  const note = (text) => el('p', 'hint', text);
-  const render = (sources) => {
-    list.replaceChildren();
-    for (const source of sources) {
-      const added = sw.inputs.some((i) => i.type === 'ndi' && i.config.deviceId === source);
-      const b = el('button', 'choice', [el('span', 'ic', icon('network')),
-        el('div', null, [el('div', 'tt', ndiShortName(source)), el('div', 'dt', added ? `NDI · ${source} · Added` : `NDI · ${source}`)])]);
-      b.addEventListener('click', async () => {
-        close(null);
-        const input = sw.add(new Input({ type: 'ndi', name: ndiShortName(source).slice(0, 32), config: { deviceId: source } }));
-        renderInputs();
-        await input.start();
-        renderAudio();
-        saveLive();
-      });
-      list.append(b);
-    }
-    if (!ndiAvailable()) {
-      list.append(note(`For NDI® and NDI|HX network cameras, install NDI’s free library. ${NDI_TRADEMARK}`),
-        el('div', 'row', [link('Download from NDI', 'download', 'btn prominent'), link('ndi.video', 'website', 'btn plain')]));
-    } else if (!sources.length) {
-      list.append(note('NDI and NDI|HX cameras on your network appear here. If one doesn’t, add its address in Settings → NDI.'));
-    }
-  };
-  render(ndiSources);
-  const stop = ndiAvailable() ? watchNdiSources(render) : () => {};
-  await sheet({ title: 'Add NDI Source', body: list, width: 460, buttons: [{ label: 'Cancel', value: null }], onOpen: (_, c) => { close = c; } });
-  stop();
-}
-
-async function addInputOfType(type) {
-  if (type === 'ndi') {
-    addNdiSource();
-    return;
-  }
-  if (type === 'camera') {
-    try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: true });
-      s.getTracks().forEach((t) => t.stop());
-    } catch {
-      toast('Camera access was blocked. Allow it in Windows Settings › Privacy › Camera.', true);
-      return;
-    }
-    const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
-    if (!devices.length) {
-      toast('No cameras found.', true);
-      return;
-    }
-    const list = el('div', null);
-    let close;
-    for (const d of devices) {
-      const label = (d.label || 'Camera').replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)/i, '');
-      const b = el('button', 'choice', [el('span', 'ic', icon('camera')), el('div', null, [el('div', 'tt', label)])]);
-      b.addEventListener('click', async () => {
-        close(null);
-        const input = sw.add(new Input({ type: 'camera', name: label.slice(0, 32), config: { deviceId: d.deviceId } }));
-        renderInputs();
-        await input.start();
-        saveLive();
-      });
-      list.append(b);
-    }
-    sheet({ title: 'Add Camera', body: list, width: 420, buttons: [{ label: 'Cancel', value: null }], onOpen: (_, c) => { close = c; } });
-    return;
-  }
-  if (type === 'web') {
-    const text = await promptSheet({ title: 'Live Stream or Web Page', message: 'Paste a link to a live stream, a YouTube video or any page. Only show what your church has permission to use.', placeholder: 'https://', ok: 'Open' });
-    if (text == null) return;
-    const url = webLink(text);
-    if (!url) { toast('That isn’t a web address.', true); return; }
-    const input = sw.add(new Input({ type: 'web', name: new URL(url).hostname.replace(/^www\./, '').slice(0, 32), config: { url } }));
-    renderInputs();
-    saveLive();
-    await startInput(input);
-    return;
-  }
-  if (type === 'video' && isNative) {
-    // By its place on disk, so it comes back next time.
-    const path = await invoke('pick_open', { title: 'Choose a video', filters: [{ name: 'Video', extensions: ['mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi'] }], directory: null });
-    if (!path) return;
-    const input = sw.add(new Input({ type: 'video', name: path.split(/[\\/]/).pop().replace(/\.[^.]+$/, '').slice(0, 40), config: { path } }));
-    renderInputs();
-    await startInput(input);
-    if (input.el) input.el.play().catch(() => {});
-    else toast('This video can’t be played. MP4 with H.264 works everywhere.', true);
-    saveLive();
-    return;
-  }
-  if (type === 'video' || type === 'image') {
-    pickFile(type === 'video' ? 'video/*' : 'image/*', (file) => addFile(file));
-    return;
-  }
-  const config = type === 'background' ? { bg: 'goldenBokeh' } : type === 'color' ? { color: '#000000' } : {};
-  const input = sw.add(new Input({ type, config }));
-  renderInputs();
-  await input.start();
-  saveLive();
-}
-
+/** Adds a picture or video. Gives back the input, or nothing if it can't be used. */
 async function addFile(file) {
   if (file.type.startsWith('video/')) {
     const input = new Input({ type: 'video' });
@@ -955,17 +1023,20 @@ async function addFile(file) {
       sw.remove(input.id);
       sw.forgetRemoved();
       toast(e.message, true);
-      return;
+      return null;
     }
     mixer.addMedia(input);
     input.el.play().catch(() => {});
+    return input;
   } else if (file.type.startsWith('image/')) {
     const src = await imageToDataUrl(file, 1920, 1080, file.type === 'image/png' ? 'image/png' : 'image/jpeg');
     const input = sw.add(new Input({ type: 'image', name: file.name.replace(/\.[^.]+$/, '').slice(0, 32), config: { src } }));
     await input.start();
     renderInputs();
     saveLive();
+    return input;
   }
+  return null;
 }
 
 function wireDrop(pane) {
@@ -1110,7 +1181,7 @@ function strip(ch) {
   const mR = makeMeter();
   meters.append(mL, mR);
   bodyEl.append(fader, meters);
-  const mute = el('button', `key${state.mute ? ' lit-red' : ''}`, 'MUTE');
+  const mute = el('button', `key${state.mute ? ' lit-red' : ''}`, 'Mute');
   mute.style.width = '100%';
   mute.dataset.k = `mute-${ch.id}`;
   mute.setAttribute('aria-label', `Mute ${ch.name}`);
@@ -1124,7 +1195,7 @@ function strip(ch) {
   root.append(nm, bodyEl, pct);
   if (!isMain) {
     const name = toneName(ch.tone);
-    const tone = el('button', `key${name !== 'Off' ? ' lit-sel' : ''}`, 'TONE');
+    const tone = el('button', `key${name !== 'Off' ? ' lit-sel' : ''}`, 'Tone');
     tone.style.width = '100%';
     tone.dataset.k = `tone-${ch.id}`;
     tone.setAttribute('aria-label', `Tone, ${ch.name}`);
