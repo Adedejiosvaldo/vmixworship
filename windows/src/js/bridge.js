@@ -132,6 +132,8 @@ async function mock(cmd, args = {}) {
     case 'video_allow':
     case 'web_open':
     case 'web_close':
+    case 'web_screen':
+    case 'web_media':
       return null;
     case 'deck_pdf':
       return args.path;

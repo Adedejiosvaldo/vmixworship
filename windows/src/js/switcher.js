@@ -16,7 +16,7 @@ export const INPUT_TYPES = [
   { type: 'camera', name: 'Camera', desc: 'USB, capture card or virtual camera', group: 'Cameras', icon: 'camera' },
   { type: 'ndi', name: 'NDI Source', desc: 'A camera or app on the network', group: 'Cameras', icon: 'network' },
   { type: 'screen', name: 'Screen', desc: 'Share a display or an app window', group: 'Other', icon: 'monitor' },
-  { type: 'web', name: 'Web Page', desc: 'YouTube or any link, from its own window', group: 'Media', icon: 'live' },
+  { type: 'web', name: 'Live Stream or Web Page', desc: 'YouTube, Facebook or any link', group: 'Media', icon: 'live' },
   { type: 'video', name: 'Video File', desc: 'MP4 or WebM, plays with sound', group: 'Media', icon: 'video' },
   { type: 'image', name: 'Picture', desc: 'A still graphic or announcement', group: 'Media', icon: 'photo' },
   { type: 'slides', name: 'Slides', desc: 'Words from the Presentation page', group: 'Slides', icon: 'slides' },

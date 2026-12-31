@@ -5,7 +5,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-use tauri::{AppHandle, Manager};
+use tauri::{webview::PageLoadEvent, AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow};
 
 const NO_PICTURE: &str = "That file has no video AetherCast can use as a stinger.";
 
@@ -83,12 +83,98 @@ pub async fn web_open(app: AppHandle, id: String, url: String, title: String) ->
         let _ = w.set_focus();
         return w.navigate(url).map_err(|e| e.to_string());
     }
-    tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::External(url))
+    web_window(&app, &label, url, title).map(|_| ())
+}
+
+/// The page's window. web-page.js fills it with the page's video while it's on the projector.
+/// It has no way to call AetherCast; asking for this address is how it says "take me off".
+fn web_window(app: &AppHandle, label: &str, url: tauri::Url, title: String) -> Result<WebviewWindow, String> {
+    let handle = app.clone();
+    tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::External(url))
         .title(title)
         .inner_size(1280.0, 720.0)
+        .background_color(tauri::window::Color(0, 0, 0, 255))
+        .initialization_script(include_str!("web-page.js"))
+        .on_navigation(move |url| {
+            let off = url.host_str() == Some("aethercast.invalid");
+            if off {
+                let _ = handle.emit_to("main", "web-screen-off", ());
+            }
+            !off
+        })
+        .on_page_load(|w, load| {
+            // The page moved on (the next video) while it was on the projector.
+            if load.event() == PageLoadEvent::Finished && w.is_fullscreen().unwrap_or(false) {
+                let _ = w.eval("window.__aethercast?.full(true)");
+            }
+        })
         .build()
-        .map(|_| ())
         .map_err(|e| e.to_string())
+}
+
+/// Puts a page full screen on `monitor` (or on the only screen), or takes it off again.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn web_screen(app: AppHandle, id: String, url: String, title: String, monitor: Option<usize>, on: bool, play: bool) -> Result<(), String> {
+    let label = web_label(&id)?;
+    let main = app.get_webview_window("main");
+    if !on {
+        let Some(w) = app.get_webview_window(&label) else { return Ok(()) };
+        let _ = w.eval(format!("window.__aethercast?.full(false); window.__aethercast?.mute(false, true); window.__aethercast?.play({play})"));
+        let _ = w.set_always_on_top(false);
+        let _ = w.set_fullscreen(false);
+        let _ = w.set_decorations(true);
+        let _ = w.set_size(tauri::LogicalSize::new(1280.0, 720.0));
+        // Back beside the controls, and behind them. Not minimised: the switcher may be using its picture.
+        if let Some(main) = main {
+            if let Ok(at) = main.outer_position() {
+                let _ = w.set_position(PhysicalPosition::new(at.x + 60, at.y + 60));
+            }
+            let _ = main.set_focus();
+        }
+        return Ok(());
+    }
+    let w = match app.get_webview_window(&label) {
+        Some(w) => w,
+        None => {
+            let url: tauri::Url = url.parse().map_err(|_| "That isn't a web address.".to_string())?;
+            if !matches!(url.scheme(), "http" | "https") {
+                return Err("Use a link that starts with https://".into());
+            }
+            web_window(&app, &label, url, title)?
+        }
+    };
+    let screens = app.available_monitors().map_err(|e| e.to_string())?;
+    let _ = w.unminimize();
+    let _ = w.set_fullscreen(false);
+    if let Some(m) = monitor.and_then(|i| screens.get(i)) {
+        let _ = w.set_position(PhysicalPosition::new(m.position().x, m.position().y));
+    }
+    let _ = w.set_decorations(false);
+    w.set_fullscreen(true).map_err(|e| e.to_string())?;
+    let _ = w.set_always_on_top(true); // over the slides
+    let _ = w.show();
+    let _ = w.eval(format!("window.__aethercast?.full(true); window.__aethercast?.play({play})"));
+    // With its own screen, the keyboard stays with the controls. Without, Esc has to reach the page.
+    match (monitor, main) {
+        (Some(_), Some(main)) => drop(main.set_focus()),
+        _ => drop(w.set_focus()),
+    }
+    Ok(())
+}
+
+/// Play, pause and sound for a page on the projector.
+#[tauri::command]
+pub fn web_media(app: AppHandle, id: String, action: String) -> Result<(), String> {
+    let call = match action.as_str() {
+        "play" => "play(true)",
+        "pause" => "play(false)",
+        "mute" => "mute(true)",
+        "unmute" => "mute(false)",
+        _ => return Err("unknown action".into()),
+    };
+    let w = app.get_webview_window(&web_label(&id)?).ok_or("That page is closed.")?;
+    w.eval(format!("window.__aethercast?.{call}")).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

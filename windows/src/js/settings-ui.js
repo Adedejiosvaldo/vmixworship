@@ -144,6 +144,9 @@ const BUILD = {
       ['Ctrl+Shift+B', 'Fade to black'],
       ['Ctrl+Shift+C', 'Hide slide text'],
       ['Ctrl+K', 'Blackout'],
+      ['Ctrl+Shift+P', 'Live stream full screen on the projector, or off again. Esc also works when it covers this screen'],
+      ['Ctrl+Shift+Space', 'Pause or play that stream'],
+      ['Ctrl+1 – 4, Ctrl+5', 'Switcher, Presentation, Stage, Settings, Audio'],
       ['Ctrl+Z', 'Undo remove'],
       ['Ctrl+Shift+L / Ctrl+Shift+R', 'Start or stop streaming / recording'],
     ];
@@ -173,7 +176,7 @@ const BUILD = {
   async audio() {
     const { mixer } = ctx;
     const devices = (await navigator.mediaDevices?.enumerateDevices?.().catch(() => []) || []).filter((d) => d.kind === 'audioinput');
-    const add = button('Add Microphone…', () => { document.querySelector('[data-tab=switcher]').click(); document.querySelector('#audioPane .sec-head .key')?.click(); });
+    const add = button('Add Microphone…', () => { document.querySelector('[data-tab=audio]').click(); document.querySelector('.desk-bar .btn')?.click(); });
     const vol = el('input');
     vol.type = 'range';
     vol.min = '0';

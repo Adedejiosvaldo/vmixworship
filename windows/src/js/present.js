@@ -23,6 +23,8 @@ import { Input } from './switcher.js';
 import {
   holdFocus, confirmSheet, el, icon, popMenu, promptSheet, segmented, sheet, splitter, toast,
 } from './ui.js';
+import { onProjector, takeOff, togglePlay, toggleRoomSound, watchState } from './watch.js';
+import { TEMPLATES, entryFrom } from './templates.js';
 import { pauseTimer, resetTimer, setStageMessage, startTimer } from './stage-ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,7 +35,7 @@ export const SEND_MODES = [
   { id: 'stream', label: 'Stream Only' },
 ];
 
-let projectorOpen = () => false;
+let projectorOpen = () => false; // the projector window, under any live stream
 let streamState = () => '';
 let sending = () => false; // Program is going out: stream, recording or NDI
 let openProjector = () => {};
@@ -239,6 +241,7 @@ function selectSlide(item, index) {
   if (item.kind === 'song' && !same(live?.item, item) && settings.songUse !== false) {
     recordSongUse({ title: item.title, author: item.subtitle, ccli: item.ccli });
   }
+  if (pres.mode !== 'stream') takeOff(); // the last thing sent to the projector is what shows
   live = { item, index };
   playByItself();
   const look = lookFor(item);
@@ -267,7 +270,7 @@ function playByItself() {
   if (!(seconds > 0) || live.item.slides.length < 2) return;
   playTimer = setTimeout(() => {
     // Showing a slide lifts Blackout, Hide Text and the logo, which only the operator may do.
-    if (slideForwarder || pres.black || pres.clear || pres.logoOn) playByItself();
+    if (slideForwarder || pres.black || pres.clear || pres.logoOn || onProjector()) playByItself();
     else selectSlide(live.item, (live.index + 1) % live.item.slides.length);
   }, seconds * 1000);
 }
@@ -341,6 +344,7 @@ export function toggleClear(force) {
 
 export function toggleBlack(force) {
   pres.black = force ?? !pres.black;
+  if (pres.black) takeOff();
   pushPres();
   renderPresentation();
   notify('pres');
@@ -348,6 +352,7 @@ export function toggleBlack(force) {
 
 export function toggleLogo(force) {
   pres.logoOn = force ?? !pres.logoOn;
+  if (pres.logoOn) takeOff();
   pushPres();
   renderPresentation();
   notify('pres');
@@ -489,6 +494,8 @@ function build(page) {
 
 /** Where the live slide really is. Never says "on the projector" when nobody can see it. */
 function projectorState() {
+  const page = onProjector();
+  if (page) return { on: false, page, label: `${page.name} on the projector` };
   if (pres.mode === 'stream') return { on: false, label: 'Stream only' };
   if (!projectorOpen()) return { on: false, off: true, label: 'Projector off' };
   return { on: true, label: 'On the projector' };
@@ -510,7 +517,20 @@ function renderBar() {
   } else if (pres.slide && slideForwarder) {
     now.append(el('span', 'ttl', pres.itemTitle || 'Following'), el('span', 'sub', pres.slide.label || ''));
   } else if (projector.on) now.append(el('span', 'none', 'Nothing on the projector'));
-  if (projector.off) {
+  if (projector.page) {
+    const { paused, muted } = watchState();
+    const button = (label, title, fn, cls = 'btn') => {
+      const b = el('button', cls, label);
+      b.title = title;
+      b.addEventListener('click', fn);
+      return b;
+    };
+    now.classList.add('on');
+    now.append(el('span', 'none', projector.label),
+      button(paused ? 'Play' : 'Pause', 'Pause or play the stream (Ctrl+Shift+Space)', togglePlay),
+      button(muted ? 'Unmute' : 'Mute', 'The stream’s sound in the room', toggleRoomSound, `btn${muted ? ' covers' : ''}`),
+      button('Take Off', 'Back to the slides (Ctrl+Shift+P)', takeOff));
+  } else if (projector.off) {
     const turnOn = el('button', 'btn warn', [icon('warn'), projector.label]);
     turnOn.title = 'Nobody can see the slides on the projector. Click to open it.';
     turnOn.addEventListener('click', () => openProjector());
@@ -617,6 +637,7 @@ function addMenuItems() {
     { label: 'Song…', action: () => showDock('songs', true) },
     { label: 'Scripture…', action: () => showDock('bible', true) },
     { label: 'New Slides…', action: () => editEntry(null, 'text') },
+    { label: 'From a Template…', action: addFromTemplate },
     { label: 'Sermon Deck', sub: sermonMenu() },
     { label: 'Video…', action: addVideo },
     { label: 'Countdown', sub: countdownMenu() },
@@ -653,6 +674,65 @@ async function addDeck() {
   }
 }
 
+/** Ready-made slides. The chosen one goes into the service and opens for its words to be changed. */
+async function addFromTemplate() {
+  let chosen = TEMPLATES[0];
+  const grid = el('div', 'templates');
+  const waiting = [];
+  const cards = TEMPLATES.map((t) => {
+    const c = Object.assign(el('canvas'), { width: 480, height: 270 });
+    const item = itemFromSchedule({ id: t.id, ...entryFrom(t) });
+    waiting.push(() => drawSlide(c.getContext('2d'), 480, 270, item.slides[0], { ...lookFor(item), t: 40 }));
+    const b = el('button', 'template', [c, el('span', null, t.name)]);
+    b.setAttribute('aria-pressed', String(t === chosen));
+    b.addEventListener('click', () => {
+      chosen = t;
+      cards.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    });
+    b.addEventListener('dblclick', () => grid.closest('.sheet')?.querySelector('footer .prominent')?.click());
+    return b;
+  });
+  grid.append(...cards);
+  // One at a time, with a gap: the live picture is drawn on this thread too and mustn't stutter.
+  const next = () => { waiting.shift()?.(); if (waiting.length) setTimeout(next, 40); };
+  setTimeout(next, 0);
+  const template = await sheet({
+    title: 'Templates', message: 'Pick one, then change the words. You can change its background and font too.',
+    body: grid, cls: 'template-sheet',
+    buttons: [{ label: 'Cancel', value: null }, { label: 'Add to Service', value: () => chosen, kind: 'prominent' }],
+  });
+  if (template) editEntry(addToSchedule(entryFrom(template)));
+}
+
+/** A small picture of an item's first slide, drawn once for each look and words. */
+const pictures = new Map();
+function itemPicture(item) {
+  const c = Object.assign(el('canvas', 'pic'), { width: 128, height: 72 });
+  c.setAttribute('aria-hidden', 'true');
+  if (!item?.slides.length) return c;
+  const look = lookFor(item);
+  const slide = item.slides[0];
+  // The words would be too small to read. A clock and an imported page are worth seeing.
+  const shown = slide.media || slide.video || item.kind === 'countdown' ? { ...slide, text: '', footer: '' } : null;
+  const draw = () => drawSlide(c.getContext('2d'), 128, 72, shown, { ...look, t: 40, showText: Boolean(shown) });
+  const loads = slide.media || slide.video || look.bg?.image || look.bg?.video;
+  if (loads) { // comes from disk, so it may not be ready the first time
+    draw();
+    for (const wait of [300, 1500]) setTimeout(() => { if (c.isConnected) draw(); }, wait);
+    return c;
+  }
+  const k = JSON.stringify([look, slide.countdown, slide.countdownTo]);
+  let done = pictures.get(k);
+  if (!done) {
+    draw();
+    done = Object.assign(el('canvas'), { width: 128, height: 72 });
+    done.getContext('2d').drawImage(c, 0, 0);
+    if (pictures.size > 200) pictures.clear();
+    pictures.set(k, done);
+  } else c.getContext('2d').drawImage(done, 0, 0);
+  return c;
+}
+
 function renderSchedule() {
   const col = $('schedCol');
   if (!col) return;
@@ -671,6 +751,7 @@ function renderSchedule() {
       ['music', 'Song', 'Lyrics from your library', () => showDock('songs', true)],
       ['book', 'Scripture', 'A reading, verse by verse', () => showDock('bible', true)],
       ['slides', 'Slides', 'Announcements and words', () => editEntry(null, 'text')],
+      ['palette', 'Template', 'Welcome, giving, prayer…', addFromTemplate],
       ['sermon', 'Sermon deck', 'From PDF or PowerPoint, or write it', (b) => popMenu(b, sermonMenu())],
       ['video', 'Video', 'A clip from a file', addVideo],
       ['timer', 'Countdown', 'Before the service starts', (b) => popMenu(b, countdownMenu())],
@@ -693,10 +774,11 @@ function renderSchedule() {
     const kind = KIND[entryKind(entry)] || KIND.text;
     const row = el('div', `sched-row${isLive ? (out ? ' live' : ' held') : isCued ? ' cued' : ''}`);
     row.dataset.k = `s-${entry.id}`;
-    const meta = el('div', 'm', [icon(kind.glyph), `${kind.name} · ${item?.slides.length ?? 0} slide${item?.slides.length === 1 ? '' : 's'}`]);
-    row.append(el('span', 'n', String(idx + 1)), el('div', 'bd', [el('div', 't', entryTitle(entry)), meta]));
-    if (isLive) row.append(el('span', 'flag', out ? 'Live' : 'Selected'));
-    else if (isCued) row.append(el('span', 'flag', 'Preview'));
+    const meta = el('div', 'm', [icon(kind.glyph), `${item?.slides.length ?? 0} slide${item?.slides.length === 1 ? '' : 's'}`]);
+    meta.title = kind.name;
+    if (isLive) meta.append(el('span', 'flag', out ? 'Live' : 'Selected'));
+    else if (isCued) meta.append(el('span', 'flag', 'Preview'));
+    row.append(el('span', 'n', String(idx + 1)), itemPicture(item), el('div', 'bd', [el('div', 't', entryTitle(entry)), meta]));
     row.addEventListener('click', () => item && cue(item, 0));
     row.addEventListener('dblclick', () => {
       if (!item) return;
@@ -1149,12 +1231,12 @@ async function follow(passage) {
 }
 
 async function goLive(passage, mine, heard, onScreen) {
-  if (settings.listenMode !== 'live' || !mayGoLive(passage)) return;
+  if (settings.listenMode !== 'live' || onProjector() || !mayGoLive(passage)) return;
   const opened = Date.now();
   const code = translation;
   const [{ verses }] = await Promise.all([readChapter(code, passage.book, passage.chapter), pause(SETTLE)]);
   // Anything the operator did meanwhile stands.
-  if (mine !== ticket || !following() || settings.listenMode !== 'live' || Date.now() - heard > TOO_LATE
+  if (mine !== ticket || !following() || settings.listenMode !== 'live' || onProjector() || Date.now() - heard > TOO_LATE
     || lastTyped > opened || lastChose > opened || code !== translation || live?.item !== onScreen
     || pres.black || pres.clear || pres.logoOn) return;
   const range = passage.end ? verses.filter((v) => v.verse >= passage.start && v.verse <= passage.end) : verses;
@@ -1724,7 +1806,6 @@ function buildPanes() {
   phead.id = 'prevHead';
   const pproj = el('div', 'proj cued');
   pproj.id = 'prevProj';
-  pproj.style.cssText = 'width:55%;align-self:center;margin:12px auto';
   const c2 = el('canvas');
   c2.width = 640;
   c2.height = 360;
@@ -1766,7 +1847,7 @@ function renderPanes() {
 
   const phead = $('prevHead');
   phead.replaceChildren();
-  phead.append(el('span', 'gl green', icon('eye')), el('span', 'ti', 'Preview'), el('span', 'st', cued ? cued.item.title : ''), el('span', 'sp'));
+  phead.append(el('span', 'gl prev', icon('eye')), el('span', 'ti', 'Preview'), el('span', 'st', cued ? cued.item.title : ''), el('span', 'sp'));
   if (cued) {
     const isLive = live && same(live.item, cued.item) && live.index === cued.index;
     phead.append(el('span', 'note', isLive ? (projector.on ? 'On screen now' : projector.label) : ''));
@@ -1959,7 +2040,7 @@ async function editEntry(entry, newKind) {
 function timingControls(draft, changed) {
   const box = el('div', 'fmtbar');
   const number = (value, min, max, set) => {
-    const n = Object.assign(el('input', 'tf num'), { type: 'number', min, max, value });
+    const n = Object.assign(el('input', 'tf num'), { type: 'number', min, max, value, ariaLabel: draft.type === 'countdown' ? 'Minutes' : 'Seconds each' });
     n.addEventListener('change', () => { set(Math.max(min, Math.min(max, Math.round(Number(n.value)) || min))); draw(); });
     return n;
   };
@@ -2121,6 +2202,13 @@ function itemEditor(opts) {
       '-',
       { label: 'Picture…', action: () => pickImages(async ([f]) => { look.bg = { image: await imageToDataUrl(f, 1920, 1080) }; renderLook(); refresh(); }) },
     ]));
+    const looks = el('button', 'btn', ['Template Look', icon('chevDown', 'chev')]);
+    looks.title = 'Use a template’s background and font. Your words stay.';
+    looks.addEventListener('click', () => popMenu(looks, TEMPLATES.map((t) => ({
+      label: t.name,
+      // Verses and lyrics are read as a whole, so they never get a large first line.
+      action: () => { const { bg, style } = entryFrom(t); if (opts.kindKey !== 'other') delete style.lead; Object.assign(look, { bg, style }); renderLook(); refresh(); },
+    }))));
     const setStyle = (patch) => { look.style = { ...st, ...patch }; renderLook(); refresh(); };
     const font = fontSelect(st.font, (v) => setStyle({ font: v }));
     const minus = el('button', 'key', 'A−');
@@ -2130,13 +2218,16 @@ function itemEditor(opts) {
     const bold = el('button', `key${st.bold ? ' lit-sel' : ''}`, 'B');
     bold.style.fontWeight = '800';
     bold.addEventListener('click', () => setStyle({ bold: !st.bold }));
+    const first = el('button', `key${st.lead ? ' lit-sel' : ''}`, 'Big First Line');
+    first.setAttribute('aria-pressed', String(Boolean(st.lead)));
+    first.addEventListener('click', () => setStyle({ lead: !st.lead }));
     const align = segmented([{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centre' }, { value: 'right', label: 'Right' }], st.align, (v) => setStyle({ align: v }));
     const vert = segmented([{ value: 'top', label: 'Top' }, { value: 'middle', label: 'Middle' }, { value: 'bottom', label: 'Bottom' }], st.vertical, (v) => setStyle({ vertical: v }));
     const reset = el('button', 'btn plain', 'Use Theme Words');
     reset.disabled = look.style === undefined;
     reset.addEventListener('click', () => { look.style = undefined; renderLook(); refresh(); });
     const artRow = look.bg?.art ? artControls(look.bg, (a) => { look.bg = a; renderLook(); refresh(); }) : null;
-    lookBox.append(el('div', 'row', [bgBtn]), ...(artRow ? [artRow] : []), el('div', 'fmtbar', [font, minus, el('span', 'hint', `${Math.round(st.scale * 100)}%`), plus, bold]), el('div', 'fmtbar', [align, vert]), el('div', 'row', [reset]));
+    lookBox.append(el('div', 'row', [bgBtn, looks]), ...(artRow ? [artRow] : []), el('div', 'fmtbar', [font, minus, el('span', 'hint', `${Math.round(st.scale * 100)}%`), plus, bold, ...(opts.kindKey === 'other' ? [first] : [])]), el('div', 'fmtbar', [align, vert]), el('div', 'row', [reset]));
   };
 
   let timer;

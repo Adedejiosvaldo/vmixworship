@@ -8,6 +8,8 @@ import { chooseStinger, loadStinger } from './stinger.js';
 import { listening, onListening, toggleCaptions } from './listen.js';
 import { toneName } from './tone.js';
 import { webLink } from './web-link.js';
+import { lightMeter, makeFader, makeMeter } from './fader.js';
+import { onProjector, putOnProjector, takeOff, toggleProjector } from './watch.js';
 import { BACKGROUNDS, formatDuration } from './render.js';
 import { INPUT_FILTERS, INPUT_TYPES, Input, RATES, TRANSITIONS, inputGroup } from './switcher.js';
 import { pres, settings, notice } from './store.js';
@@ -27,6 +29,7 @@ const strips = new Map(); // channel id | 'main' -> { … }
 let pvwCtx;
 let pgmCtx;
 let dragging = null; // T-bar drag state
+let renderDesk = () => {}; // the Audio page shows the same channels
 
 export function saveLive() {
   saveData('live', {
@@ -565,6 +568,14 @@ function tile(input, index) {
     });
     keys.append(mute);
   }
+  let screen = null;
+  if (input.type === 'web') {
+    screen = el('button', 'key icon', icon('monitor'));
+    screen.title = 'Full screen on the projector, or off again (Ctrl+Shift+P)';
+    screen.setAttribute('aria-label', `${input.name} on the projector`);
+    screen.addEventListener('click', () => toggleProjector(input));
+    keys.append(screen);
+  }
   const gear = el('button', 'key icon', icon('gear'));
   gear.title = 'Input settings';
   gear.addEventListener('click', () => inputSettings(input));
@@ -589,7 +600,7 @@ function tile(input, index) {
     sw.onChange('inputs');
     saveLive();
   });
-  tiles.set(input.id, { root, canvas: c, nb, tally, level, cut, play, mute, pipKey });
+  tiles.set(input.id, { root, canvas: c, nb, tally, level, cut, play, mute, pipKey, screen });
   return root;
 }
 
@@ -599,6 +610,7 @@ function contextMenu(input, at) {
     { label: 'Go Live Now', action: () => sw.cut(input.id), disabled: input.id === sw.pgm },
     { label: 'Put in Preview', action: () => sw.setPreview(input.id), disabled: input.id === sw.pvw },
     { label: 'Picture in Picture', checked: pip.inputId === input.id && pip.on, action: () => { pip.inputId = input.id; sw.toggleOverlay('pip', !(pip.on && pip.inputId === input.id)); saveLive(); } },
+    ...(input.type === 'web' ? [{ label: 'Full Screen on Projector', hint: 'Ctrl+Shift+P', checked: onProjector()?.id === input.id, action: () => toggleProjector(input) }] : []),
     '-',
     { label: 'Input Settings…', action: () => inputSettings(input) },
     '-',
@@ -616,6 +628,7 @@ async function removeInput(input) {
     if (!ok) return;
     if (input.id === sw.pgm && sw.pvw && sw.pvw !== input.id) sw.cut();
   }
+  if (onProjector()?.id === input.id) await takeOff();
   mixer.channels.filter((c) => c.inputId === input.id).forEach((c) => { c.parked = true; });
   sw.remove(input.id);
   notice(`Removed ${input.name} — Ctrl+Z to undo`, 8000);
@@ -746,7 +759,7 @@ async function inputSettings(input) {
   if (v === 'reconnect') await startInput(input);
 }
 
-const webTitle = (input) => `AetherCast Web: ${input.name}`;
+export const webTitle = (input) => `AetherCast Web: ${input.name}`;
 let heard; // resolves on the first click: sound can't start before one
 const firstClick = new Promise((resolve) => { heard = resolve; });
 
@@ -761,11 +774,21 @@ async function startInput(input) {
     }
     // A press here is also what lets this window ask for the page's picture.
     const go = await sheet({
-      title: 'Bring the page in',
-      message: `The page is open in its own window. Get it ready there (sign in, skip ads, make the video full size), then choose Continue and pick “${webTitle(input)}” from the list.\n\nKeep that window open and don’t minimise it.`,
-      cls: 'alert-sheet', buttons: [{ label: 'Later', value: false }, { label: 'Continue', value: true, kind: 'prominent' }],
+      title: 'Where should it show?',
+      message: `The page is open in its own window. Get it ready there: sign in, skip ads and start the video.
+
+Put on Projector fills the room's screen, with sound from this computer.
+
+Use in Switcher brings it in for the stream and recording. Pick “${webTitle(input)}” from the list, and keep its window open and not minimised.
+
+You can do both. Each input has a projector button.`,
+      cls: 'alert-sheet', buttons: [{ label: 'Later', value: false, left: true }, { label: 'Use in Switcher', value: true }, { label: 'Put on Projector', value: 'projector', kind: 'prominent' }],
     });
-    if (!go) { input.status = 'Input Settings › Reconnect'; return; }
+    if (go !== true) {
+      input.status = 'Not in the Switcher yet';
+      if (go === 'projector') await putOnProjector(input);
+      return;
+    }
   }
   await input.start();
   if (input.type === 'web' && input.stream && !mixer.addStream(input)) {
@@ -887,7 +910,7 @@ async function addInputOfType(type) {
     return;
   }
   if (type === 'web') {
-    const text = await promptSheet({ title: 'Web Page', message: 'Paste a link to a YouTube video, a live stream or any page. Only show what your church has permission to stream.', placeholder: 'https://', ok: 'Open' });
+    const text = await promptSheet({ title: 'Live Stream or Web Page', message: 'Paste a link to a live stream, a YouTube video or any page. Only show what your church has permission to use.', placeholder: 'https://', ok: 'Open' });
     if (text == null) return;
     const url = webLink(text);
     if (!url) { toast('That isn’t a web address.', true); return; }
@@ -985,6 +1008,8 @@ export function renderTally() {
     t.tally.className = `tally${onPgm ? ' pgm' : onPvw ? ' prv' : ''}`;
     t.cut.disabled = onPgm;
     t.pipKey.classList.toggle('lit-red', pip.on && pip.inputId === id);
+    t.screen?.classList.toggle('lit-red', onProjector()?.id === id);
+    t.screen?.setAttribute('aria-pressed', String(onProjector()?.id === id));
   }
   syncTransition();
   syncPvwTransport();
@@ -1025,6 +1050,7 @@ function syncPvwTransport() {
 // ------------------------------------------------------------------ audio
 
 export function renderAudio() {
+  renderDesk();
   const box = $('audioStrips');
   if (!box) return;
   holdFocus(box);
@@ -1039,7 +1065,7 @@ export function renderAudio() {
   problem.onclick = async () => {
     for (const c of broken) {
       mixer.remove(c.id);
-      await mixer.addMic({ deviceId: c.deviceId, name: c.name, vol: c.vol, mute: c.mute, afv: c.afv, tone: c.tone, id: c.id });
+      await mixer.addMic({ deviceId: c.deviceId, name: c.name, vol: c.vol, mute: c.mute, afv: c.afv, tone: c.tone, balance: c.balance, id: c.id });
     }
     saveLive();
   };
@@ -1070,14 +1096,20 @@ function strip(ch) {
     });
   }
   const bodyEl = el('div', 'body');
-  const fader = el('div', 'fader', [el('div', 'groove'), el('div', 'unity'), el('div', 'cap', el('i'))]);
+  const pct = el('div', 'pct');
+  const { node: fader, place: placeFader } = makeFader({
+    id: ch.id, name: ch.name, state,
+    onStart: () => mixer.ensure(),
+    onSet: () => { if (isMain) mixer.applyMaster(); showPct(); },
+    onDone: saveLive,
+  });
+  const showPct = () => { pct.textContent = `${Math.round(state.vol * 100)}%`; };
+  const place = () => { placeFader(); showPct(); };
   const meters = el('div', 'meters');
-  const mL = el('div', 'meter v');
-  const mR = el('div', 'meter v');
-  for (let i = 0; i < 24; i++) { mL.append(el('i')); mR.append(el('i')); }
+  const mL = makeMeter();
+  const mR = makeMeter();
   meters.append(mL, mR);
   bodyEl.append(fader, meters);
-  const pct = el('div', 'pct');
   const mute = el('button', `key${state.mute ? ' lit-red' : ''}`, 'MUTE');
   mute.style.width = '100%';
   mute.dataset.k = `mute-${ch.id}`;
@@ -1102,76 +1134,16 @@ function strip(ch) {
   }
   root.append(mute);
 
-  const MAX = 1.25;
-  fader.tabIndex = 0;
-  fader.dataset.k = `fader-${ch.id}`;
-  fader.setAttribute('role', 'slider');
-  fader.setAttribute('aria-orientation', 'vertical');
-  fader.setAttribute('aria-label', `${ch.name} level`);
-  fader.setAttribute('aria-valuemin', '0');
-  fader.setAttribute('aria-valuemax', '125');
-  fader.title = 'Drag, or use the up and down arrow keys (Shift for bigger steps). Double-click for 100%.';
-  const place = () => {
-    const h = fader.clientHeight - 18;
-    fader.querySelector('.cap').style.top = `${(1 - state.vol / MAX) * h}px`;
-    fader.querySelector('.unity').style.top = `${(1 - 1 / MAX) * h + 9}px`;
-    pct.textContent = `${Math.round(state.vol * 100)}%`;
-    fader.setAttribute('aria-valuenow', String(Math.round(state.vol * 100)));
-    fader.setAttribute('aria-valuetext', pct.textContent);
-  };
-  const set = (v) => {
-    state.vol = Math.max(0, Math.min(MAX, Math.round(v * 100) / 100));
-    if (isMain) mixer.applyMaster();
-    place();
-  };
-  fader.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    mixer.ensure();
-    fader.setPointerCapture(e.pointerId);
-    const r = fader.getBoundingClientRect();
-    const toV = (y) => (1 - (y - r.top - 9) / (r.height - 18)) * MAX;
-    const onCap = e.target.closest('.cap');
-    const startV = state.vol;
-    const startY = e.clientY;
-    if (!onCap) set(toV(e.clientY));
-    const move = (ev) => (onCap ? set(startV - ((ev.clientY - startY) / (r.height - 18)) * MAX) : set(toV(ev.clientY)));
-    const up = () => {
-      fader.removeEventListener('pointermove', move);
-      fader.removeEventListener('pointerup', up);
-      saveLive();
-    };
-    fader.addEventListener('pointermove', move);
-    fader.addEventListener('pointerup', up);
-  });
-  fader.addEventListener('dblclick', () => { set(1); saveLive(); });
-  // Up and Down only: Left, Right and Page Up/Down stay with the slides, for the preacher's clicker.
-  fader.addEventListener('keydown', (e) => {
-    if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.ctrlKey || e.altKey) return;
-    e.preventDefault();
-    mixer.ensure();
-    set(state.vol + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 0.05 : 0.01));
-    saveLive();
-  });
-  fader.addEventListener('wheel', (e) => { e.preventDefault(); set(state.vol - Math.sign(e.deltaY) * 0.02); }, { passive: false });
   requestAnimationFrame(place);
   strips.set(ch.id, { mL, mR, state, place });
   return root;
 }
 
-async function editTone(ch) {
+export async function editTone(ch) {
   mixer.ensure();
   await toneSheet(ch, mixer);
   renderAudio();
   saveLive();
-}
-
-function lightMeter(meter, db) {
-  const n = Number.isFinite(db) ? Math.round(Math.max(0, Math.min(24, ((db + 60) / 60) * 24))) : 0;
-  const cells = meter.children;
-  for (let i = 0; i < 24; i++) {
-    const cls = i < n ? (i >= 22 ? 'r' : i >= 17 ? 'a' : 'g') : '';
-    if (cells[i].className !== cls) cells[i].className = cls;
-  }
 }
 
 export function drawMeters() {
@@ -1189,7 +1161,7 @@ function syncAudioShown() {
   $('audioPane').hidden = !view.audio;
 }
 
-async function addMicFlow() {
+export async function addMicFlow() {
   mixer.ensure();
   try {
     const s = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -1265,6 +1237,7 @@ export function syncPgmStatus(res) {
 
 export async function initSwitcherUi(opts) {
   ({ sw, mixer, outputs } = opts);
+  renderDesk = opts.renderDesk || renderDesk;
   const saved = opts.saved;
   build($('page-switcher'));
   if (saved?.view) Object.assign(view, saved.view);

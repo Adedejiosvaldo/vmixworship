@@ -628,6 +628,8 @@ pub fn run() {
             clips::video_allow,
             clips::web_open,
             clips::web_close,
+            clips::web_screen,
+            clips::web_media,
             system::font_families,
             system::update_latest,
             system::update_open,

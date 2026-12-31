@@ -32,10 +32,50 @@ export class Mixer {
     this.masterGain.connect(this.out);
     this.masterMeter = this.stereoMeter(this.out);
     this.out.connect(this.dest);
-    this.out.connect(this.monitorGain).connect(ctx.destination);
-    this.buf = new Float32Array(1024);
+    // What the operator hears: Main, or only the channels being listened to. Never part of the stream.
+    this.phones = ctx.createGain();
+    this.out.connect(this.monitorGain).connect(this.phones);
+    this.phones.connect(ctx.destination);
+    if (this.phonesId) this.setPhones(this.phonesId);
+    this.buf = new Float32Array(2048);
     this.applyMaster();
     return ctx;
+  }
+
+  /** Which output "Listen" plays on ('' is the usual one). False when it can't be used. */
+  async setPhones(deviceId) {
+    this.phonesId = deviceId || '';
+    if (!this.ctx) return true; // ensure() comes back here
+    const usual = () => {
+      this.phonesId = '';
+      this.phonesEl?.pause();
+      this.phones.disconnect();
+      this.phones.connect(this.ctx.destination);
+      this.applyMaster();
+    };
+    if (!deviceId) {
+      usual();
+      return true;
+    }
+    try {
+      this.phonesOut ??= this.ctx.createMediaStreamDestination();
+      this.phonesEl ??= Object.assign(new Audio(), { srcObject: this.phonesOut.stream });
+      await this.phonesEl.setSinkId(deviceId);
+      if (this.phonesId !== deviceId) return true; // another was chosen meanwhile
+      this.phones.disconnect();
+      this.phones.connect(this.phonesOut);
+      await this.phonesEl.play();
+      this.applyMaster();
+      return true;
+    } catch (e) {
+      console.warn('headphones', e);
+      usual();
+      return false;
+    }
+  }
+
+  applyBalance(ch) {
+    ch.pan?.pan.setTargetAtTime(ch.balance || 0, this.ctx.currentTime, 0.02);
   }
 
   /** Audio track(s) for recording / streaming. */
@@ -48,11 +88,20 @@ export class Mixer {
     const ctx = this.ctx;
     ch.src = sourceNode;
     ch.entry = ctx.createGain();
+    ch.pre = ctx.createGain(); // after the tone, before the fader: what "Listen" hears
     ch.gain = ctx.createGain();
+    ch.pre.connect(ch.gain);
+    ch.ear = ctx.createGain();
+    ch.ear.gain.value = 0;
+    ch.pre.connect(ch.ear).connect(this.phones);
+    // Always stereo in, so a mono microphone keeps its level in the centre.
+    ch.pan = new StereoPannerNode(ctx, { channelCount: 2, channelCountMode: 'explicit', pan: ch.balance || 0 });
+    ch.gain.connect(ch.pan);
     sourceNode.connect(ch.entry);
     this.applyTone(ch);
-    ch.meter = this.stereoMeter(ch.gain);
-    ch.gain.connect(this.masterGain);
+    ch.meter = this.stereoMeter(ch.pan);
+    ch.pan.connect(this.masterGain);
+    this.applyMaster();
   }
 
   /** Puts a channel's tone settings to work. The old ones play on until the new are ready. */
@@ -61,10 +110,10 @@ export class Mixer {
     const job = (ch.toneJob = {});
     let next;
     try {
-      next = await buildTone(this.ctx, ch.entry, ch.gain, ch.tone);
+      next = await buildTone(this.ctx, ch.entry, ch.pre, ch.tone);
     } catch (e) {
       console.warn('tone', e);
-      next = await buildTone(this.ctx, ch.entry, ch.gain, TONE_OFF);
+      next = await buildTone(this.ctx, ch.entry, ch.pre, TONE_OFF);
     }
     if (ch.toneJob !== job) return;
     ch.toneNodes?.disconnect();
@@ -83,13 +132,13 @@ export class Mixer {
   }
 
   soundOf(ch) {
-    const { vol, mute, afv, tone } = ch;
-    return { vol, mute, afv, ...(tone && toneName(tone) !== 'Off' && { tone }) };
+    const { vol, mute, afv, tone, balance } = ch;
+    return { vol, mute, afv, ...(balance && { balance }), ...(tone && toneName(tone) !== 'Off' && { tone }) };
   }
 
-  async addMic({ deviceId, name, vol = 1, mute = false, afv = false, tone, id } = {}) {
+  async addMic({ deviceId, name, vol = 1, mute = false, afv = false, tone, balance = 0, id } = {}) {
     this.ensure();
-    const ch = { id: id || uid(), kind: 'mic', name: name || 'Microphone', deviceId, vol, mute, afv, tone, inputId: null, level: -Infinity, peak: -Infinity };
+    const ch = { id: id || uid(), kind: 'mic', name: name || 'Microphone', deviceId, vol, mute, afv, tone, balance, inputId: null, level: -Infinity, peak: -Infinity };
     try {
       const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
       if (deviceId) audio.deviceId = { exact: deviceId };
@@ -144,7 +193,7 @@ export class Mixer {
     const ch = { id: uid(), kind: 'media', name, inputId: null, vol: 1, mute: false, afv: false, level: -Infinity, peak: -Infinity, slideVideo: true };
     this.wire(ch, this.ctx.createMediaElementSource(el));
     ch.room = this.ctx.createGain();
-    ch.gain.connect(ch.room).connect(this.ctx.destination);
+    ch.pan.connect(ch.room).connect(this.ctx.destination);
     this.channels.push(ch);
     this.applyMaster();
     this.onChange();
@@ -207,7 +256,7 @@ export class Mixer {
     if (ch.inputId) this.remembered.set(ch.inputId, this.soundOf(ch));
     ch.toneJob = null;
     ch.stream?.getTracks().forEach((t) => t.stop());
-    try { ch.toneNodes?.disconnect(); ch.src?.disconnect(); ch.gain?.disconnect(); ch.node?.disconnect(); } catch { /* already gone */ }
+    try { ch.toneNodes?.disconnect(); ch.src?.disconnect(); ch.pre?.disconnect(); ch.ear?.disconnect(); ch.gain?.disconnect(); ch.pan?.disconnect(); ch.node?.disconnect(); } catch { /* already gone */ }
     if (ch.node) ch.node.port.close();
     this.channels = this.channels.filter((c) => c !== ch);
     this.onChange();
@@ -222,8 +271,14 @@ export class Mixer {
     const t = this.ctx.currentTime;
     this.masterGain.gain.setTargetAtTime(this.master.mute ? 0 : this.master.vol, t, 0.02);
     this.out.delayTime.setTargetAtTime(Math.min(500, Math.max(0, this.master.delay || 0)) / 1000, t, 0.02);
-    this.monitorGain.gain.setTargetAtTime(this.master.monitor ? 1 : 0, t, 0.02);
-    for (const ch of this.channels) ch.room?.gain.setTargetAtTime(this.master.monitor ? 0 : 1, t, 0.02);
+    const solo = this.channels.some((c) => c.solo);
+    this.monitorGain.gain.setTargetAtTime(this.master.monitor && !solo ? 1 : 0, t, 0.02);
+    // The room only hears slide videos through Main when "Listen" plays in the room too.
+    const doubled = this.master.monitor && !solo && !this.phonesId;
+    for (const ch of this.channels) {
+      ch.ear?.gain.setTargetAtTime(ch.solo ? 1 : 0, t, 0.02);
+      ch.room?.gain.setTargetAtTime(doubled ? 0 : 1, t, 0.02);
+    }
   }
 
   /** Called every frame with the inputs currently on air (program + incoming transition). */
@@ -236,10 +291,12 @@ export class Mixer {
       ch.gain.gain.setTargetAtTime(ch.mute || !live ? 0 : ch.vol, t, 0.05);
       ch.levels = ch.meter.map((a) => this.measure(a));
       ch.level = Math.max(...ch.levels);
+      ch.top = Math.max(ch.top ?? -Infinity, ch.level);
       ch.peak = Math.max(ch.level, (ch.peak ?? -Infinity) - 0.6);
     }
     this.master.levels = this.masterMeter.map((a) => this.measure(a));
     this.master.level = Math.max(...this.master.levels);
+    this.master.top = Math.max(this.master.top ?? -Infinity, this.master.level);
     this.master.peak = Math.max(this.master.level, this.master.peak - 0.6);
   }
 
@@ -252,7 +309,7 @@ export class Mixer {
     node.connect(both).connect(split);
     return [0, 1].map((side) => {
       const a = this.ctx.createAnalyser();
-      a.fftSize = 1024;
+      a.fftSize = 2048; // longer than a frame at 25 fps, so no peak slips through
       split.connect(a, side);
       return a;
     });
