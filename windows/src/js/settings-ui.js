@@ -41,8 +41,16 @@ function group(title, rows, footnote) {
   return g;
 }
 
+let rowId = 0;
 function row(label, detail, control) {
-  return el('div', 'srow', [el('div', 'lbl', [el('b', null, label), detail ? el('span', null, detail) : null]), control]);
+  // The words name the control, and clicking them works it.
+  const one = control instanceof Element && control.matches('input, select');
+  if (one && !control.id) control.id = `set-row-${++rowId}`;
+  if (control instanceof Element && !one) {
+    if (control.matches('.seg')) { control.setAttribute('role', 'group'); control.setAttribute('aria-label', label); }
+    for (const f of control.querySelectorAll('input, select')) if (!f.labels?.length && !f.getAttribute('aria-label')) f.setAttribute('aria-label', label);
+  }
+  return el('div', 'srow', [Object.assign(el(one ? 'label' : 'div', 'lbl', [el('b', null, label), detail ? el('span', null, detail) : null]), one && { htmlFor: control.id }), control]);
 }
 
 function sw(checked, onChange) {
@@ -126,15 +134,19 @@ const BUILD = {
   async general() {
     const version = await appVersion();
     const keys = [
-      ['Space', 'Cut Preview to Program'],
+      ['Space', 'Cut Preview to Program (Switcher)'],
       ['1 – 9', 'Input to Preview (Switcher)'],
-      ['Enter', 'Go live (Presentation)'],
-      ['← →', 'Previous / next slide'],
-      ['Esc', 'Clear overlays. In Presentation, return to camera'],
+      ['Enter', 'Go live (Presentation). In a list or the Bible box: Preview first, then live'],
+      ['↑ ↓', 'Move through verses, songs, slides and the order of service. On an audio fader, change the level'],
+      ['← →', 'Previous / next slide, except in Settings. Page Up / Page Down work on every page'],
+      ['Esc', 'Clear overlays (Switcher and Presentation). In Presentation, return to camera'],
       ['Ctrl+F', 'Run the transition (Auto)'],
       ['Ctrl+Shift+B', 'Fade to black'],
       ['Ctrl+Shift+C', 'Hide slide text'],
       ['Ctrl+K', 'Blackout'],
+      ['Ctrl+Shift+P', 'Live stream full screen on the projector, or off again. Esc also works when it covers this screen'],
+      ['Ctrl+Shift+Space', 'Pause or play that stream'],
+      ['Ctrl+1 – 4, Ctrl+5', 'Switcher, Presentation, Stage, Settings, Audio'],
       ['Ctrl+Z', 'Undo remove'],
       ['Ctrl+Shift+L / Ctrl+Shift+R', 'Start or stop streaming / recording'],
     ];
@@ -143,7 +155,7 @@ const BUILD = {
     return [
       group('Appearance', [
         row('Theme', null,
-          segmented([{ value: 'sanctuary', label: 'Sanctuary' }, { value: 'dark', label: 'Black' }, { value: 'light', label: 'Light' }], appearance.theme, (v) => setAppearance({ theme: v }))),
+          segmented([{ value: 'dark', label: 'Black' }, { value: 'sanctuary', label: 'Sanctuary' }, { value: 'light', label: 'Light' }], appearance.theme, (v) => setAppearance({ theme: v }))),
         row('Text size', null,
           segmented([{ value: 'standard', label: 'Standard' }, { value: 'large', label: 'Large' }, { value: 'extraLarge', label: 'Extra Large' }], appearance.size, (v) => setAppearance({ size: v }))),
       ], 'Doesn’t affect outputs.'),
@@ -164,7 +176,7 @@ const BUILD = {
   async audio() {
     const { mixer } = ctx;
     const devices = (await navigator.mediaDevices?.enumerateDevices?.().catch(() => []) || []).filter((d) => d.kind === 'audioinput');
-    const add = button('Add Microphone…', () => { document.querySelector('[data-tab=switcher]').click(); document.querySelector('#audioPane .sec-head .key')?.click(); });
+    const add = button('Add Microphone…', () => { document.querySelector('[data-tab=audio]').click(); document.querySelector('.desk-bar .btn')?.click(); });
     const vol = el('input');
     vol.type = 'range';
     vol.min = '0';

@@ -68,6 +68,7 @@ export function normalizeStyle(s) {
   if (typeof s.font === 'string') out.font = s.font === 'Segoe UI Variable Display' && s.weight ? '' : s.font;
   if (Number.isFinite(Number(s.scale))) out.scale = Math.min(2.5, Math.max(0.5, Number(s.scale)));
   if (typeof s.bold === 'boolean') out.bold = s.bold;
+  if (s.lead) out.lead = true; // the first line large, the rest small under it
   else if (s.weight != null) out.bold = Number(s.weight) >= 600;
   if (['left', 'center', 'right'].includes(s.align)) out.align = s.align;
   if (['top', 'middle', 'bottom'].includes(s.vertical)) out.vertical = s.vertical;
@@ -627,8 +628,35 @@ export function drawSlideText(ctx, w, h, slide, style = DEFAULT_STYLE, alpha = 1
     top = Math.max(top, h * 0.62);
   }
 
-  // Body: bold, white, soft shadow.
-  if (body) {
+  // A headline with small words under it (templates).
+  const lines = String(body || '').split('\n').filter((l) => l.trim());
+  const lead = st.lead && !second && !countdown;
+  if (body && lead) {
+    const areaTop = Math.max(top, h * 0.07);
+    const areaBottom = Math.min(bottom, h * 0.93);
+    const area = Math.max(10, areaBottom - areaTop);
+    const rest = lines.slice(1).join('\n');
+    const headFont = (s) => `${st.bold ? 700 : 400} ${s}px ${stack}`;
+    const restFont = (s) => `400 ${s}px ${stack}`;
+    const big = h * 0.145 * st.scale;
+    const little = h * 0.075 * st.scale; // near the size of a verse, to be read from the back
+    const head = fitText(ctx, lines[0] || '', boxW, area * (rest ? 0.6 : 1), headFont, big, big * 0.4);
+    const gap = rest ? h * 0.03 : 0;
+    const under = rest ? fitText(ctx, rest, boxW, area - head.lines.length * head.lineH - gap, restFont, little, little * 0.5, h * 0.008) : { lines: [], lineH: 0 };
+    const total = head.lines.length * head.lineH + gap + under.lines.length * under.lineH;
+    let y = position === 'top' ? areaTop : position === 'bottom' ? areaBottom - total : areaTop + (area - total) / 2;
+    ctx.shadowColor = 'rgba(0,0,0,0.9)';
+    ctx.shadowBlur = h * 0.024;
+    ctx.shadowOffsetY = h * 0.004;
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff';
+    ctx.font = headFont(head.size);
+    for (const line of head.lines) { ctx.fillText(line, x, y + head.lineH / 2); y += head.lineH; }
+    y += gap;
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.font = restFont(under.size || little);
+    for (const line of under.lines) { ctx.fillText(line, x, y + under.lineH / 2); y += under.lineH; }
+  } else if (body) { // Body: bold, white, soft shadow.
     const padTop = position === 'top' && !slide.header ? h * 0.07 : 0;
     const padBottom = position === 'bottom' && !slide.footer ? h * 0.07 : 0;
     const areaTop = top + padTop;

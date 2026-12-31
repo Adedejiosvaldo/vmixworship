@@ -24,7 +24,7 @@ const P = {
   plus: '<path d="M8 3v10M3 8h10"/>',
   plusCircle: '<circle cx="8" cy="8" r="6"/><path d="M8 5.2v5.6M5.2 8h5.6"/>',
   x: '<path d="M4 4l8 8M12 4l-8 8"/>',
-  gear: '<circle cx="8" cy="8" r="2.2"/><path d="M8 1.6v2M8 12.4v2M1.6 8h2M12.4 8h2M3.5 3.5l1.4 1.4M11.1 11.1l1.4 1.4M3.5 12.5l1.4-1.4M11.1 4.9l1.4-1.4"/>',
+  gear: '<path d="M12.8 6.7L14.8 6.8L14.8 9.2L12.8 9.3L12.3 10.5L13.7 12.0L12.0 13.7L10.5 12.3L9.3 12.8L9.2 14.8L6.8 14.8L6.7 12.8L5.5 12.3L4.0 13.7L2.3 12.0L3.7 10.5L3.2 9.3L1.2 9.2L1.2 6.8L3.2 6.7L3.7 5.5L2.3 4.0L4.0 2.3L5.5 3.7L6.7 3.2L6.8 1.2L9.2 1.2L9.3 3.2L10.5 3.7L12.0 2.3L13.7 4.0L12.3 5.5zM8 5.7a2.3 2.3 0 100 4.6 2.3 2.3 0 000-4.6z" fill="currentColor" fill-rule="evenodd" stroke="none"/>',
   pip: '<rect x="1.8" y="3" width="12.4" height="10" rx="1.5"/><rect x="8.3" y="7.6" width="4.4" height="3.6" rx=".6" fill="currentColor" stroke="none"/>',
   speaker: '<path d="M2.5 6h2.5l3.5-3v10l-3.5-3H2.5z"/><path d="M11 5.5a3.5 3.5 0 010 5M12.8 3.6a6 6 0 010 8.8"/>',
   speakerOff: '<path d="M2.5 6h2.5l3.5-3v10l-3.5-3H2.5z"/><path d="M11 6l3.5 4M14.5 6L11 10"/>',
@@ -80,10 +80,12 @@ export function icon(name, cls = '') {
 // ------------------------------------------------------------------ menus
 
 export function closeMenus(level = 0) {
-  document.querySelectorAll('.pop-menu').forEach((m) => {
+  [...document.querySelectorAll('.pop-menu')].reverse().forEach((m) => {
     if (Number(m.dataset.level || 0) < level) return;
     m._off?.();
+    const inside = m.contains(document.activeElement);
     m.remove();
+    if (inside) m._from?.focus({ preventScroll: true });
   });
 }
 
@@ -92,8 +94,13 @@ export function closeMenus(level = 0) {
  * items: [{ label, action, disabled?, hint?, checked?, danger?, sub: items } | '-' | { heading }]
  */
 export function popMenu(anchor, items, level = 0) {
+  // Opened from the keyboard? Then the keyboard goes into the menu, and back again when it closes.
+  // (A mouse click lets go of its button first, see app.js.)
+  const focused = document.activeElement;
+  const byKey = anchor instanceof Element ? focused === anchor : focused?.matches('[data-k]:focus-visible');
   closeMenus(level);
   const menu = el('div', 'pop-menu');
+  if (byKey) menu._from = focused;
   menu.dataset.level = String(level);
   menu.setAttribute('role', 'menu');
   const r = anchor instanceof Element ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y };
@@ -128,6 +135,17 @@ export function popMenu(anchor, items, level = 0) {
     }
     menu.append(b);
   }
+  menu.addEventListener('keydown', (e) => {
+    const all = [...menu.querySelectorAll('.pm-item:not(:disabled)')];
+    const at = all.indexOf(document.activeElement);
+    const to = { ArrowDown: all[(at + 1) % all.length], ArrowUp: all.at(at < 1 ? -1 : at - 1), Home: all[0], End: all.at(-1) }[e.key];
+    if (to) to.focus();
+    else if (e.key === 'ArrowRight' && all[at]?.classList.contains('sub')) all[at].click();
+    else if (e.key === 'ArrowLeft' && level > 0) closeMenus(level);
+    else if (e.key === 'Tab') closeMenus();
+    else return;
+    e.preventDefault();
+  });
   document.body.append(menu);
   const mr = menu.getBoundingClientRect();
   let left = level > 0 ? r.right + 2 : r.left;
@@ -155,7 +173,24 @@ export function popMenu(anchor, items, level = 0) {
       removeEventListener('keydown', onKey, true);
     };
   }
+  if (byKey) menu.querySelector('.pm-item:not(:disabled)')?.focus();
   return menu;
+}
+
+/**
+ * Call just before redrawing `box`: the control being used from the keyboard gets the focus back.
+ * Only when it can be recognised for certain, so the next key never lands on a different button.
+ */
+export function holdFocus(box) {
+  const was = document.activeElement;
+  if (!box?.contains(was) || !was.matches('button, [tabindex]')) return;
+  const nameOf = (e) => e.dataset.k || e.id || e.textContent.trim() || e.title;
+  const name = nameOf(was);
+  queueMicrotask(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const found = [...box.querySelectorAll('button, [tabindex]')].filter((e) => nameOf(e) === name);
+    if (name && found.length === 1) found[0].focus({ preventScroll: true });
+  });
 }
 
 // ------------------------------------------------------------------ sheets
@@ -172,6 +207,10 @@ export function sheet({ title, message, body, buttons = [{ label: 'OK', value: '
   return new Promise((resolve) => {
     const back = el('div', 'sheet-back');
     const box = el('div', `sheet ${cls}`);
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    if (title) box.setAttribute('aria-label', title);
+    const from = document.activeElement;
     if (width) box.style.width = `${width}px`;
     if (title || message) {
       const head = el('header');
@@ -190,6 +229,7 @@ export function sheet({ title, message, body, buttons = [{ label: 'OK', value: '
       openSheets--;
       removeEventListener('keydown', onKey, true);
       back.remove();
+      if (from?.isConnected && from !== document.body) from.focus({ preventScroll: true });
       resolve(value);
     };
     const mk = (b) => {

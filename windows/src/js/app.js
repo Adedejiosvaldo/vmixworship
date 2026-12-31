@@ -19,11 +19,13 @@ import { startUpdateChecks } from './updates.js';
 import { interrupted, makeNoter, monitorFor, summary } from './recovery.js';
 import { initStage, restoreTimer, tickStageUi } from './stage-ui.js';
 import {
-  drawMeters, drawSwitcher, forgetUndo, initSwitcherUi, renderAudio, renderBusPanel, renderInputs, renderTally, saveLive, syncPgmStatus, undoRemoval,
+  addMicFlow, drawMeters, drawSwitcher, editTone, webTitle, forgetUndo, initSwitcherUi, renderAudio, renderBusPanel, renderInputs, renderTally, saveLive, syncPgmStatus, undoRemoval,
 } from './switcher-ui.js';
 import { currentSection, initSettingsUi, show as showSettings, tickSettings } from './settings-ui.js';
 import { exportLibraryFile, fileName, importLibraryFile, isEdited, markSaved, openServiceFile, recentServices, saveServiceFile } from './files.js';
 import { initLink } from './link.js';
+import { drawDesk, initAudioUi, renderDesk, showDesk } from './audio-ui.js';
+import { initWatch, onProjector, toggleLast, togglePlay } from './watch.js';
 import { initLinkUi } from './link-ui.js';
 import { initSync, libraryFolder, syncNow } from './sync.js';
 import { notice, onUpdate, pres, pushPres, saveSettings, settings } from './store.js';
@@ -60,6 +62,7 @@ function showTab(name) {
   for (const v of document.querySelectorAll('[data-page]')) v.hidden = v.dataset.page !== name;
   if (name === 'switcher') renderTally();
   if (name === 'presentation') renderPresentation();
+  if (name === 'audio') showDesk();
   if (name === 'settings') showSettings(currentSection());
 }
 
@@ -119,6 +122,7 @@ function loop() {
   mixer.update(onAir);
   if (frame % 2 === 0) {
     if (page === 'switcher') drawMeters();
+    if (page === 'audio') drawDesk();
     if (page === 'settings') tickSettings(mixer.master.level);
   }
   const bus = `${sw.pgm}|${sw.pvw}|${sw.active ? (sw.active.manual ? 'm' : 'a') : ''}|${sw.ftb.on}`;
@@ -165,13 +169,13 @@ const outputMonitors = {}; // kind -> name of the monitor it's on, or null for a
 
 const listMonitors = () => (isNative ? invoke('list_monitors').catch(() => []) : Promise.resolve([]));
 
-async function toggleOutput(kind) {
+async function toggleOutput(kind, onMonitor) {
   if (openOutputs.has(kind)) {
     await invoke('close_output', { kind }).catch(() => {});
     openOutputs.delete(kind);
   } else {
     const key = kind === 'foh' ? 'fohMonitor' : 'stageMonitor';
-    const monitor = settings[key] === '' || settings[key] == null ? null : Number(settings[key]);
+    const monitor = onMonitor ?? (settings[key] === '' || settings[key] == null ? null : Number(settings[key]));
     try {
       outputMonitors[kind] = monitor == null ? null : (await listMonitors()).find((m) => m.index === monitor)?.name ?? null;
       if (isNative) await invoke('open_output', { kind, monitor });
@@ -189,7 +193,7 @@ function syncScreensKey() {
   const b = $('btnScreens');
   b.classList.remove('lit-red', 'lit-amber');
   let label = 'Screens';
-  if (openOutputs.has('foh')) {
+  if (openOutputs.has('foh') || onProjector()) {
     label = 'Projecting';
     b.classList.add('lit-red');
   } else if (openOutputs.has('stage')) {
@@ -197,6 +201,7 @@ function syncScreensKey() {
     b.classList.add('lit-red');
   }
   $('screensLbl').textContent = label;
+  renderPresentation(); // it says whether the projector is on
 }
 
 function screensMenu() {
@@ -262,6 +267,7 @@ async function toggleStreaming(skipConfirm = false) {
   }
 }
 
+let lastAir = '';
 function syncAirButtons() {
   const s = $('btnStream');
   const state = outputs.streamState || (streamBusy ? 'connecting' : '');
@@ -269,6 +275,11 @@ function syncAirButtons() {
   s.classList.toggle('lit-amber', Boolean(state) && state !== 'live');
   s.textContent = { live: `On Air ${formatDuration(Date.now() - outputs.live.startedAt)}`, reconnecting: 'Reconnecting…', connecting: 'Connecting…' }[state] || 'Stream';
   s.title = outputs.live.running ? outputs.destinations.map((d) => `${d.name}: ${streamStateText(outputs.states.get(d.id))}`).join('\n') : '';
+  const air = `${outputs.streamState || ''}|${outputs.rec.running}|${ndiOut.on}`;
+  if (air !== lastAir) {
+    lastAir = air;
+    renderPresentation(); // red there means it's going out
+  }
   const r = $('btnRecord');
   r.classList.toggle('lit-red', outputs.rec.running);
   r.textContent = outputs.rec.running ? `Rec ${formatDuration(Date.now() - outputs.rec.startedAt)}` : 'Record';
@@ -370,12 +381,16 @@ function onKey(e) {
   if (ctrl && e.shiftKey && k === 'r') { e.preventDefault(); toggleRecording(); return; }
   if (ctrl && e.shiftKey && k === 'l') { e.preventDefault(); toggleStreaming(); return; }
   if (e.key === 'F5' || (ctrl && k === 'r')) { e.preventDefault(); return; } // a reload would drop the live show
-  if (ctrl && !e.shiftKey && /^[1-4]$/.test(e.key)) {
+  if (ctrl && !e.shiftKey && /^[1-5]$/.test(e.key)) {
     e.preventDefault();
-    showTab(['switcher', 'presentation', 'stage', 'settings'][Number(e.key) - 1]);
+    showTab(['switcher', 'presentation', 'stage', 'settings', 'audio'][Number(e.key) - 1]);
     return;
   }
+  if (ctrl && e.shiftKey && k === 'p') { e.preventDefault(); if (!e.repeat) toggleLast(); return; }
+  if (ctrl && e.shiftKey && e.code === 'Space') { e.preventDefault(); if (!e.repeat) togglePlay(); return; }
   if (typing) return;
+  // A focused control keeps its own keys: Space flips a switch, it doesn't cut the show.
+  if (e.target.closest('input') && !ctrl && e.key !== 'Escape') return;
 
   if (ctrl && !e.shiftKey && k === 'z') {
     // Undo a removal; leave the key alone when there is nothing to undo.
@@ -389,13 +404,15 @@ function onKey(e) {
   if (ctrl && !e.shiftKey && k === 'k') { e.preventDefault(); toggleBlack(); return; }
   if (ctrl || e.altKey) return;
 
-  if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+  // Page Up / Page Down come from the preacher's clicker, so they work on every page.
+  const arrows = page !== 'settings';
+  if (e.key === 'PageDown' || (arrows && e.key === 'ArrowRight')) {
     e.preventDefault();
     nextSlide();
-  } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+  } else if (e.key === 'PageUp' || (arrows && e.key === 'ArrowLeft')) {
     e.preventDefault();
     prevSlide();
-  } else if (e.key === ' ') {
+  } else if (e.key === ' ' && page === 'switcher') {
     if (e.target.closest('button')) return;
     e.preventDefault();
     sw.cut();
@@ -404,6 +421,7 @@ function onKey(e) {
     takeCued();
   } else if (e.key === 'Escape') {
     closeMenus();
+    if (page !== 'switcher' && page !== 'presentation') return;
     if (page === 'presentation' && isStreamShowingPresentation()) backToCamera();
     sw.clearOverlays();
     saveLive();
@@ -532,8 +550,17 @@ async function start() {
     if (settings.ndiAddresses) setNdiAddresses(settings.ndiAddresses);
     if (settings.ndiSend) ndiOut.start(settings.ndiName || 'AetherCast-PGM', settings.fps, mixer).catch((e) => toast(`NDI: ${e}`, true));
   }
-  await initSwitcherUi({ sw, mixer, outputs, saved: await loadData('live', null) });
-  await initPresent({ sw });
+  initWatch({
+    sw,
+    titleOf: webTitle,
+    projector: () => (settings.fohMonitor === '' || settings.fohMonitor == null ? null : Number(settings.fohMonitor)),
+    openProjector: async (monitor) => { if (!openOutputs.has('foh')) await toggleOutput('foh', monitor); },
+    lift: () => { pres.black = false; pres.logoOn = false; pushPres(); },
+    changed: () => { syncScreensKey(); renderTally(); renderBusPanel(); },
+  });
+  await initSwitcherUi({ sw, mixer, outputs, renderDesk, saved: await loadData('live', null) });
+  await initPresent({ sw, projectorOpen: () => openOutputs.has('foh'), streamState: () => outputs.streamState, sending: () => outputs.streamState === 'live' || outputs.rec.running || ndiOut.on, openProjector: () => toggleOutput('foh') });
+  initAudioUi({ mixer, act: { save: saveLive, render: renderAudio, addSource: addMicFlow, editTone } });
   initStage({ openStageWindow: () => toggleOutput('stage') });
   initSettingsUi({ sw, mixer, outputs, applyResolution, openOutput: toggleOutput, openOutputs, ticker, graphicsInfo });
   const linkStatus = await initLink({
@@ -550,6 +577,12 @@ async function start() {
   $('btnStream').addEventListener('click', () => toggleStreaming());
   $('btnRecord').addEventListener('click', toggleRecording);
   addEventListener('keydown', onKey);
+  // A clicked button lets go of the keyboard. Otherwise Space presses it again (FTB!) instead of cutting.
+  // Before the click does its work, as that can redraw the button. Pressing one from the keyboard has no detail.
+  addEventListener('click', (e) => {
+    if (!e.detail || sheetOpen() || !e.target.closest?.('button, input[type="range"], input[type="checkbox"]')) return;
+    if (document.activeElement?.matches('button, input[type="range"], input[type="checkbox"]')) document.activeElement.blur();
+  }, true);
   document.addEventListener('open-settings', (e) => { showTab('settings'); showSettings(e.detail); });
   if (isNative) addEventListener('contextmenu', (e) => { if (!e.target.closest('input, textarea')) e.preventDefault(); });
 

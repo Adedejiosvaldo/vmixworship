@@ -1,0 +1,41 @@
+---
+import { Image } from 'astro:assets';
+import app from '../assets/app-windows.jpg';
+import templates from '../assets/app-windows-templates.jpg';
+import { windowsNew } from '../content';
+---
+<section class="block" id="windows">
+  <div class="wrap intro">
+    <h2>The church PC can run Sunday too.</h2>
+    <p class="lede">AetherCast for Windows has the same desk in the same places. Every item in the service shows its own picture, so the next one is easy to find.</p>
+  </div>
+  <div class="wrap">
+    <Image
+      class="shot" src={app} widths={[720, 1280, 1920, 2640]} sizes="(min-width: 1465px) 1320px, 92vw" quality={84}
+      alt="AetherCast on Windows: a Welcome slide on the projector, Amazing Grace in Preview, and an order of service with a small picture beside each item"
+    />
+    <div class="more">
+      <Image
+        class="shot" src={templates} widths={[720, 1280, 1880]} sizes="(min-width: 901px) 56vw, 92vw" quality={84}
+        alt="Slide templates for welcome, sermon titles, giving, prayer, communion, baptism, birthdays and more"
+      />
+      <dl>
+        {windowsNew.map((f) => <div><dt>{f.title}</dt><dd>{f.body}</dd></div>)}
+      </dl>
+    </div>
+    <p class="note">These three are in the Windows app.</p>
+  </div>
+</section>
+
+<style>
+  h2 { max-width: 12em; }
+  .intro { margin-bottom: 52px; }
+  .wrap > :global(.shot) { width: 100%; }
+  .more { margin-top: clamp(40px, 5vw, 72px); display: grid; grid-template-columns: minmax(0, 58fr) minmax(0, 42fr); gap: clamp(32px, 4.5vw, 72px); align-items: center; }
+  .more :global(.shot) { width: 100%; }
+  dl { display: grid; gap: 32px; }
+  dt { font-size: clamp(22px, 1.9vw, 28px); font-weight: 580; line-height: 1.2; letter-spacing: -.018em; text-wrap: balance; }
+  dd { margin-top: 8px; color: var(--ink-2); text-wrap: pretty; }
+  .note { margin-top: 24px; font-size: 16px; color: var(--ink-2); }
+  @media (max-width: 900px) { .more { grid-template-columns: minmax(0, 1fr); } }
+</style>
