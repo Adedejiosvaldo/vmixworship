@@ -18,7 +18,7 @@ Vercel builds every push: `main` is the live site, other branches get a preview.
 | --- | --- |
 | `src/content.ts` | Lists, FAQ and **download links**; headings are in the components |
 | `src/components/` | One component per section |
-| `src/assets/` | Pictures drawn by the Mac app |
+| `src/assets/` | Pictures drawn by the Mac app, and two of the Windows app |
 | `src/scripts/pickers.ts` | Hero backgrounds, and one slide on three screens |
 | `src/scripts/motion.ts` | Parallax, off for visitors who ask for reduced motion |
 
@@ -35,10 +35,13 @@ to show "Coming soon" instead. The songs bundled with both apps are public-domai
 
 ## Pictures
 
-Every picture comes from the app, with public-domain words only. From the
+Every picture comes from the apps, with public-domain words only. From the
 repository root, after the app changes. Slides use the site's font, so run
 `npm install` in `website` first:
 
 ```bash
 WEBSITE_PICTURES="$PWD/website/src/assets" swift test --filter testWebsitePictures
 ```
+
+`app-windows.jpg` and `app-windows-templates.jpg` are screenshots of the Windows app at twice
+the size (1320 x 860). Take them again when its Presentation page or templates change.

@@ -52,6 +52,13 @@ export const details: { title: string; body: string; art: string }[] = [
   { title: 'Bring the camera you’ve got.', art: 'mendedGold', body: 'Plug in a webcam, or connect a camera with a capture card. NDI cameras can join too, once you install NDI’s free library.' },
 ];
 
+/** Checked against the Windows app. Move these to `details` once the Mac has them too (CLAUDE.md). */
+export const windowsNew = [
+  { title: 'Start from a finished slide.', body: 'Choose from 15 templates, from welcome and giving to communion and birthdays. Then type your own words.' },
+  { title: 'Bring a live stream into the room.', body: 'Paste a link, and it fills the projector with picture and sound. Your next slide takes its place.' },
+  { title: 'Mix the sound on its own page.', body: 'Give each microphone a full-size fader for the stream and recording, and listen to just one in your headphones.' },
+];
+
 export const platforms = [
   {
     id: 'mac' as const, name: 'Mac', needs: 'macOS 14 or later, with an Apple silicon chip (M1 or newer)',
@@ -59,12 +66,13 @@ export const platforms = [
   },
   {
     id: 'windows' as const, name: 'Windows', needs: 'Windows 10 or 11',
-    body: 'Lyrics, scripture, cameras, the stage, recording and streaming, with the signature themes too. One installer has everything, so there’s nothing else to download.',
+    body: 'Lyrics, scripture, cameras, the stage, recording and streaming, with the signature themes, slide templates and an audio mixer page. One installer has everything, so there’s nothing else to download.',
   },
 ];
 
 export const faqs = [
   ['Do we need internet during the service?', 'You need it to stream, play web videos or search for songs online. Your saved songs, all 11 Bible translations, recording, the projector and the stage display work without it.'],
+  ['Can we show another live stream to the room?', 'Yes, in the Windows app. Paste a link to the stream and put it on the projector. You need internet for it, and permission to show it.'],
   ['Will our presentation clicker work?', 'On Mac, it works if the clicker sends the left and right arrow keys. On Windows, clickers that send Page Up and Page Down work too.'],
   ['What do we need for two screens?', 'You need a computer that can connect two more displays: one for the projector and one for the stage. If you only need the projector, one extra display is enough.'],
   ['Which Bible translations are included?', 'KJV, ASV, WEB, BSB, NHEB, BBE, YLT, Darby, Webster, Douay-Rheims and the 1599 Geneva Bible. NIV, ESV, NKJV and NLT need a licence from their publishers, so they aren’t included.'],
