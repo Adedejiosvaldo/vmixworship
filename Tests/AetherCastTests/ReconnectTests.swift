@@ -48,21 +48,18 @@ struct ReconnectTests {
 
     @Test("An unplugged camera says so and offers Reconnect")
     func unplugged() async throws {
-        let state = AppState.shared
+        // Its own hub: other tests change the shared one's inputs while this waits.
+        let hub = LiveSourceHub()
         let input = VideoInput(channelIndex: 1, name: "Pulpit", type: .camera, deviceID: "not-a-real-camera")
-        state.inputs = [input, VideoInput(channelIndex: 2, name: "Slides", type: .presentation)]
-        state.programInputIndex = 2
-        state.previewInputIndex = 1
-        defer { state.inputs = [] }
-        let hub = LiveSourceHub.shared
         try #require(hub.source(for: input)).update(frame())
         #expect(hub.problem(for: input) != "Camera unplugged")
         try await Task.sleep(for: .seconds(4))
         if hub.cameraAccess != .denied && hub.cameraAccess != .restricted {
             #expect(hub.problem(for: input) == "Camera unplugged")
         }
-        state.activeStudioTab = StudioTab.switcher.rawValue
-        try renderSnapshot("camera-unplugged") { MainStudioView(appState: state) }
+        hub.syncCaptures(inputs: [])
+        #expect(hub.source(for: input)?.currentImage() == nil) // removed, so nothing is held
+        hub.syncCaptures(inputs: [])
     }
 
     @Test("A web page is opened once per input, and closed with it")

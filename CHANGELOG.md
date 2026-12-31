@@ -17,14 +17,24 @@ Test versions there are marked *Pre-release*.
 - **Sound:** low cut, EQ, compressor, noise gate and delay.
 - **Graphics:** name straps, QR codes, and stingers from your own video.
 - **PTZ camera control,** and zoom, position and colour for every input.
+- **Reconnect** on any camera, screen, NDI source, web page or video that stops, without
+  removing it. A camera plugged back in returns by itself.
 - **Update notices.** Nothing installs by itself, and nothing interrupts a service.
+
+### Changed on the Mac
+- **Live streams and web pages** now go to the stream and recording, and load once instead of
+  up to four times. The tile says when the page needs you, or an ad is playing. The sound
+  plays from the Mac only for now.
+- macOS asks about screen recording only when you add a screen, not every time the app opens.
 
 ### New on Windows
 - **Audio page:** big faders, dB, peaks, balance, listening to one channel, and a headphones output.
 - **A live stream or web page** full screen on the projector.
 - **15 slide templates,** a large first line, and pictures in the order of service.
 - **Safer live controls:** Enter goes to Preview first, and "Projector off" says when nothing is going out.
-- Black is the default theme, with a new icon.
+- **Add Inputs** on one page, as on the Mac: it lists your cameras and stays open while you add several.
+- Every page shares one layout and one flat button style.
+- Black is the default theme, with a new icon. Sanctuary is still in Settings, but choose it again after updating.
 - The installer includes FFmpeg and the speech model, so there's nothing else to download.
 - Web pages as inputs.
 

@@ -250,7 +250,7 @@ export function sheet({ title, message, body, buttons = [{ label: 'OK', value: '
         e.preventDefault();
         e.stopPropagation();
         close(cancelValue);
-      } else if (e.key === 'Enter' && !e.shiftKey && e.target.tagName !== 'TEXTAREA' && !e.target.closest('.pop-menu')) {
+      } else if (e.key === 'Enter' && !e.shiftKey && e.target.tagName !== 'TEXTAREA' && !e.target.dataset?.enter && !e.target.closest('.pop-menu')) {
         const def = buttons.find((b) => b.kind === 'prominent' && !b.disabled);
         if (def && !e.target.closest('button')) {
           e.preventDefault();

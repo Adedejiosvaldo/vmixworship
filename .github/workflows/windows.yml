@@ -76,7 +76,14 @@ jobs:
         shell: bash
         run: |
           VERSION="${VERSION:-$(tr -d '[:space:]' < ../VERSION)-dev.$GITHUB_RUN_NUMBER}"
-          npx tauri build --bundles "$BUNDLES" --config src-tauri/tauri.release.conf.json --config "{\"version\":\"$VERSION\"}"
+          CONFIG=(--config src-tauri/tauri.release.conf.json --config "{\"version\":\"$VERSION\"}")
+          npx tauri build --no-bundle "${CONFIG[@]}"
+          # Packing downloads the installer tools, and that server sometimes fails.
+          for try in 1 2 3 4; do
+            npx tauri bundle --bundles "$BUNDLES" "${CONFIG[@]}" && break
+            [ "$try" = 4 ] && exit 1
+            sleep $((try * 20))
+          done
           mkdir -p ../dist
           cp src-tauri/target/release/bundle/nsis/*.exe "../dist/AetherCast-Studio-$VERSION-Windows-x64-setup.exe"
           if [[ "$BUNDLES" == *msi* ]]; then cp src-tauri/target/release/bundle/msi/*.msi "../dist/AetherCast-Studio-$VERSION-Windows-x64.msi"; fi

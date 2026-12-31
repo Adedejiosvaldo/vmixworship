@@ -543,7 +543,17 @@ fn main_window(app: &AppHandle) -> tauri::Result<()> {
         .cloned()
         .expect("main window in tauri.conf.json");
     let handle = app.clone();
-    WebviewWindowBuilder::from_config(app, &config)?
+    #[allow(unused_mut)] // only changed on Windows
+    let mut builder = WebviewWindowBuilder::from_config(app, &config)?;
+    // Lets the release check (scripts/check-installed.mjs) look inside the installed app. The
+    // first part is what Tauri passes by itself, which setting our own replaces.
+    #[cfg(windows)]
+    if let Some(port) = std::env::var("AETHERCAST_CHECK_PORT").ok().and_then(|p| p.parse::<u16>().ok()) {
+        builder = builder.additional_browser_args(&format!(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port={port}"
+        ));
+    }
+    builder
         .on_new_window(move |url, features| {
             if !url.path().ends_with("/multiview.html") {
                 return NewWindowResponse::Deny;

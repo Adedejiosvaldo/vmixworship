@@ -21,9 +21,9 @@ export const INPUT_TYPES = [
   { type: 'image', name: 'Picture', desc: 'A still graphic or announcement', group: 'Media', icon: 'photo' },
   { type: 'slides', name: 'Slides', desc: 'Words from the Presentation page', group: 'Slides', icon: 'slides' },
   { type: 'background', name: 'Motion Background', desc: 'A moving backdrop', group: 'Other', icon: 'sun' },
-  { type: 'countdown', name: 'Countdown', desc: 'Service begins countdown', group: 'Other', icon: 'timer' },
-  { type: 'bars', name: 'Colour Bars', desc: 'Test pattern', group: 'Other', icon: 'grid' },
-  { type: 'color', name: 'Solid Colour', desc: 'Black or a brand colour', group: 'Other', icon: 'rect' },
+  { type: 'countdown', name: 'Countdown', desc: 'Counts down to the service', group: 'Other', icon: 'timer' },
+  { type: 'bars', name: 'Colour Bars', desc: 'For checking screens and the stream', group: 'Other', icon: 'grid' },
+  { type: 'color', name: 'Solid Colour', desc: 'Black, or pick a colour in its settings', group: 'Other', icon: 'rect' },
 ];
 
 /** Filter chips over the inputs (Mac InputFilter). */

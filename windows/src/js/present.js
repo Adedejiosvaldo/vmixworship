@@ -2066,7 +2066,7 @@ function timingControls(draft, changed) {
     } else if (draft.type === 'text' || draft.type === 'deck') {
       const on = Object.assign(el('input'), { type: 'checkbox', checked: Boolean(draft.autoAdvance) });
       on.addEventListener('change', () => { if (on.checked) draft.autoAdvance = 8; else delete draft.autoAdvance; draw(); });
-      const label = el('label', 'check', [on, 'Play slides by themselves, then start again']);
+      const label = el('label', 'check', [on, 'Play slides on a loop']);
       box.replaceChildren(label, ...(draft.autoAdvance ? [number(draft.autoAdvance, 3, 120, (v) => { draft.autoAdvance = v; }), el('span', 'hint', 'seconds each')] : []));
     }
   };

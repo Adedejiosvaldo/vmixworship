@@ -24,7 +24,7 @@ for (const f of ['aethercast.exe', 'bible.sqlite', 'ffmpeg.exe', 'FFMPEG-LICENSE
 
 let closed = null;
 const app = spawn(join(home, 'aethercast.exe'), [], {
-  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9222' }, stdio: 'ignore',
+  env: { ...process.env, AETHERCAST_CHECK_PORT: '9222' }, stdio: 'ignore',
 });
 app.on('exit', (code) => { closed = code ?? 'killed'; });
 
@@ -75,6 +75,16 @@ try {
   if (errors.length) throw new Error(`Errors in the app:\n${errors.join('\n')}`);
   console.log(`AetherCast ${version} installs and opens. ${verses} verses, ${ffmpeg}, speech model ready, every page opens.`);
   socket.close();
+} catch (e) {
+  // What was on screen, and what was running, to see why.
+  const look = `Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+    Get-Process | Where-Object { $_.ProcessName -match 'aethercast|msedgewebview2' } | Format-Table Id, ProcessName, MainWindowTitle, Responding
+    $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+    [System.Drawing.Graphics]::FromImage($p).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+    $p.Save("$PWD\\opened-windows.png")`;
+  try { execFileSync('powershell', ['-NoProfile', '-Command', look], { stdio: 'inherit' }); } catch { /* the first error matters more */ }
+  throw e;
 } finally {
   app.kill();
 }

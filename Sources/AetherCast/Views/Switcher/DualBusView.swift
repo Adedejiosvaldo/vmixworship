@@ -384,7 +384,11 @@ public struct InputRendererView: View {
             ZStack {
                 switch input.type {
                 case .camera, .screen, .ndi, .webUrl:
-                    if let source = hub.source(for: input) {
+                    if isOffscreenRender {
+                        // SwiftUI can't draw these off-screen and would send bright yellow. The
+                        // stream and recording take their frames straight from the source instead.
+                        Color.black
+                    } else if let source = hub.source(for: input) {
                         FrameSourceView(source: source, fill: input.aspectRatioMode == .fill)
                     } else {
                         SourceUnavailableView(message: unavailableMessage)

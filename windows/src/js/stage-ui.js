@@ -66,7 +66,7 @@ function syncStageUi() {
   const run = $('stRun');
   if (!run) return;
   const t = timer();
-  run.replaceChildren(icon(t.running ? 'pause' : 'play'), t.running ? 'PAUSE' : 'START');
+  run.replaceChildren(icon(t.running ? 'pause' : 'play'), t.running ? 'Pause' : 'Start');
   run.classList.toggle('lit-green', t.running);
   const box = $('stAlert');
   const msg = box.value.trim();
@@ -95,7 +95,7 @@ export function initStage({ openStageWindow } = {}) {
   const page = $('page-stage');
   page.replaceChildren();
   const frame = el('div', 'stage-frame');
-  frame.style.cssText = 'aspect-ratio:16/9;flex:0 1 auto;max-height:calc(100% - 60px);align-self:center;width:100%;max-width:calc((100vh - 200px) * 16 / 9)';
+  frame.style.cssText = 'aspect-ratio:16/9;flex:0 1 auto;align-self:center;width:100%;max-width:calc((100vh - 130px) * 16 / 9)';
   const iframe = el('iframe');
   iframe.src = 'stage.html?embedded=1';
   iframe.title = 'Stage screen preview';
@@ -109,7 +109,7 @@ export function initStage({ openStageWindow } = {}) {
   run.addEventListener('click', () => (timer().running ? pauseTimer() : startTimer()));
   const reset = el('button', 'key', 'Reset');
   reset.addEventListener('click', resetTimer);
-  const plus5 = el('button', 'key', '+5 MIN');
+  const plus5 = el('button', 'key', '+5 min');
   plus5.addEventListener('click', () => { timer().durationMs += 5 * 60000; pushPres(); tickStageUi(); });
   const readout = el('span', 'readout');
   readout.id = 'stReadout';
@@ -120,7 +120,7 @@ export function initStage({ openStageWindow } = {}) {
   title.style.minWidth = '90px';
   title.style.width = '90px';
   title.addEventListener('input', () => { timer().title = title.value; pushPres(); });
-  tg.append(el('span', 'lbl', [icon('timer'), 'TIMER']), title, readout, run, reset, plus5);
+  tg.append(el('span', 'lbl', [icon('timer'), 'Timer']), title, readout, run, reset, plus5);
 
   // ALERT
   const ag = el('div', 'grp');
@@ -135,18 +135,18 @@ export function initStage({ openStageWindow } = {}) {
     e.preventDefault();
     if (box.value.trim()) setStageMessage(box.value.trim());
   });
-  const update = el('button', 'key', [icon('arrowBack'), 'UPDATE']);
+  const update = el('button', 'key', [icon('arrowBack'), 'Update']);
   update.id = 'stUpdate';
   update.title = 'Replace the message currently on the stage screen';
   update.addEventListener('click', () => setStageMessage(box.value.trim()));
-  const clear = el('button', 'key lit-red', [icon('x'), 'CLEAR']);
+  const clear = el('button', 'key lit-red', [icon('x'), 'Clear']);
   clear.id = 'stClear';
   clear.title = 'Take the alert off the stage screen';
   clear.addEventListener('click', () => setStageMessage(''));
-  const send = el('button', 'key lit-amber', 'SEND');
+  const send = el('button', 'key lit-amber', 'Send');
   send.id = 'stSend';
   send.addEventListener('click', () => setStageMessage(box.value.trim()));
-  ag.append(el('span', 'lbl', [icon('warn'), 'ALERT']), box, update, clear, send);
+  ag.append(el('span', 'lbl', [icon('warn'), 'Alert']), box, update, clear, send);
 
   // SHOW
   const og = el('div', 'grp');
@@ -156,7 +156,7 @@ export function initStage({ openStageWindow } = {}) {
   const next = el('button', 'key', 'Next');
   next.id = 'stNext';
   next.addEventListener('click', () => { pres.stage.showNext = pres.stage.showNext === false; pushPres(); syncStageUi(); });
-  og.append(el('span', 'lbl', [icon('eye'), 'SHOW']), clock, next);
+  og.append(el('span', 'lbl', [icon('eye'), 'Show']), clock, next);
 
   const open = el('button', 'btn', [icon('monitor'), 'Open in Window']);
   open.addEventListener('click', () => openStageWindow?.());
