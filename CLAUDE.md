@@ -47,5 +47,5 @@ A second screen or projector, microphones and headphones on the Audio page, YouT
 
 - **Windows:** `cd windows`, `npm install`, `npm run dev`. Tests: `npm test`. Setup for a new PC is in `windows/README.md`. Plain `npm run dev` uses the same data as the installed app; add `-- --config <file>` with another `identifier` to keep test data apart.
 - **Mac:** `swift test`, `./build_app.sh`. It can't be built on Windows; pushing runs the macOS workflow.
-- **Branches:** `dev` builds an installer for testing, `staging` publishes test versions, `main` publishes the real one (`docs/RELEASING.md`).
+- **Branches:** `dev` runs the tests (an installer: Actions → Run workflow), `staging` publishes test versions, `main` publishes the real one once approved (`docs/RELEASING.md`). `VERSION` holds the coming version.
 - Drawing on Windows happens on one thread. Anything heavy must be split up, or the live picture stutters.

@@ -4,7 +4,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 APP=AetherCast.app
-VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Support/Info.plist)
+# CI sets VERSION; a build made by hand is the coming version's "-dev".
+VERSION="${VERSION:-$(tr -d '[:space:]' < VERSION)-dev}"
+BUILD="${GITHUB_RUN_NUMBER:-1}"
 
 echo "=== Building AetherCast $VERSION (release) ==="
 swift build -c release
@@ -14,6 +16,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/AetherCast "$APP/Contents/MacOS/AetherCast"
 cp Support/Info.plist "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $BUILD" "$APP/Contents/Info.plist"
 cp Sources/AetherCast/Resources/bible.sqlite "$APP/Contents/Resources/bible.sqlite"
 cp Sources/AetherCast/Resources/remote.html "$APP/Contents/Resources/remote.html"
 

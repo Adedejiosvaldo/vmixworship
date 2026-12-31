@@ -1,0 +1,27 @@
+name: Something isn't working
+description: Report a problem in the Mac or Windows app
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you saw. Screenshots help. Hide stream keys and PINs.
+    validations: { required: true }
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Computer
+      options: [Mac, Windows 11, Windows 10]
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: AetherCast version
+      description: In Settings → General → Updates
+    validations: { required: true }
+  - type: input
+    id: gear
+    attributes:
+      label: Equipment
+      description: Camera, capture card, sound desk or screens, if they're involved

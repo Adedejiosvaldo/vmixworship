@@ -1,9 +1,10 @@
 # Publishes AetherCast for Mac and Windows. How it all fits together: docs/RELEASING.md
 #
 #   staging   a test version, tagged v1.3.0-staging.12, that the app and website never offer
-#   main      the real release, tagged v1.3.0, once: when the number in VERSION is new
+#   main      the real release, tagged v1.3.0, when the number in VERSION is new. It waits
+#             for someone to approve it, then the website follows.
 #
-# Nothing is published unless every test passes on both.
+# Nothing is published unless every test passes and both installers install and open.
 #
 # Optional public downloads, for when this repository is private and visitors can't download
 # from its releases. Copies only real releases' installers to a public repository. Off until
@@ -16,18 +17,6 @@ name: Release
 on:
   push:
     branches: [staging, main]
-    paths:
-      - "VERSION"
-      - "Sources/**"
-      - "Tests/**"
-      - "Package.*"
-      - "Support/**"
-      - "build_app.sh"
-      - "windows/**"
-      - "!windows/**.md"
-      - ".github/workflows/release.yml"
-      - ".github/workflows/mac.yml"
-      - ".github/workflows/windows.yml"
   workflow_dispatch:
 
 permissions:
@@ -47,26 +36,31 @@ jobs:
       publish: ${{ steps.v.outputs.publish }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - id: v
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(tr -d '[:space:]' < VERSION)
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::VERSION must be a number like 1.3.0, not '$VERSION'"; exit 1
           fi
+          RELEASED=$(git tag --list "v$VERSION")
           PUBLISH=true
           PRODUCTION=false
-          RELEASED=$(git ls-remote --tags origin "refs/tags/v$VERSION")
           case "$GITHUB_REF" in
             refs/heads/main)
               PRODUCTION=true
               if [ -n "$RELEASED" ]; then
                 PUBLISH=false
-                echo "::notice::$VERSION is already released. To release this, put a new number in VERSION."
+                echo "::notice::$VERSION is already released, so only the website is updated. To release the apps, put a new number in VERSION."
               fi ;;
             refs/heads/staging)
-              if [ -n "$RELEASED" ]; then
+              # Nothing to build when no app has changed since the last version.
+              LAST=$(git tag --list 'v[0-9]*' --merged HEAD --sort=-creatordate | head -1)
+              if [ "$GITHUB_EVENT_NAME" = push ] && [ -n "$LAST" ] && git diff --quiet "$LAST" HEAD -- VERSION Sources Tests 'Package.*' Support build_app.sh windows ':!windows/**.md' .github/workflows; then
+                PUBLISH=false
+                echo "::notice::The apps are the same as $LAST."
+              elif [ -n "$RELEASED" ]; then
                 echo "::error::$VERSION is already released. Put the next number in VERSION."; exit 1
               fi
               VERSION="$VERSION-staging.$GITHUB_RUN_NUMBER" ;;
@@ -93,11 +87,14 @@ jobs:
   publish:
     needs: [version, macos, windows]
     runs-on: ubuntu-latest
+    # "production" asks a person to approve it first (Settings → Environments).
+    environment: ${{ needs.version.outputs.production == 'true' && 'production' || 'staging' }}
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v5
         with:
+          pattern: AetherCast-*
           path: dist
           merge-multiple: true
 
@@ -165,3 +162,31 @@ jobs:
           else
             gh release create "$TAG" public/* --repo "$REPO" --title "AetherCast $VERSION" --notes "AetherCast $VERSION for Mac and Windows."
           fi
+
+  website:
+    # Vercel shows the "live" branch, so the website never describes an app that isn't out.
+    needs: [version, publish]
+    if: always() && github.ref == 'refs/heads/main' && needs.version.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.publish.result) && (needs.version.outputs.publish == 'false' || needs.publish.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: git push --force origin HEAD:refs/heads/live
+
+  ready:
+    # main only accepts commits where this passed.
+    needs: [version, macos, windows, publish]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          PUBLISH: ${{ needs.version.outputs.publish }}
+        run: |
+          echo "$RESULTS ($PUBLISH)"
+          case "$RESULTS" in *failure*|*cancelled*) exit 1 ;; esac
+          # Skipped is only fine when there was nothing to build.
+          if [ "$PUBLISH" != false ]; then case "$RESULTS" in *skipped*) exit 1 ;; esac; fi

@@ -2,13 +2,17 @@
 
 | Branch | What a push does |
 | --- | --- |
-| `dev` | Builds and tests whichever app changed. Installers are on the run's page, under *Artifacts*. |
-| `staging` | Tests and builds both apps, then publishes a **test version** tagged like `v1.3.0-staging.12`. The newest five are kept. |
-| `main` | Tests and builds both apps, then publishes the **real release**, tagged `v1.3.0`. |
+| `dev` | Tests whichever app changed. |
+| `staging` | Tests both apps, builds them, **installs and opens each one on a fresh machine**, then publishes a test version tagged like `v1.3.0-staging.12`. The newest five are kept. |
+| `main` | Does the same for the real version, then **waits for approval**. Once approved, it publishes `v1.3.0` and updates the website. |
 
-Nothing is published unless every test passes on Mac and Windows. The website and the
-apps' update notices only ever offer real releases. Someone using a test version is told
-when the real one is out.
+The website and the apps' update notices only ever offer real releases. Someone using a
+test version is told when the real one is out.
+
+## An installer from any branch
+
+Actions → **Windows app** or **macOS app** → **Run workflow**, choose the branch, then
+download it from *Artifacts* on the run's page.
 
 ## Try it on staging
 
@@ -17,17 +21,29 @@ git switch staging && git merge --ff-only dev && git push && git switch dev
 ```
 
 Download it from the [Releases page](https://github.com/Adedejiosvaldo/vmixworship/releases),
-marked *Pre-release*.
+marked *Pre-release*. `opened-mac` and `opened-windows`, on the run's page, are pictures of
+the installed apps.
 
 ## Release it
 
-Open a pull request from `staging` to `main` and merge it with **Create a merge commit**.
-**Every church is offered the new version within a day**, so try the staging one first.
+1. Set the date in [CHANGELOG.md](../CHANGELOG.md) and send it through `staging`.
+2. Open a pull request from `staging` to `main` and merge it. GitHub only allows it once
+   `ready` has passed on `staging`.
+3. When the **Release** run asks, choose **Review deployments** → **production** →
+   **Approve and deploy**. Not on a Sunday morning.
+4. Put the next number in `VERSION` on `dev`.
 
-Then put the next number in `VERSION` on `dev`. Staging refuses a number that has
-already been released, and `main` publishes nothing until the number is new.
+If the number in `VERSION` is already released, merging to `main` updates only the website.
 
-## If staging and main have drifted apart
+## If a release is bad
 
-After a release, `main` has a merge commit that `dev` doesn't. Bring it back with
-`git switch dev && git merge origin/main`.
+Actions → **Roll back**: type the version to return to and the one to withdraw, then
+approve. New downloads and the website go back at once. Churches that already have the bad
+version keep it until a fixed one is out, so release that soon, with a new number.
+
+## How it's set up
+
+- **`production` environment:** needs a reviewer, and only `main` can use it.
+- **`main` rules:** pull requests only, `ready` must pass, no force pushes.
+- **`live` branch:** what the website shows. In Vercel, it's the Production Branch. Only the
+  Release and Roll back workflows move it.
