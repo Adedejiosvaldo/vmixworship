@@ -45,13 +45,25 @@ The page can't call AetherCast. It asks to come off by going to `https://aetherc
 | A lost camera keeps its last picture on Program | Yes | To do: Program shows "Signal lost" | `LiveSourceHub.swift` |
 | A web page's sound in the stream and recording | To do: plays from the Mac only | Yes, when Windows shares it | |
 
+## Stream quality (both apps)
+
+Once a second each app compares what was made with what was really sent, and lowers or raises the bitrate. The rules are written twice, in `StreamQuality.swift` and `quality.rs`, and **both must pass `Support/stream-quality-cases.json`**: change all three together.
+
+- Mac: each destination has its own encoder, changed while it runs.
+- Windows: one encoder for all, so the slowest destination decides. ffmpeg can't change bitrate while running, so a second recording and encoder start, and take over at their first picture (`Hub` in `streams.rs`, `nextRecording` in `outputs.js`).
+- Real tests over a slow link need `AETHERCAST_FFMPEG=/path/to/ffmpeg`, on either app. Without it they are skipped. `Support/slow_link.py` makes any local connection slow.
+
+## Sound Room (agreed plan, not started)
+
+Separate engines for each app, with one written sound spec and the same test recordings. For the stream and recording only; the sound desk runs the room. Order: several devices at once with a strip per channel, limiter, loudness and unplug recovery (and the Mac's fader moved after the compressor and gate, as on Windows); then the full page; then Sound Check, Auto Level, Auto Mix and music dipping; then noise removal, reverb, groups and a recording per microphone.
+
 ## Not shared between the apps yet
 
 `.aetherservice` files don't carry an item's background, font or `lead`, so a template opens on the other app as plain slides. Adding this means changing `docs/FORMAT.md`, `interchange.js` and the Mac's reader together.
 
 ## Still to test on real equipment (Windows)
 
-A second screen or projector, microphones and headphones on the Audio page, YouTube and Facebook streams, cameras, NDI, and a full-length service.
+A second screen or projector, microphones and headphones on the Audio page, YouTube and Facebook streams (including automatic quality on slow internet), cameras, NDI, and a full-length service.
 
 ## Working on it
 

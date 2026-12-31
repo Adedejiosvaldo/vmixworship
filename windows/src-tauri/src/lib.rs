@@ -14,6 +14,7 @@ mod link;
 mod listen;
 mod ndi;
 mod ptz;
+mod quality;
 mod songs;
 mod streams;
 mod system;
@@ -659,6 +660,8 @@ pub fn run() {
             ffmpeg_check,
             streams::stream_start,
             streams::stream_chunk,
+            streams::stream_prepare,
+            quality::upload_speed,
             streams::stream_stop,
             list_monitors,
             open_output,

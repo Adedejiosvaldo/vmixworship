@@ -11,6 +11,9 @@ Test versions there are marked *Pre-release*.
   "verse 10" and "read that in the ASV".
 - **Live captions** on the stream.
 - **Streaming to several places at once,** with automatic reconnection.
+- **Automatic stream quality.** When the internet slows down, the picture gets softer instead
+  of stopping, then sharpens again. On Air says when the connection is weak or struggling, and
+  Settings can test your upload speed and recommend a bitrate.
 - **Imports:** EasyWorship 6 and 7, SongSelect, OpenLyrics and Planning Center.
 - **More Bibles** from a file or API.Bible, and word search.
 - **CCLI reporting,** two-language lyrics, looping announcements and countdowns to a time.
@@ -22,6 +25,8 @@ Test versions there are marked *Pre-release*.
 - **Update notices.** Nothing installs by itself, and nothing interrupts a service.
 
 ### Changed on the Mac
+- **A stream that loses its server now really reconnects.** Before, it could stay on "Live"
+  with nothing going out.
 - **Live streams and web pages** now go to the stream and recording, and load once instead of
   up to four times. The tile says when the page needs you, or an ad is playing. The sound
   plays from the Mac only for now.

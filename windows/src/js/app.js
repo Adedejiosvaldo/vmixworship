@@ -3,7 +3,7 @@
 // output windows. The pages live in switcher-ui, present, stage-ui and settings-ui.
 import { invoke, isNative, listen, loadData, saveData } from './bridge.js';
 import { Mixer } from './mixer.js';
-import { Outputs, destinationProblem, destinationsFrom, streamStateText } from './outputs.js';
+import { HEALTH, Outputs, destinationProblem, destinationsFrom, streamStateText } from './outputs.js';
 import {
   backToCamera, drawPresent, getSongs, initPresent, isStreamShowingPresentation, liveSnapshot, nextSlide, prevSlide, renderPresentation, restoreLive,
   setSchedule, takeCued, toggleBlack, toggleClear, undoScheduleRemoval,
@@ -271,10 +271,12 @@ let lastAir = '';
 function syncAirButtons() {
   const s = $('btnStream');
   const state = outputs.streamState || (streamBusy ? 'connecting' : '');
-  s.classList.toggle('lit-red', state === 'live');
-  s.classList.toggle('lit-amber', Boolean(state) && state !== 'live');
-  s.textContent = { live: `On Air ${formatDuration(Date.now() - outputs.live.startedAt)}`, reconnecting: 'Reconnecting…', connecting: 'Connecting…' }[state] || 'Stream';
-  s.title = outputs.live.running ? outputs.destinations.map((d) => `${d.name}: ${streamStateText(outputs.states.get(d.id))}`).join('\n') : '';
+  // Amber too when it can't keep up, so it can't go unnoticed.
+  const health = state === 'live' ? outputs.quality?.health || 'good' : 'good';
+  s.classList.toggle('lit-red', state === 'live' && health !== 'struggling');
+  s.classList.toggle('lit-amber', Boolean(state) && (state !== 'live' || health === 'struggling'));
+  s.textContent = { live: `On Air ${formatDuration(Date.now() - outputs.live.startedAt)}${health === 'good' ? '' : ` · ${HEALTH[health]}`}`, reconnecting: 'Reconnecting…', connecting: 'Connecting…' }[state] || 'Stream';
+  s.title = outputs.live.running ? outputs.destinations.map((d) => `${d.name}: ${streamStateText(outputs.states.get(d.id), outputs.quality)}`).join('\n') : '';
   const air = `${outputs.streamState || ''}|${outputs.rec.running}|${ndiOut.on}`;
   if (air !== lastAir) {
     lastAir = air;
@@ -601,6 +603,11 @@ async function start() {
     if (over) await outputs.stopStreaming();
     syncAirButtons();
   });
+  // The connection slowed down or recovered (quality.rs).
+  listen('stream-quality', (q) => { if (outputs.live.running) outputs.quality = q; syncAirButtons(); });
+  listen('stream-next', ({ gen }) => outputs.nextRecording(gen).catch((e) => console.warn('stream quality', e)));
+  listen('stream-swapped', (gen) => outputs.swapped(gen));
+  listen('stream-abandoned', (gen) => { if (outputs.next?.gen === gen) outputs.dropNext(); });
   listen('stream-encoder-ended', async () => {
     if (!outputs.live.running) return;
     try {

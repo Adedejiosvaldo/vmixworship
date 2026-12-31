@@ -176,6 +176,7 @@ async function mock(cmd, args = {}) {
       return `Downloads/${args.fileName}`;
     case 'rec_chunk':
     case 'stream_chunk':
+    case 'stream_prepare':
     case 'stream_stop':
     case 'close_output':
     case 'open_recordings_folder':
@@ -187,6 +188,11 @@ async function mock(cmd, args = {}) {
       if (!localStorage.getItem('mock-stream')) throw new Error('Streaming needs the desktop app.');
       setTimeout(() => args.destinations.forEach((d) => channel.dispatchEvent(new MessageEvent('message', { data: { event: 'stream-state', payload: { id: d.id, state: 'live', attempt: 0, drops: 0, reason: '' } } }))), 500);
       return null;
+    case 'upload_speed':
+      // localStorage 'mock-upload' is a speed in kbps.
+      await new Promise((r) => { setTimeout(r, 600); });
+      if (!localStorage.getItem('mock-upload')) throw new Error('The test didn’t finish. Check your internet connection.');
+      return Number(localStorage.getItem('mock-upload'));
     case 'pick_open':
       return browserPick(args.filters);
     case 'pick_save':

@@ -236,7 +236,7 @@ fn read_verses(xml: &str) -> Result<Vec<Row>, String> {
                 _ => {}
             }
         } else if let (Some((_, _, _, inside)), Some(words)) = (open, node.text().filter(|_| node.is_text())) {
-            let belongs = inside.map_or(true, |id| node.ancestors().any(|a| a.id() == id));
+            let belongs = inside.is_none_or(|id| node.ancestors().any(|a| a.id() == id));
             if belongs && !node.ancestors().any(|a| is_aside(&a)) {
                 text.push_str(words);
             }

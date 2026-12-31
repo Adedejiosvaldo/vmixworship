@@ -28,6 +28,7 @@ export const pres = {
 export const settings = {
   destinations: undefined, // where the stream goes (outputs.js); older settings had platform, server and key
   bitrate: 4500,
+  autoQuality: true, // lower the stream's quality when the internet slows down
   ffmpeg: '',
   listenMic: '', // the preacher's microphone; empty for the PC's default
   listenQuotes: true,

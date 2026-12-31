@@ -41,15 +41,34 @@ export function streamSummary(states) {
   return all.includes('connecting') ? 'connecting' : 'failed';
 }
 
-export function streamStateText(s) {
+export const HEALTH = { good: 'Good', weak: 'Weak', struggling: 'Struggling' };
+
+/** `quality`: how the connection is doing, from quality.rs. */
+export function streamStateText(s, quality) {
   if (!s) return '';
   switch (s.state) {
     case 'connecting': return 'Connecting…';
-    case 'live': return s.drops ? `Live (reconnected ${s.drops}×)` : 'Live';
+    case 'live': {
+      const live = s.drops ? `Live (reconnected ${s.drops}×)` : 'Live';
+      if (!quality) return live;
+      const lowered = quality.kbps < quality.max ? ` Quality lowered to ${quality.kbps.toLocaleString('en')} kbps.` : '';
+      return `${live}. Connection: ${HEALTH[quality.health]}.${lowered}`;
+    }
     case 'reconnecting': return `Reconnecting, try ${s.attempt}. ${s.reason}`;
     case 'failed': return `Couldn’t connect: ${s.reason}`;
     default: return '';
   }
+}
+
+/**
+ * The bitrate to use for each destination: 60% of the upload speed, shared out, and no more
+ * than the picture needs. 0 when even the lowest setting wouldn't fit. (Mac: UploadTest.suggest)
+ */
+export function suggestBitrate(uploadKbps, destinations, height) {
+  const share = (uploadKbps * 0.6) / Math.max(1, destinations) - 160;
+  const enough = height <= 720 ? 4500 : height <= 1080 ? 6000 : 20000;
+  const kbps = Math.min(enough, Math.floor(share / 500) * 500);
+  return kbps >= 1500 ? kbps : 0;
 }
 
 export const RECORD_FORMATS = {
@@ -83,6 +102,7 @@ class Job {
     this.failed = null;
     this.localChunks = [];
     this.waiting = 0; // bytes not yet written
+    this.gen = 0; // which of the stream's encoders this is for (streams.rs)
   }
 
   get running() {
@@ -103,7 +123,7 @@ class Job {
       if (this.waiting > 300_000_000) this.failed ??= 'this computer can’t keep up. Choose a smaller picture size or another format.';
       this.chain = this.chain
         .then(() => e.data.arrayBuffer())
-        .then((buf) => invoke(this.chunkCmd, new Uint8Array(buf)))
+        .then((buf) => invoke(this.chunkCmd, new Uint8Array(buf), { headers: { gen: String(this.gen) } }))
         .catch((err) => {
           this.failed ??= String(err);
         })
@@ -121,6 +141,7 @@ class Job {
       rec.addEventListener('stop', resolve, { once: true });
       rec.stop();
     });
+    rec.stream.getVideoTracks().forEach((t) => t.stop()); // its own copy of Program; the sound is shared
     await this.chain;
   }
 }
@@ -139,6 +160,8 @@ export class Outputs {
     this.recPath = '';
     this.states = new Map(); // destination id -> { state, attempt, drops, reason }
     this.restarts = 0;
+    this.next = null; // a second recording, for an encoder at another quality
+    this.quality = null; // { health, kbps, max }
     this.onChange = () => {};
   }
 
@@ -221,17 +244,53 @@ export class Outputs {
       bitrateKbps: bitrate,
       fps: Number(s.fps) || 30,
       wasLive: again,
+      automatic: s.autoQuality !== false,
       ffmpeg: s.ffmpeg || null,
     });
     const since = this.live.startedAt;
+    this.live.gen = 0;
+    this.quality = { health: 'good', kbps: bitrate, max: bitrate };
+    this.recordOpts = [mime, { videoBitsPerSecond: Math.max(10_000_000, bitrate * 2500), audioBitsPerSecond: 192_000 }, 200];
     // High-quality intermediate; ffmpeg re-encodes to H.264 at the chosen bitrate.
-    this.live.start(this.mediaStream(), mime, { videoBitsPerSecond: Math.max(10_000_000, bitrate * 2500), audioBitsPerSecond: 192_000 }, 200);
+    this.live.start(this.mediaStream(), ...this.recordOpts);
     if (again) this.live.startedAt = since;
     this.onChange();
   }
 
+  /**
+   * The quality is changing: record Program a second time for the new encoder. Both run for
+   * about a second, until the new one has its first picture (streams.rs).
+   */
+  async nextRecording(gen) {
+    if (!this.live.running || this.next?.gen === gen || this.live.gen === gen) return;
+    await this.dropNext();
+    const next = new Job('stream', 'stream_chunk');
+    next.gen = gen;
+    this.next = next;
+    await invoke('stream_prepare', { gen });
+    if (this.next === next && this.live.running) next.start(this.mediaStream(), ...this.recordOpts);
+  }
+
+  /** The new encoder is on air: the recording before it has done its work. */
+  async swapped(gen) {
+    if (this.next?.gen !== gen) return;
+    const old = this.live;
+    this.live = this.next;
+    this.next = null;
+    this.live.startedAt = old.startedAt;
+    await old.stop();
+  }
+
+  async dropNext() {
+    const next = this.next;
+    this.next = null;
+    await next?.stop();
+  }
+
   async stopStreaming() {
+    await this.dropNext();
     await this.live.stop();
+    this.quality = null;
     await invoke('stream_stop');
     this.states.clear();
     this.onChange();
@@ -250,6 +309,7 @@ export class Outputs {
    */
   async restartStream() {
     if (!this.live.running) return true;
+    await this.dropNext();
     await this.live.stop();
     await invoke('stream_stop');
     if (++this.restarts > 5) {

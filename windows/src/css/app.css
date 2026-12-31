@@ -219,7 +219,7 @@ svg.ic { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; 
 }
 .toolbar button { -webkit-app-region: no-drag; }
 .toolbar .left, .toolbar .right { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.toolbar .right { justify-content: flex-end; }
+.toolbar .right { justify-content: flex-end; min-width: max-content; } /* a long On Air pushes the tabs over, never covers them */
 .setup-title {
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 6px;
   background: transparent; font: 600 calc(13px + var(--ts) / 2) / 1 var(--ui); color: var(--text); max-width: 340px;

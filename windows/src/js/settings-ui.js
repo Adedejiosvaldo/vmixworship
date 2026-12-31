@@ -8,7 +8,7 @@ import { saveLive } from './switcher-ui.js';
 import { SoundHeard } from './sound-check.js';
 import { appVersion, invoke } from './bridge.js';
 import { exportLibraryFile, importLibraryFile, openServiceFile, saveServiceFile } from './files.js';
-import { PLATFORMS, RECORD_FORMATS, destinationProblem, newDestination, streamStateText } from './outputs.js';
+import { HEALTH, PLATFORMS, RECORD_FORMATS, destinationProblem, newDestination, streamStateText, suggestBitrate } from './outputs.js';
 import { BACKGROUNDS, bgName, drawSlide, normalizeStyle } from './render.js';
 import { appearance, notify, pres, pushPres, saveSettings, setAppearance, settings } from './store.js';
 import { chooseLibraryFolder, libraryFolder, onSyncStatus, stopSharing, syncNow, syncStatus } from './sync.js';
@@ -107,6 +107,7 @@ const BUILD = {
     const monitors = await invoke('list_monitors').catch(() => []);
     const places = outputs.destinations;
     const unready = places.find(destinationProblem);
+    const health = outputs.quality?.health || 'good';
     const trouble = outputs.live.running && outputs.streamState !== 'live';
     return [
       group('Inputs', [
@@ -122,8 +123,8 @@ const BUILD = {
         checkRow(openOutputs.has('foh') ? 'ready' : monitors.length < 2 ? 'attention' : 'off', 'Projector',
           openOutputs.has('foh') ? 'Live' : monitors.length < 2 ? 'No second screen detected' : 'Off',
           open('displays')),
-        checkRow(trouble || unready ? 'attention' : places.length ? 'ready' : 'off', 'Streaming',
-          outputs.live.running ? (trouble ? 'Connecting…' : 'Live')
+        checkRow(trouble || unready || (outputs.live.running && health === 'struggling') ? 'attention' : places.length ? 'ready' : 'off', 'Streaming',
+          outputs.live.running ? (trouble ? 'Connecting…' : `Live. Connection: ${HEALTH[health]}.`)
             : unready ? `${unready.name}: ${destinationProblem(unready)}` : places.length ? `${places.map((d) => d.name).join(', ')} set up. Not tested.` : 'No destinations',
           open('streaming')),
         checkRow('ready', 'Recording', settings.recordFolder || 'Videos › AetherCast', open('recording')),
@@ -217,7 +218,7 @@ const BUILD = {
           ctx.applyResolution();
         })),
         row('Bitrate', 'Recommended: 4,500 for 720p, 6,000 for 1080p, 20,000 for 4K.',
-          select([[2500, '2500 kbps'], [3500, '3500 kbps'], [4500, '4500 kbps'], [6000, '6000 kbps'], [8000, '8000 kbps'], [12000, '12000 kbps'], [20000, '20000 kbps'], [30000, '30000 kbps']], settings.bitrate, (v) => { settings.bitrate = Number(v); saveSettings(); })),
+          select([1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000, 5500, 6000, 8000, 12000, 20000, 30000].map((n) => [n, `${n.toLocaleString('en')} kbps`]), settings.bitrate, (v) => { settings.bitrate = Number(v); saveSettings(); })),
       ]),
       group('Graphics', [
         row('GPU acceleration', (() => {
@@ -361,6 +362,32 @@ const BUILD = {
       action: () => { list.push(newDestination(id)); saveSettings(); show('streaming'); },
     }))), list.length ? 'btn' : 'btn prominent');
     add.disabled = locked;
+    const auto = sw(settings.autoQuality !== false, (v) => { settings.autoQuality = v; saveSettings(); });
+    auto.disabled = locked;
+    const speed = row('Upload speed', 'Sends test data to Cloudflare. Takes a few seconds.', el('div', 'ctl'));
+    const say = (text) => { speed.querySelector('.lbl span').textContent = text; };
+    const test = button('Test', async () => {
+      test.disabled = true;
+      test.textContent = 'Testing…';
+      say('Sending test data…');
+      speed.querySelector('.use')?.remove();
+      try {
+        const kbps = await invoke('upload_speed');
+        const places = Math.max(1, list.filter((d) => d.on && !destinationProblem(d)).length);
+        const best = suggestBitrate(kbps, places, Number(String(settings.res).split('x')[1]) || 1080);
+        const each = places > 1 ? ` for each of ${places} destinations` : '';
+        say(`${(kbps / 1000).toFixed(1)} Mbps. ${best ? `Recommended: ${best.toLocaleString('en')} kbps${each}.` : `Too slow for a steady stream${places > 1 ? ` to ${places} destinations` : ''}.`}`);
+        if (best && best !== Number(settings.bitrate)) {
+          speed.querySelector('.ctl').prepend(button(`Use ${best.toLocaleString('en')} kbps`, (e) => { settings.bitrate = best; saveSettings(); e.currentTarget.remove(); show('streaming'); }, 'btn use'));
+        }
+      } catch (e) {
+        say(String(e.message || e));
+      }
+      test.disabled = false;
+      test.textContent = 'Test';
+    });
+    test.disabled = locked;
+    speed.querySelector('.ctl').append(test);
     const ff = field(settings.ffmpeg, (v) => { settings.ffmpeg = v; }, { placeholder: 'Built in' });
     const status = el('span', 'hint', '');
     const check = button('Check', async () => {
@@ -375,6 +402,11 @@ const BUILD = {
         row(list.length ? `${list.length} added` : 'No destinations', null, add),
       ], locked ? 'Stop the stream to make changes.' : 'Dropped streams reconnect automatically.'),
       ...places,
+      group('Quality', [
+        row('Bitrate', 'Change it in Settings › Video Quality.', el('span', 'hint', `${Number(settings.bitrate).toLocaleString('en')} kbps`)),
+        row('Automatic quality', 'Lowers the bitrate when the internet slows down, then restores it.', auto),
+        speed,
+      ]),
       group('Encoder', [
         row('FFmpeg', 'Leave empty to use the built-in version.', el('div', 'ctl', [ff, check])),
         status,
@@ -759,7 +791,7 @@ export async function show(id) {
 /** Called every frame while Settings › Service Check is showing. */
 export function tickSettings(level) {
   for (const s of document.querySelectorAll('[data-destination]')) {
-    const text = streamStateText(ctx.outputs.states.get(s.dataset.destination));
+    const text = streamStateText(ctx.outputs.states.get(s.dataset.destination), ctx.outputs.quality);
     if (text && s.textContent !== text) s.textContent = text;
   }
   const meter = $('checkMeter');
